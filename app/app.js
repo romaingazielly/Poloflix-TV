@@ -1,5 +1,8 @@
 'use strict';
 const api=path=>path;
+function pictureAttr(value){
+ return (/^[0-9a-f]{64}\.(?:webp|jpg|png)$/.test(value)?'data-art="':'src="')+esc(value)+'"'
+}
 const films=[],photos={};
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s)), topbar=$('#top'), main=$('#main'), overlay=$('#overlay'), input=$('#file');
 const paths={
@@ -15,10 +18,41 @@ const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const btn=(a,t,c='btn',label='')=>'<button class="'+c+'" data-a="'+a+'" '+(label?'aria-label="'+esc(label)+'"':'')+'>'+t+'</button>';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
-const profile=(name,genres=[])=>({name,genres,list:[],like:[],hide:[],resume:{}});
-let state={who:0,users:[profile('Maison')]};
-try{state=JSON.parse(localStorage.getItem('poloflix.tv4'))||state}catch(e){}
-let user=state.users[state.who], page='home',genre='',query='',slide=0,active=null,last=null,mode='',draft=[],pending=null,timer;
+const profile=(name,genres=[])=>({name,genres,list:[],like:[],hide:[],resume:{},seen:{},pistes:{}});
+const profileKey='poloflix.08.tv';
+function readState(key){
+ try{
+  const v=JSON.parse(localStorage.getItem(key));
+  if(v&&Array.isArray(v.users)&&v.users.length)return v
+ }catch(e){}
+ return null
+}
+function roster(list){
+ if(!Array.isArray(list)||list.length!==4||!list.every(n=>typeof n==='string'&&n.trim()&&n.length<=32))return null;
+ const names=list.map(n=>n.trim());
+ return new Set(names.map(norm)).size===4?names:null
+}
+function loadProfiles(){
+ const saved=readState(profileKey);
+ const old=saved||readState('poloflix.tv4');
+ const prior=old&&old.users.filter(x=>x&&typeof x.name==='string'&&x.name.trim())||[];
+ const names=roster(window.POLO_PROFILES)||roster(prior.map(x=>x.name));
+ // Un ancien catalogue peut encore être utilisé avant la prochaine synchronisation.
+ const users=(names||(prior.length?prior.map(x=>x.name):['Maison'])).map(name=>{
+  const prev=prior.find(x=>norm(x.name)===norm(name));
+  const result=profile(name);
+  if(prev){
+   for(const k of ['genres','list','like','hide'])if(Array.isArray(prev[k]))result[k]=prev[k].filter(x=>k==='genres'?typeof x==='string':Number.isSafeInteger(x));
+   for(const k of ['resume','seen','pistes'])if(prev[k]&&typeof prev[k]==='object')result[k]=prev[k]
+  }
+  return result
+ });
+ const lastUser=old&&Number.isInteger(old.who)&&old.users[old.who];
+ const who=lastUser&&typeof lastUser.name==='string'?users.findIndex(x=>norm(x.name)===norm(lastUser.name)):-1;
+ return {who,users,needsSync:!names}
+}
+let state=loadProfiles();
+let user=state.users[state.who]||null, page='home',genre='',query='',slide=0,active=null,last=null,mode='',draft=[],pending=null,timer;
 const knownGenres=films.flatMap(f=>f.genres);
 const localMedia=window.POLOFLIX_MEDIA;
 films.length=0;
@@ -150,20 +184,45 @@ function episodeKeys(el,key){
 }
 
 const groupBySeries=arr=>Array.from(new Set(arr.map(f=>f.serial).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'fr'));
-const save=()=>{try{localStorage.setItem('poloflix.tv4',JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
+const save=()=>{try{localStorage.setItem(profileKey,JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
 function notify(t){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',2700)}
 function toggle(a,v){let i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)}
-function score(f){
- let n=f.genres.reduce((a,g)=>a+(user.genres.includes(g)?5:0),0);
- for(let id of new Set([...user.like,...user.list,...Object.keys(user.resume).map(Number)])){
- const o=by(id);if(!o||id===f.id)continue;if(f.serial&&o.serial===f.serial)n+=8;if(f.folder&&f.folder!=='/'&&f.folder===o.folder)n+=1;
- n+=(user.like.includes(id)?3:1)*(f.genres.filter(g=>o.genres.includes(g)).length+(o.director&&o.director===f.director?1:0))}
- return n+(available[f.id]?2:0)
+// Un signal par titre pour qu'une saison entière ne domine pas tous les films.
+const visible=()=>{const hidden=new Set(user.hide);return films.filter(f=>!hidden.has(f.id))};
+function ranked(){
+ const weights=new Map(),history=new Map(),hidden=new Set(user.hide);
+ const tokens=f=>[
+  ...f.genres.map(g=>'g:'+norm(g)),
+  ...String(f.director||'').split(/,| et /).filter(Boolean).map(d=>'d:'+norm(d)),
+  ...String(f.cast||'').split(',').slice(0,5).filter(Boolean).map(n=>'a:'+norm(n))
+ ].filter(x=>x.length>2);
+ function add(k,n){weights.set(k,(weights.get(k)||0)+n)}
+ function signal(id,value){
+  const f=by(Number(id));if(!f||hidden.has(f.id))return;
+  const key=f.serial?'s:'+f.serial:f.id;
+  const old=history.get(key);
+  if(!old||old.value<value)history.set(key,{f,value})
+ }
+ for(const id of user.list)signal(id,1);
+ for(const [id,r] of Object.entries(user.resume)){
+  if(r&&r.d>0&&r.t>=Math.min(120,r.d*.1))signal(id,Math.min(2,.5+2*r.t/r.d))
+ }
+ for(const id of Object.keys(user.seen))signal(id,2);
+ for(const id of user.like)signal(id,5);
+ for(const {f,value} of history.values()){
+  if(f.serial)add('s:'+f.serial,4);
+  for(const k of tokens(f))add(k,value*(k.startsWith('a:') ? 0.45 : k.startsWith('d:') ? 1.6 : 1))
+ }
+ const choice=new Set(user.genres.map(norm));
+ return visible().map(f=>{
+  const taste=tokens(f).reduce((sum,k)=>sum+Math.min(8,weights.get(k)||0),0);
+  const preferred=f.genres.filter(g=>choice.has(norm(g))).length;
+  return {f,n:preferred*10+taste+(weights.get('s:'+f.serial)||0)}
+ }).sort((a,b)=>b.n-a.n).map(x=>x.f)
 }
-const visible=()=>films.filter(f=>!user.hide.includes(f.id));
-const ranked=()=>visible().slice().sort((a,b)=>score(b)-score(a));
-const features=()=>visible().filter(f=>!f.serial&&(f.backdrop||!f.local||f.art)).sort((a,b)=>(Number(!!b.backdrop||[0,1,2,10].includes(b.id))-Number(!!a.backdrop||[0,1,2,10].includes(a.id)))||score(b)-score(a)).slice(0,5);
-const avatar=(u,i)=>'<span class="avatar" style="'+(i%3===1?'background:linear-gradient(145deg,#8274ff,#6146bf)':i%3===2?'background:linear-gradient(145deg,#12a8ba,#0f6987)':'')+'">'+esc(u.name[0].toUpperCase())+'</span>';
+const features=(arr=ranked())=>arr.filter(f=>!f.serial&&(f.backdrop||!f.local||f.art))
+ .sort((a,b)=>Number(!!user.seen[a.id])-Number(!!user.seen[b.id])).slice(0,5);
+const avatar=(u,i)=>'<span class="avatar av'+(i%4)+'" aria-hidden="true">'+esc(u.name[0].toUpperCase())+'</span>';
 function header(){
  topbar.innerHTML=btn('home',''+(window.POLO_LOGO?'<img src="'+esc(window.POLO_LOGO)+'" alt="">':'')+'<span><b>POLO</b>FLIX</span>','brand','Poloflix, accueil')+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
  shade()
@@ -182,21 +241,21 @@ function rail(title,arr){
  if(!arr.length)return '';
  return '<section><div class="line"><h2>'+esc(title)+'</h2>'+(arr.length>3?'<div class="pager">'+btn('prev',icon('prev'),'','Précédents')+btn('next',icon('next'),'','Suivants')+'</div>':'')+'</div><div class="rail" data-row>'+arr.map(poster).join('')+'</div></section>'
 }
-function hero(){
- const a=features();if(!a.length)return '';slide%=a.length;const f=a[slide];
- return '<div class="hero"><div class="cover"><img src="'+esc(f.backdrop||f.art)+'" alt=""></div><div class="copy">'+('<h1>'+esc(f.title)+'</h1>')+meta(f)+'<p>'+esc(!f.story||f.story===f.file?'':f.story.length>180?f.story.slice(0,177)+'…':f.story)+'</p><div class="actions" data-row>'+(available[f.id]?btn('start-'+f.id,icon('play')+'Lecture','btn primary')+btn('open-'+f.id,icon('info')+'Voir la fiche'):btn('open-'+f.id,icon('info')+'Voir la fiche','btn primary'))+listbtn(f)+'</div></div><div class="dots" data-row>'+a.map((m,i)=>btn('slide-'+i,'','dot '+(i===slide?'current':''),m.title)).join('')+'</div></div>'
+function hero(arr){
+ const a=features(arr);if(!a.length)return '';slide%=a.length;const f=a[slide];
+ return '<div class="hero"><div class="cover"><img '+pictureAttr(f.backdrop||f.art)+' alt=""></div><div class="copy">'+('<h1>'+esc(f.title)+'</h1>')+meta(f)+'<p>'+esc(!f.story||f.story===f.file?'':f.story.length>180?f.story.slice(0,177)+'…':f.story)+'</p><div class="actions" data-row>'+(available[f.id]?btn('start-'+f.id,icon('play')+'Lecture','btn primary')+btn('open-'+f.id,icon('info')+'Voir la fiche'):btn('open-'+f.id,icon('info')+'Voir la fiche','btn primary'))+listbtn(f)+'</div></div><div class="dots" data-row>'+a.map((m,i)=>btn('slide-'+i,'','dot '+(i===slide?'current':''),m.title)).join('')+'</div></div>'
 }
 function localBtn(){return window.POLO_BUNDLE?'':btn('copie',icon('folder')+'Synchroniser la TV')}
 function home(){
  const movies=ranked(),resumed=movies.filter(f=>user.resume[f.id]).sort((a,b)=>user.resume[b.id].stamp-user.resume[a.id].stamp);
  const arr=visible(),shows=groupBySeries(arr);
  const favs=user.list.slice().reverse().map(by).filter(Boolean);
- const pick=uniqueShows(movies.filter(f=>!user.resume[f.id]&&!user.like.includes(f.id)));
+ const pick=uniqueShows(movies.filter(f=>!user.resume[f.id]&&!user.seen[f.id]&&!user.like.includes(f.id)&&!user.list.includes(f.id)));
  const filmsOnly=arr.filter(f=>!f.serial);
  const shelf=shows.map(name=>arr.find(f=>f.serial===name));
- return (hero()||'<div class="intro"><small>FREEBOX &nbsp; / &nbsp; MÉDIATHÈQUE</small><h1>Pour '+esc(user.name)+'</h1><p>'+filmsOnly.length+' film(s) · '+shows.length+' série(s) · '+(arr.length-filmsOnly.length)+' épisode(s)</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
+ return (hero(movies)||'<div class="intro"><small>FREEBOX &nbsp; / &nbsp; MÉDIATHÈQUE</small><h1>Pour '+esc(user.name)+'</h1><p>'+filmsOnly.length+' film(s) · '+shows.length+' série(s) · '+(arr.length-filmsOnly.length)+' épisode(s)</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
  rail('Reprendre la lecture',resumed)+rail('Ma liste',favs)+
- (arr.length>6?rail('Sélection pour '+user.name,pick.slice(0,12)):'')+
+ rail('Sélection pour '+user.name,pick.slice(0,12))+
  rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shelf.slice(0,36))+
  '<div class="entry local" data-row>'+btn('films','Tous les films')+btn('series','Toutes les séries')+localBtn()+'</div>'
 }
@@ -217,6 +276,7 @@ function results(){
  return arr.length?'<div class="grid" data-grid>'+uniqueShows(arr).map(poster).join('')+'</div>':'<p class="empty">'+(page==='list'?'Ta liste est vide. Ajoute une vidéo depuis sa fiche.':'Aucune vidéo trouvée.')+'</p>'
 }
 function render(reset=false){
+ if(!user){if(!mode)profiles();return}
  document.body.classList.toggle('choosingEpisode',page==='series'&&!!show);
  const offsetsEp=reset?[]:$$('.seasonScroll,.epScroll').map(el=>el.scrollTop);
  const y=scrollY,offsets=$$('.rail').map(r=>r.scrollLeft);header();main.innerHTML=page==='home'?home():pageHtml();
@@ -254,16 +314,33 @@ function closeBox(){
  last=null
 }
 function profiles(){
- modal('profiles','<small class="muted">Poloflix 0.6</small><h1>Qui regarde ?</h1><div class="users">'+state.users.map((u,i)=>'<div data-row>'+btn('user-'+i,avatar(u,i)+esc(u.name)+(i===state.who?icon('check'):''),'user')+'</div>').join('')+'</div><div class="actions" data-row>'+btn('new',icon('plus')+'Créer un profil')+btn('prefs',icon('tune')+'Mes préférences')+'</div>')
+ const who=user?state.who:0;
+ const choices=state.users.map((u,i)=>btn('user-'+i,avatar(u,i)+'<strong>'+esc(u.name)+'</strong>'+
+   (i===state.who?'<small>'+icon('check')+' Profil actuel</small>':''),'chooseUser',u.name)).join('');
+ const sync=state.needsSync?'<p class="muted">Synchronise la TV avec la version 0.8 sur le Mac pour importer les quatre profils.</p>'+localBtn():'';
+ const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser'):'';
+ const content='<div class="pickerBrand"><b>POLO</b>FLIX</div><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
+  '<div class="pickerActions">'+manage+sync+'</div><small class="pickerVersion">Poloflix 0.8</small>';
+ modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }
-function prefs(isNew=false){
- draft=isNew?[]:user.genres.slice();
- modal(isNew?'new':'prefs','<h1>'+(isNew?'Créer un profil':'Mes préférences')+'</h1><div data-row><input class="field" id="name" aria-label="Prénom" placeholder="Prénom" maxlength="24" value="'+(isNew?'':esc(user.name))+'"></div><p class="muted">Quels genres veux-tu voir plus souvent ?</p><div class="chips" data-row>'+genres.map((g,i)=>btn('pref-'+i,esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div><div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+(!isNew&&user.hide.length?btn('unhide','Réafficher les films masqués ('+user.hide.length+')'):'')+'</div>','','#name')
+function prefs(){
+ draft=user.genres.slice();
+ const choices=Array.from(new Set(genres.concat(draft))).sort((a,b)=>a.localeCompare(b,'fr'));
+ draftOptions=choices;
+ modal('prefs','<div class="settingsTitle">'+avatar(user,state.who)+'<h1>'+esc(user.name)+'</h1></div><h2>Mes genres préférés</h2>'+
+  '<p class="muted">Tes choix, les titres que tu aimes et tes visionnages personnalisent ta sélection.</p>'+
+  '<div class="chips" data-row>'+choices.map((g,i)=>btn('pref-'+i,esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div>'+
+  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+(user.hide.length?btn('unhide','Réafficher les titres masqués ('+user.hide.length+')'):'')+'</div>','tastePanel')
+}
+let draftOptions=[];
+function startHome(){
+ render(true);
+ if(user)focusOn($('.hero button')||$('.poster')||$('.nav.active'))
 }
 function remember(v,done=false){
  if(!active||!v||!Number.isFinite(v.duration)||!v.duration)return;
  const finished=done||v.ended||v.currentTime>=v.duration-.5;
- if(active.serial&&finished){if(!user.seen)user.seen={};user.seen[active.id]=true}
+ if(finished){if(!user.seen)user.seen={};user.seen[active.id]=true}
  if(finished||v.currentTime<.5)delete user.resume[active.id];
  else user.resume[active.id]={t:v.currentTime,d:v.duration,stamp:Date.now()};save()
 }
@@ -272,6 +349,7 @@ function navigate(a){
  showSource=null;season=null;page=a;show='';slide=0;query='';genre='';render(true);focusOn(page==='search'?$('#query'):page==='home'?$('.hero button')||$('.poster'):$('.chip')||$('.poster')||$('.page button'))
 }
 function back(){
+ if(mode==='profiles'&&!user)return;
  if(mode==='person'){returnToFilm();return}
  if(mode){let was=mode;closeBox();if(was==='video'){render();focusOn($('[data-a="episode-'+active.id+'"]')||$('[data-a="open-'+active.id+'"]')||$('.epPlay')||$('.nav.active'))}return}
  if(page==='series'&&show){leaveSeries();return}
@@ -282,6 +360,7 @@ document.addEventListener('click',e=>{
  if(e.target===overlay){back();return}
  const b=e.target.closest('button');if(!b||!b.dataset.a)return;
  const [a,k]=b.dataset.a.split('-'),i=Number(k);
+ if(!user&&!['user','copie','exit'].includes(a))return;
  if(a==='list'&&k){toggle(user.list,i);save();const added=user.list.includes(i);render();if(mode==='detail')details(by(i),'[data-a="list-'+i+'"]');else focusOn($('[data-a="list-'+i+'"]'));notify(added?'Ajouté à ma liste':'Retiré de ma liste');return}
  if(['home','films','series','list','search'].includes(a)){navigate(a);return}
  switch(a){
@@ -301,13 +380,11 @@ document.addEventListener('click',e=>{
  case 'open':details(by(i));break;
  case 'close':back();break;
  case 'profiles':profiles();break;
- case 'new':case 'prefs':prefs(a==='new');break;
- case 'pref':toggle(draft,genres[i]);b.classList.toggle('on');break;
- case 'unhide':user.hide=[];save();b.remove();render();notify('Films réaffichés');focusOn($('[data-a="save"]'));break;
- case 'save':{const name=$('#name').value.trim();if(!name){notify('Choisis un prénom');focusOn($('#name'));break}
- if(mode==='new'){state.who=state.users.length;user=profile(name);state.users.push(user)}
- user.name=name;user.genres=draft;save();closeBox();navigate('home');break}
- case 'user':state.who=i;user=state.users[i];save();closeBox();navigate('home');break;
+ case 'prefs':if(user)prefs();break;
+ case 'pref':if(draftOptions[i]){toggle(draft,draftOptions[i]);b.classList.toggle('on')}break;
+ case 'unhide':user.hide=[];save();b.remove();render();notify('Titres réaffichés');focusOn($('[data-a="save"]'));break;
+ case 'save':user.genres=draft.slice();save();closeBox();navigate('home');break;
+ case 'user':if(state.users[i]){state.who=i;user=state.users[i];active=null;save();closeBox();navigate('home')}break;
  case 'like':toggle(user.like,active.id);save();render();details(active,'[data-a="like"]');notify('Recommandations mises à jour');break;
  case 'hide':user.hide.push(active.id);user.list=user.list.filter(x=>x!==active.id);user.like=user.like.filter(x=>x!==active.id);save();closeBox();render();focusOn($('.nav.active'));notify((active.serial?'Épisode':'Film')+' masqué pour '+user.name);if(show)focusOn($('.epPlay')||$('.goBack'));break;
  case 'play':play(active);break;
@@ -320,12 +397,19 @@ document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.v
 document.addEventListener('pointerdown',()=>document.body.classList.remove('keys'));
 document.addEventListener('keydown',e=>{
  const k=e.keyCode,el=document.activeElement,field=el.tagName==='INPUT';
- if(k===10009||k===27||(!field&&k===8)){e.preventDefault();back();return}
+ if(k===10009||k===27||(!field&&k===8)){if(!user)return;e.preventDefault();back();return}
  if(mode==='video')return;
 
  if(k===13&&field){e.preventDefault();focusOn(mode?$('#overlay .chip'):$('.grid button'));return}
  if((k<37||k>40)&&k!==9&&k!==13)return;
  document.body.classList.add('keys');
+ if(mode==='profiles'&&el.classList.contains('chooseUser')&&k>=37&&k<=40){
+  e.preventDefault();
+  const i=Number(el.dataset.a.split('-')[1]),columns=innerWidth<=760?2:4;
+  if((k===37&&i%columns===0)||(k===39&&i%columns===columns-1))return;
+  const j=i+(k===37?-1:k===39?1:k===38?-columns:columns);
+  focusOn(overlay.querySelector('[data-a="user-'+j+'"]')||(j<0&&user?$('.close'):j>=state.users.length?$('.pickerActions button'):null));return
+ }
  if(!mode&&episodeKeys(el,k)){e.preventDefault();return}
  if(!mode&&show&&el.closest('header')&&k===40){e.preventDefault();focusOn($('.goBack'));return}
  if(field&&(k===37||k===39))return;

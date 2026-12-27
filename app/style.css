@@ -18,7 +18,7 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 @media(max-width:680px){header .brand{display:flex;font-size:1rem;margin:0}.brand span{display:none}.brand img{width:2.12rem;height:2.12rem}header{gap:2.5vw;font-size:.79rem}}@media(max-width:380px){header{font-size:.72rem;gap:2.15vw}}
 #progress{position:fixed;bottom:1.4rem;right:var(--edge);z-index:7;color:white;background:#21181af5;border:1px solid #ffffff25;border-radius:.7rem;padding:.65rem 1rem;font-size:.88rem;pointer-events:none}.welcome{display:block;width:5.7rem;border-radius:22%;margin:0 0 1.1rem}.choice{margin:.36rem 0;border-radius:.4rem;padding:.65rem 1rem;white-space:normal;background:#2c2d34;width:100%;justify-content:flex-start;text-align:left}#options{margin-top:1rem}.epno{position:absolute;bottom:.6rem;left:.6rem;background:#111d;color:#fff;padding:.25rem .55rem;font-size:.8rem;border-radius:.36rem}.detail>.epno{display:none}.serie img+.caption{background:linear-gradient(transparent 35%,#060609f2)}.serie img+.caption svg{opacity:0}.rating{margin-top:.6rem;color:#ffd483}.info .actions .btn{font-size:.86rem}.hero .copy h1:not(.detail>img{max-height:73vh;object-fit:contain}
 
-/* Poloflix 0.6 — les épisodes sont des lignes, sans vignettes. */
+/* Poloflix 0.8 — les épisodes sont des lignes, sans vignettes. */
 .serie .caption{background:linear-gradient(145deg,#39232d,#171820 80%);padding:.84rem}
 .serie img+.caption{background:linear-gradient(transparent 35%,rgba(9,9,13,.75) 73%,#09090d)}
 .serie .caption small{font-size:.77em;opacity:.94}
@@ -71,3 +71,41 @@ body.choosingEpisode #sauvegarde{display:none}
  .epProgress{font-size:.72rem}.epDuration{display:none}
  .goBack{margin-right:.7rem;padding:.45rem .7rem .45rem .4rem}
 }
+
+/* Espace personnel */
+.avatar.av0{background:linear-gradient(145deg,#fe7054,#c11933)}
+.avatar.av1{background:linear-gradient(145deg,#779eff,#4b35c9)}
+.avatar.av2{background:linear-gradient(145deg,#18c6b0,#03677a)}
+.avatar.av3{background:linear-gradient(145deg,#ffbf5b,#c85313)}
+.box.profilePicker{position:fixed;left:0;top:0;width:100%;height:100%;max-height:none;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border:0;border-radius:0;background:radial-gradient(ellipse at 50% 12%,#27151d 0%,transparent 55%),#0b0c10;padding:3vh 4vw}
+.profilePicker .close{top:5vh;right:5vw}
+.firstPick .close{display:none}
+.pickerBrand{font-size:1.55rem;font-weight:900;letter-spacing:-.055em}
+.pickerBrand b{color:#fa3943}
+.profilePicker h1{font-size:clamp(2rem,4vw,4.2rem);font-weight:650;margin:2.6vh 0 6vh;letter-spacing:-.045em}
+.chooseUsers{display:grid;grid-template-columns:repeat(4,1fr);gap:3.1vw;align-items:start}
+.chooseUser{display:flex;flex-direction:column;width:12.3vw;color:#c5c6cf;gap:0;position:relative}
+.chooseUser .avatar{position:relative;overflow:hidden;border-radius:20%;width:min(12vw,24vh);height:min(12vw,24vh);font-size:min(5.5vw,11vh);font-weight:750;transition:transform .16s}
+.chooseUser .avatar:before,.chooseUser .avatar:after{content:'';position:absolute;border-radius:50%;width:105%;height:105%;left:-45%;top:-50%;background:#ffffff12}
+.chooseUser .avatar:after{left:32%;top:63%;background:#15102322}
+.chooseUser strong{display:block;color:inherit;font-size:1.22rem;margin-top:1.1rem;font-weight:550}
+.chooseUser small{display:inline-flex;align-items:center;color:#bbbcc5;font-size:.73rem;margin-top:.32rem}
+.chooseUser small svg{color:#ff7378;margin-right:.22rem}
+.profilePicker .chooseUser:hover,.profilePicker .chooseUser:focus{color:white;outline:none}
+.chooseUser:focus .avatar,.chooseUser:hover .avatar{transform:scale(1.05);box-shadow:0 0 0 .19rem #111217,0 0 0 .35rem white}
+.pickerActions{display:flex;flex-direction:column;align-items:center;margin-top:4.7vh;gap:.85rem}
+.pickerActions .btn{font-size:.92rem}
+.pickerVersion{color:#9698a3;font-size:.78rem;position:absolute;bottom:3.3vh;right:4.2vw}
+.settingsTitle{display:flex;align-items:center;margin-bottom:1.3rem}
+.settingsTitle h1{margin:0 0 0 .65rem}
+.tastePanel .muted{margin-top:.7rem;font-size:.94rem}
+@media(max-width:760px){
+ .chooseUsers{grid-template-columns:repeat(2,1fr);gap:3vh 7vw}
+ .chooseUser{width:32vw}
+ .chooseUser .avatar{width:min(24vw,14vh);height:min(24vw,14vh);font-size:min(12vw,7vh)}
+ .chooseUser strong{margin-top:.5rem;font-size:1rem}
+ .profilePicker h1{margin:2vh 0 3vh}
+ .pickerActions{margin-top:2vh}
+}
+@media(max-height:520px){.box.profilePicker{justify-content:flex-start}.pickerVersion{position:static;margin-top:1rem}}
+@media(prefers-reduced-motion:reduce){.chooseUser .avatar{transition:none}}

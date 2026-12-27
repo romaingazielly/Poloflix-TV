@@ -24,6 +24,13 @@
    q.onsuccess=()=>ok(q.result);q.onerror=q.onblocked=()=>fail()
   })
  }
+ function exists(key){
+  return new Promise((ok,fail)=>{
+   const store=database.transaction('local','readonly').objectStore('local');
+   const q=store.count(key);
+   q.onsuccess=()=>ok(q.result>0);q.onerror=()=>fail()
+  })
+ }
  function record(key,value){
   return new Promise((ok,fail)=>{
    const tx=database.transaction('local',value===undefined?'readonly':'readwrite'),store=tx.objectStore('local');
@@ -57,7 +64,7 @@
     const path=names[progress++];
     if(progress%5===1)status.textContent='Copie des images · '+progress+' / '+names.length;
     try{
-     if(await record(path))continue;
+     if(await exists(path))continue;
      const blob=await request(base+path);
      try{await record(path,blob)}catch(e){full=true}
     }catch(e){miss++}
@@ -78,22 +85,94 @@
   const tx=database.transaction('local','readwrite'),req=tx.objectStore('local').openCursor();
   req.onsuccess=()=>{const cursor=req.result;if(cursor){if(file.test(cursor.key)&&!keep.has(cursor.key))cursor.delete();cursor.continue()}}
  }
+ // Les données des images restent dans la TV. Lecture par petites séries près de l'écran.
+ function setupPictures(){
+  const ready=new Map(),pending=new Map();
+  let scheduled=false;
+  function paint(img,url){
+   if(!img.isConnected)return;
+   if(url){img.src=url;return}
+   const card=img.closest('.poster');
+   if(card&&!card.querySelector('.caption')){
+    const label=document.createElement('span');
+    label.className='caption';label.textContent=img.alt||card.getAttribute('aria-label');
+    card.appendChild(label);card.style.minHeight='calc(var(--w)*1.47)'
+   }
+   img.remove()
+  }
+  function next(){
+   if(!scheduled&&pending.size){scheduled=true;setTimeout(flush,0)}
+  }
+  function flush(){
+   scheduled=false;
+   const keys=[...pending.keys()].slice(0,16);
+   if(!keys.length)return;
+   let tx;
+   function complete(){
+    for(const key of keys){
+     const targets=pending.get(key)||[];
+     pending.delete(key);
+     for(const img of targets)paint(img,ready.get(key))
+    }
+    scheduled=false;next()
+   }
+   try{
+    scheduled=true;
+    tx=database.transaction('local','readonly');
+    const store=tx.objectStore('local');
+    tx.oncomplete=tx.onabort=complete;
+    for(const key of keys){
+     const req=store.get(key);
+     req.onsuccess=()=>{
+      if(req.result)ready.set(key,URL.createObjectURL(req.result))
+     }
+    }
+   }catch(e){if(tx){try{tx.abort()}catch(_){complete()}}else complete()}
+  }
+  function fetchLocal(img){
+   const key=img.getAttribute('data-art');
+   if(!file.test(key)||!img.isConnected)return;
+   if(ready.has(key)){paint(img,ready.get(key));return}
+   if(!pending.has(key))pending.set(key,[]);
+   pending.get(key).push(img);next()
+  }
+  const watched=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{
+   for(const e of entries)if(e.isIntersecting){watched.unobserve(e.target);fetchLocal(e.target)}
+  },{rootMargin:'250px 420px'}):null;
+  const collect=(node,add)=>{
+   if(node.nodeType!==1)return;
+   const visit=img=>{
+    if(!add){if(watched)watched.unobserve(img);return}
+    const key=img.getAttribute('data-art');
+    if(!watched||ready.has(key)||img.closest('.cover,.filmBg'))fetchLocal(img);
+    else watched.observe(img)
+   };
+   if(node.matches('img[data-art]'))visit(node);
+   node.querySelectorAll('img[data-art]').forEach(visit)
+  };
+  new MutationObserver(changes=>{
+   for(const c of changes){
+    c.removedNodes.forEach(n=>collect(n,false));
+    c.addedNodes.forEach(n=>collect(n,true))
+   }
+  }).observe(document.body,{childList:true,subtree:true})
+ }
  async function launch(doc){
   current=doc;status.textContent='Ouverture du catalogue…';
-  const urls=new Map();
-  async function image(name){
-   if(!name||!file.test(name))return '';
-   if(bundle)return 'images/'+name;
-   if(!urls.has(name))urls.set(name,record(name).then(b=>b?URL.createObjectURL(b):'').catch(()=>''));
-   return urls.get(name)
+  window.POLO_PROFILES=doc.profiles;
+  if(!bundle)setupPictures();
+  const image=name=>file.test(name)?(bundle?'images/'+name:name):'';
+  window.POLO_LOGO='';
+  if(image(doc.logo)){
+   if(bundle)window.POLO_LOGO=image(doc.logo);
+   else try{const logo=await record(doc.logo);if(logo)window.POLO_LOGO=URL.createObjectURL(logo)}catch(e){}
   }
-  window.POLO_LOGO=await image(doc.logo);
-  window.POLOFLIX_MEDIA=await Promise.all(doc.videos.map(async item=>{
+  window.POLOFLIX_MEDIA=doc.videos.map(item=>{
    const f={...item,wikiUrl:/^https:\/\/fr\.wikipedia\.org\//.test(item.wikiUrl||'')?item.wikiUrl:'',sn:Number(item.sn)||0,en:Number(item.en)||0,year:Number(item.year)||'',min:Number(item.min)||0,id:parseInt(item.id.slice(0,12),16)+1000,local:true,file:item.name,relinked:true};
-   f.art=await image(item.art);f.backdrop=await image(item.backdrop);
-   f.people=await Promise.all(item.people.map(async p=>({...p,photo:await image(p.photo)})));
+   f.art=image(item.art);f.backdrop=image(item.backdrop);
+   f.people=item.people.map(p=>({...p,photo:image(p.photo)}));
    return f
-  }));
+  });
   for(const name of ['app','cinema','lecteur']){
    await new Promise((ok,fail)=>{
     const script=document.createElement('script');script.onload=ok;script.onerror=fail;
@@ -101,7 +180,7 @@
    })
   }
   started=true;setup.hidden=true;
-  render(true);focusOn(document.querySelector('.hero button,.poster,.nav.active'))
+  startHome()
  }
  window.PoloSync=()=>{
   if(bundle){notify('Pour actualiser la collection, réinstalle la version mise à jour.');return}
@@ -109,7 +188,7 @@
   status.textContent='Le catalogue actuel reste disponible si la copie échoue.';
   pin.value='';(ip.value?pin:ip).focus()
  };
- cancel.onclick=()=>{if(!busy){setup.hidden=true;document.querySelector('.nav.active').focus()}};
+ cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions button,.nav.active'))}};
  document.addEventListener('keydown',e=>{
   if(setup.hidden)return;
   e.stopImmediatePropagation();
