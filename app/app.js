@@ -26,6 +26,129 @@ const available={},lookup=new Map();
 for(const f of localMedia){films.push(f);available[f.id]=f.url;lookup.set(f.id,f)}
 const by=id=>lookup.get(id),genres=Array.from(new Set(knownGenres.concat(films.flatMap(f=>f.genres)))).sort();
 let show='';
+// Un titre par série dans les rayons, une ligne par fichier dans la saison.
+let season=null, showSource=null;
+function uniqueShows(items){
+ const seen=new Set();
+ return items.filter(f=>{
+  if(!f.serial)return true;
+  if(seen.has(f.serial))return false;
+  seen.add(f.serial);return true
+ })
+}
+const countLabel=(n,s)=>n+' '+s+(n>1?'s':'');
+const seasonLabel=n=>Number(n)===0?'Hors-série':'Saison '+Number(n);
+const episodeOrder=(a,b)=>a.sn-b.sn||a.en-b.en||String(a.file||'').localeCompare(b.file||'','fr',{numeric:true});
+const seriesName=f=>f.title.replace(/\s*·\s*S\d+\s*E\d+$/i,'').trim()||f.serial;
+function seriesCard(f){
+ const items=visible().filter(x=>x.serial===f.serial),name=seriesName(f);
+ const picture=items.find(x=>x.art)||f;
+ const status=user.resume[f.id]?'Reprendre · S'+f.sn+' E'+f.en:countLabel(new Set(items.map(x=>x.sn)).size,'saison')+' · '+countLabel(items.length,'épisode');
+ return btn('show-'+f.id,seriesArt(picture)+'<span class="caption" style="--hue:'+((f.id%360+207)%360)+'">'+
+  '<small>'+esc(status)+'</small><b>'+esc(name)+'</b></span>','poster serie',name+' · '+status)
+}
+function openSeries(f,button){
+ if(!f)return;
+ showSource={page,query,genre,slide,action:button.dataset.a,top:scrollY,
+   rail:$$('.rail').indexOf(button.closest('.rail')),offsets:$$('.rail').map(r=>r.scrollLeft)};
+ if(mode)closeBox();
+ show=f.serial;page='series';
+ const items=visible().filter(x=>x.serial===show).sort(episodeOrder);
+ const ongoing=items.filter(x=>user.resume[x.id]).sort((a,b)=>user.resume[b.id].stamp-user.resume[a.id].stamp);
+ const first=items.find(x=>x.sn>0&&!(user.seen||{})[x.id])||items.find(x=>x.sn>0)||items[0];
+ const target=(showSource.page==='search'||showSource.page==='list')?f:(ongoing[0]||first||f);
+ season=target.sn;render(true);
+ focusOn($('[data-a="episode-'+target.id+'"]')||$('.epPlay')||$('.goBack'))
+}
+function leaveSeries(){
+ const prev=showSource;
+ showSource=null;season=null;show='';
+ if(!prev){navigate('series');return}
+ page=prev.page;query=prev.query;genre=prev.genre;slide=prev.slide;
+ render(true);
+ const rails=$$('.rail');
+ rails.forEach((r,i)=>r.scrollLeft=prev.offsets[i]||0);
+ window.scrollTo(0,prev.top);
+ const selector='[data-a="'+prev.action+'"]';
+ focusOn((rails[prev.rail]||document).querySelector(selector)||$(selector)||$('.nav.active'))
+}
+function episodeTitle(f){
+ const base=String(f.file||'').replace(/\.[a-z0-9]{2,5}$/i,'').replace(/[._]+/g,' ');
+ const tag=base.match(/(?:^|\b)(?:s(?:aison)?\s*\d{1,2}\s*[- ]?[eé](?:p(?:isode)?|pisode)?\s*|\d{1,2}x)\d{1,3}\b/i)
+   ||base.match(/^(?:[eé](?:p(?:isode)?)?\s*)?\d{1,3}\b/i);
+ if(!tag)return '';
+ const name=base.slice(tag.index+tag[0].length).split(/\b(?:1080[pi]|720p|2160p|480p|4k|multi\w*|vost\w*|vf[fqi]?|vo|truefrench|french|web(?:[ -]?dl|rip)?|bluray|blu-ray|hd\w*|remux|dts\w*|dvdrip|bdrip|x26[45]|h ?26[45]|aac\w*|ac3|hevc|amzn|nf|ddp?\d*)\b/i)[0]
+   .replace(/^[\s–—\-:()[\]]+|[\s–—\-:()[\]]+$/g,'').trim();
+ return name.length<=96&&/[a-zÀ-ÿ]/i.test(name)&&!/^([eé]pisode|ep?)\s*\d+$/i.test(name)&&norm(name)!==norm(show)?name:''
+}
+function episodeRow(f,duplicate){
+ const r=user.resume[f.id],done=user.seen&&user.seen[f.id],label='Épisode '+Number(f.en);
+ const name=episodeTitle(f)||(duplicate?f.file:'');
+ const progress=r&&r.d>0?Math.max(0,Math.min(100,100*r.t/r.d)):0;
+ const time=r?Math.floor(r.t/60)+':'+String(Math.floor(r.t%60)).padStart(2,'0'):'';
+ const status=r?'<span class="epProgress"><span>Reprendre à '+time+'</span><i><b style="width:'+progress+'%"></b></i></span>':
+  done?'<span class="epDone">'+icon('check')+'Vu</span>':'';
+ const length=r&&r.d?Math.ceil(r.d/60):Number(f.min);
+ const text='<span class="epCircle">'+icon('play')+'</span><span class="epName"><strong>'+label+'</strong>'+
+   (name?'<span>'+esc(name)+'</span>':'')+'</span>'+status+(length>0?'<span class="epDuration">'+length+' min</span>':'');
+ return '<li>'+btn('episode-'+f.id,text,'epPlay',(r?'Reprendre':'Lire')+' · '+label+' '+name+(r?' à '+time:done?' · Vu':''))+
+   btn('open-'+f.id,icon('info'),'epInfo','Fiche · '+label)+'</li>'
+}
+function seriesPage(){
+ const items=visible().filter(f=>f.serial===show).sort(episodeOrder);
+ const groups=new Map();
+ for(const x of items){if(!groups.has(x.sn))groups.set(x.sn,[]);groups.get(x.sn).push(x)}
+ if(!groups.has(season))season=items.length?items[0].sn:null;
+ const rows=groups.get(season)||[],counts=new Map();
+ for(const f of rows)counts.set(f.en,(counts.get(f.en)||0)+1);
+ const choices=Array.from(groups,([n,list])=>'<button class="seasonChoice" data-a="season-'+Number(n)+'" aria-pressed="'+(n===season)+'">'+
+  seasonLabel(n)+'<span>'+list.length+'</span></button>').join('');
+ return '<div class="episodePage"><div class="epHeading">'+btn('returnshows',icon('prev')+'Retour','goBack')+
+  '<h1>'+esc(items.length?seriesName(items[0]):show)+'</h1><span>'+countLabel(groups.size,'saison')+' · '+countLabel(items.length,'épisode')+'</span></div>'+
+  (items.length?'<div class="epBrowser"><div class="epSeasons"><h2>Saisons</h2><div class="seasonScroll" role="group" aria-label="Saisons">'+choices+
+  '</div></div><div class="epList"><h2>'+seasonLabel(season)+'<span>'+countLabel(rows.length,'épisode')+'</span></h2>'+
+  '<ol class="epScroll" aria-label="Épisodes">'+rows.map(f=>episodeRow(f,counts.get(f.en)>1)).join('')+'</ol></div></div>':
+  '<p class="empty">Aucun épisode visible pour ce profil.</p>')+'</div>'
+}
+function selectSeason(n,enter){
+ if(n!==season){season=n;main.innerHTML=seriesPage()}
+ const selected=$('.seasonChoice[aria-pressed="true"]');
+ focusOn(selected);
+ if(enter)focusOn($('.epPlay'))
+}
+function episodeKeys(el,key){
+ if(!el.closest('.episodePage')||key<37||key>40)return false;
+ const up=key===38,down=key===40,left=key===37;
+ const selected=$('.seasonChoice[aria-pressed="true"]');
+ if(el.classList.contains('goBack')){
+  if(up)focusOn($('.nav.active'));
+  else if(down||key===39)focusOn(selected);
+ }else if(el.classList.contains('seasonChoice')){
+  if(window.innerWidth<=800){
+   const next=left?el.previousElementSibling:el.nextElementSibling;
+   if(up)focusOn($('.goBack'));
+   else if(down)focusOn($('.epPlay'));
+   else if(next)selectSeason(Number(next.dataset.a.split('-')[1]),false)
+  }else if(key===39)selectSeason(Number(el.dataset.a.split('-')[1]),true);
+  else if(left)focusOn($('.goBack'));
+  else{
+   const next=up?el.previousElementSibling:el.nextElementSibling;
+   if(next)selectSeason(Number(next.dataset.a.split('-')[1]),false);
+   else if(up)focusOn($('.goBack'))
+  }
+ }else{
+  const row=el.closest('li'),info=el.classList.contains('epInfo');
+  if(left)focusOn(info?row.firstElementChild:selected);
+  else if(key===39)focusOn(row.lastElementChild);
+  else{
+   const next=down?row.nextElementSibling:row.previousElementSibling;
+   if(next)focusOn(info?next.lastElementChild:next.firstElementChild);
+   else if(up)focusOn(selected)
+  }
+ }
+ return true
+}
+
 const groupBySeries=arr=>Array.from(new Set(arr.map(f=>f.serial).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'fr'));
 const save=()=>{try{localStorage.setItem('poloflix.tv4',JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
 function notify(t){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',2700)}
@@ -39,7 +162,7 @@ function score(f){
 }
 const visible=()=>films.filter(f=>!user.hide.includes(f.id));
 const ranked=()=>visible().slice().sort((a,b)=>score(b)-score(a));
-const features=()=>visible().filter(f=>f.backdrop||!f.local||f.art).sort((a,b)=>(Number(!!b.backdrop||[0,1,2,10].includes(b.id))-Number(!!a.backdrop||[0,1,2,10].includes(a.id)))||score(b)-score(a)).slice(0,5);
+const features=()=>visible().filter(f=>!f.serial&&(f.backdrop||!f.local||f.art)).sort((a,b)=>(Number(!!b.backdrop||[0,1,2,10].includes(b.id))-Number(!!a.backdrop||[0,1,2,10].includes(a.id)))||score(b)-score(a)).slice(0,5);
 const avatar=(u,i)=>'<span class="avatar" style="'+(i%3===1?'background:linear-gradient(145deg,#8274ff,#6146bf)':i%3===2?'background:linear-gradient(145deg,#12a8ba,#0f6987)':'')+'">'+esc(u.name[0].toUpperCase())+'</span>';
 function header(){
  topbar.innerHTML=btn('home',''+(window.POLO_LOGO?'<img src="'+esc(window.POLO_LOGO)+'" alt="">':'')+'<span><b>POLO</b>FLIX</span>','brand','Poloflix, accueil')+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
@@ -50,10 +173,12 @@ window.addEventListener('scroll',shade);
 const meta=f=>'<div class="meta">'+[f.year,f.min?Math.floor(f.min/60)+' h '+String(f.min%60).padStart(2,'0'):'',...f.genres].filter(Boolean).map(esc).join('<i></i>')+'</div>';
 function listbtn(f){return btn('list-'+f.id,icon(user.list.includes(f.id)?'check':'plus')+'Ma liste','btn',user.list.includes(f.id)?'Retirer de ma liste':'Ajouter à ma liste')}
 function poster(f){
+ if(f.serial)return seriesCard(f);
  const r=user.resume[f.id];
  return btn('open-'+f.id,(f.local&&!f.art?'<span class="caption" style="--hue:'+f.id%360+'">'+icon('play')+'<small>'+esc(f.serial?'Saison '+f.sn+' · Épisode '+f.en:f.year||'Film')+'</small><b>'+esc(f.title)+'</b>'+'</span><div style="height:calc(var(--w)*1.47)"></div>':artwork(f))+(user.list.includes(f.id)?'<span class="tick">'+icon('check')+'</span>':'')+(r?'<div class="bar"><div style="width:'+100*r.t/r.d+'%"></div></div>':''),'poster',f.title)
 }
 function rail(title,arr){
+ arr=uniqueShows(arr);
  if(!arr.length)return '';
  return '<section><div class="line"><h2>'+esc(title)+'</h2>'+(arr.length>3?'<div class="pager">'+btn('prev',icon('prev'),'','Précédents')+btn('next',icon('next'),'','Suivants')+'</div>':'')+'</div><div class="rail" data-row>'+arr.map(poster).join('')+'</div></section>'
 }
@@ -66,31 +191,34 @@ function home(){
  const movies=ranked(),resumed=movies.filter(f=>user.resume[f.id]).sort((a,b)=>user.resume[b.id].stamp-user.resume[a.id].stamp);
  const arr=visible(),shows=groupBySeries(arr);
  const favs=user.list.slice().reverse().map(by).filter(Boolean);
- const pick=movies.filter(f=>!user.resume[f.id]&&!user.like.includes(f.id));
+ const pick=uniqueShows(movies.filter(f=>!user.resume[f.id]&&!user.like.includes(f.id)));
  const filmsOnly=arr.filter(f=>!f.serial);
  const shelf=shows.map(name=>arr.find(f=>f.serial===name));
  return (hero()||'<div class="intro"><small>FREEBOX &nbsp; / &nbsp; MÉDIATHÈQUE</small><h1>Pour '+esc(user.name)+'</h1><p>'+filmsOnly.length+' film(s) · '+shows.length+' série(s) · '+(arr.length-filmsOnly.length)+' épisode(s)</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
  rail('Reprendre la lecture',resumed)+rail('Ma liste',favs)+
  (arr.length>6?rail('Sélection pour '+user.name,pick.slice(0,12)):'')+
- rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Premiers épisodes',shelf.slice(0,36))+
+ rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shelf.slice(0,36))+
  '<div class="entry local" data-row>'+btn('films','Tous les films')+btn('series','Toutes les séries')+localBtn()+'</div>'
 }
 function pageHtml(){
- const arr=visible(),shows=groupBySeries(arr);
- let h={films:'Films',series:show||'Séries',list:'Ma liste',search:'Rechercher'}[page];
+ if(page==='series'&&show)return seriesPage();
+ const arr=visible();
+ let h={films:'Films',series:'Séries',list:'Ma liste',search:'Rechercher'}[page];
  const filters=['',...genres.filter(g=>arr.some(f=>!f.serial&&f.genres.includes(g)))];
- const controls=page==='series'&&show?btn('series','Toutes les séries'):localBtn();
+ const controls=localBtn();
  return '<div class="page"><div class="entry" data-row><h1>'+esc(h)+'</h1>'+controls+'</div>'+(page==='search'?'<div data-row><input class="field" id="query" type="search" aria-label="Rechercher" placeholder="Titre, fichier, dossier, acteur…" value="'+esc(query)+'"></div>':'')+(page==='films'&&filters.length>1?'<div class="chips" data-row>'+filters.map(g=>btn('genre-'+(genres.indexOf(g)+1),esc(g||'Tous'),'chip '+(g===genre?'on':''))).join('')+'</div>':'')+'<div id="results">'+results()+'</div></div>'
 }
 function results(){
  if(page==='series'&&!show){
   const arr=visible(),shows=groupBySeries(arr);
-  return shows.length?'<div class="grid" data-grid>'+shows.map((g,i)=>btn('show-'+i,seriesArt(arr.find(f=>f.serial===g))+'<span class="caption" style="--hue:'+((i*73+207)%360)+'">'+icon('play')+'<small>'+arr.filter(f=>f.serial===g).length+' épisode(s)</small><b>'+esc(g)+'</b></span>','poster serie',g)).join('')+'</div>':'<p class="empty">Aucun épisode reconnu. Recherche le nom du fichier avec la loupe.</p>'
+  return shows.length?'<div class="grid" data-grid>'+shows.map(g=>seriesCard(arr.find(f=>f.serial===g))).join('')+'</div>':'<p class="empty">Aucun épisode reconnu. Recherche le nom du fichier avec la loupe.</p>'
  }
- const arr=page==='list'?user.list.slice().reverse().map(by).filter(Boolean):visible().filter(f=>page==='series'?f.serial===show:page==='search'?norm([f.title,f.file,f.folder,f.cast,f.director,...f.genres,f.year].join(' ')).includes(norm(query)):!f.serial&&(!genre||f.genres.includes(genre)));
- return arr.length?'<div class="grid" data-grid>'+arr.map(poster).join('')+'</div>':'<p class="empty">'+(page==='list'?'Ta liste est vide. Ajoute une vidéo depuis sa fiche.':'Aucune vidéo trouvée.')+'</p>'
+ const arr=page==='list'?user.list.slice().reverse().map(by).filter(Boolean):visible().filter(f=>page==='search'?norm([f.title,f.file,f.folder,f.cast,f.director,...f.genres,f.year].join(' ')).includes(norm(query)):!f.serial&&(!genre||f.genres.includes(genre)));
+ return arr.length?'<div class="grid" data-grid>'+uniqueShows(arr).map(poster).join('')+'</div>':'<p class="empty">'+(page==='list'?'Ta liste est vide. Ajoute une vidéo depuis sa fiche.':'Aucune vidéo trouvée.')+'</p>'
 }
 function render(reset=false){
+ document.body.classList.toggle('choosingEpisode',page==='series'&&!!show);
+ const offsetsEp=reset?[]:$$('.seasonScroll,.epScroll').map(el=>el.scrollTop);
  const y=scrollY,offsets=$$('.rail').map(r=>r.scrollLeft);header();main.innerHTML=page==='home'?home():pageHtml();
  $$('.rail').forEach((r,i)=>{
   const p=r.parentNode.querySelector('.pager');if(!p)return;
@@ -98,10 +226,20 @@ function render(reset=false){
   function refresh(){p.hidden=r.scrollWidth<=r.clientWidth+1;p.firstChild.disabled=r.scrollLeft<2;p.lastChild.disabled=r.scrollLeft+r.clientWidth>=r.scrollWidth-2}
   r.onscroll=refresh;refresh()
  });
+ $$('.seasonScroll,.epScroll').forEach((el,i)=>el.scrollTop=offsetsEp[i]||0);
  window.scrollTo(0,reset?0:y);shade();if(typeof watchPosters==='function')watchPosters()
 }
 function focusOn(el){if(!el)return;el.focus({preventScroll:true});if(el.closest('header'))return;
  const rec=el.getBoundingClientRect();
+ const area=el.closest('.epScroll,.seasonScroll');
+ if(area){
+  const box=area.getBoundingClientRect(),margin=10;
+  if(rec.top<box.top+margin)area.scrollTop+=rec.top-box.top-margin;
+  else if(rec.bottom>box.bottom-margin)area.scrollTop+=rec.bottom-box.bottom+margin;
+  if(rec.left<box.left+margin)area.scrollLeft+=rec.left-box.left-margin;
+  else if(rec.right>box.right-margin)area.scrollLeft+=rec.right-box.right+margin;
+  return
+ }
  if(rec.top<topbar.offsetHeight+6||rec.bottom>innerHeight-8||rec.right>innerWidth-5||rec.left<5)el.scrollIntoView({block:'center',inline:'center'})
 }
 function modal(kind,html,cl='',selector='[data-a]:not(.close)'){
@@ -116,7 +254,7 @@ function closeBox(){
  last=null
 }
 function profiles(){
- modal('profiles','<h1>Qui regarde ?</h1><div class="users">'+state.users.map((u,i)=>'<div data-row>'+btn('user-'+i,avatar(u,i)+esc(u.name)+(i===state.who?icon('check'):''),'user')+'</div>').join('')+'</div><div class="actions" data-row>'+btn('new',icon('plus')+'Créer un profil')+btn('prefs',icon('tune')+'Mes préférences')+'</div>')
+ modal('profiles','<small class="muted">Poloflix 0.6</small><h1>Qui regarde ?</h1><div class="users">'+state.users.map((u,i)=>'<div data-row>'+btn('user-'+i,avatar(u,i)+esc(u.name)+(i===state.who?icon('check'):''),'user')+'</div>').join('')+'</div><div class="actions" data-row>'+btn('new',icon('plus')+'Créer un profil')+btn('prefs',icon('tune')+'Mes préférences')+'</div>')
 }
 function prefs(isNew=false){
  draft=isNew?[]:user.genres.slice();
@@ -124,17 +262,19 @@ function prefs(isNew=false){
 }
 function remember(v,done=false){
  if(!active||!v||!Number.isFinite(v.duration)||!v.duration)return;
- if(done||v.ended||v.currentTime>=v.duration-.5||v.currentTime<.5)delete user.resume[active.id];
+ const finished=done||v.ended||v.currentTime>=v.duration-.5;
+ if(active.serial&&finished){if(!user.seen)user.seen={};user.seen[active.id]=true}
+ if(finished||v.currentTime<.5)delete user.resume[active.id];
  else user.resume[active.id]={t:v.currentTime,d:v.duration,stamp:Date.now()};save()
 }
 function play(f){if(available[f.id]){active=f;window.lecteur.open(f)}}
 function navigate(a){
- page=a;show='';slide=0;query='';genre='';render(true);focusOn(page==='search'?$('#query'):page==='home'?$('.hero button')||$('.poster'):$('.chip')||$('.poster')||$('.page button'))
+ showSource=null;season=null;page=a;show='';slide=0;query='';genre='';render(true);focusOn(page==='search'?$('#query'):page==='home'?$('.hero button')||$('.poster'):$('.chip')||$('.poster')||$('.page button'))
 }
 function back(){
  if(mode==='person'){returnToFilm();return}
- if(mode){let was=mode;closeBox();if(was==='video'){render();focusOn($('[data-a="open-'+active.id+'"]')||$('.nav.active'))}return}
- if(page==='series'&&show){navigate('series');return}
+ if(mode){let was=mode;closeBox();if(was==='video'){render();focusOn($('[data-a="episode-'+active.id+'"]')||$('[data-a="open-'+active.id+'"]')||$('.epPlay')||$('.nav.active'))}return}
+ if(page==='series'&&show){leaveSeries();return}
  if(page!=='home'||scrollY>0){navigate('home');return}
  if(window.tizen){modal('exit','<h1>Quitter Poloflix ?</h1><div data-row class="actions">'+btn('close','Annuler')+btn('exit','Quitter')+'</div>')}
 }
@@ -150,7 +290,10 @@ document.addEventListener('click',e=>{
  case 'returnfilm':returnToFilm();break;
  case 'fromperson':details(by(i));break;
  case 'copie':window.PoloSync();break;
- case 'show':show=groupBySeries(visible())[i];render(true);focusOn($('.poster'));break;
+ case 'show':openSeries(by(i),b);break;
+ case 'returnshows':leaveSeries();break;
+ case 'season':selectSeason(i,true);break;
+ case 'episode':play(by(i));break;
  case 'exit':window.tizen.application.getCurrentApplication().exit();break;
  case 'prev':case 'next':{let r=b.closest('section').querySelector('.rail');r.scrollBy({left:(a==='next'?1:-1)*r.clientWidth*.8,behavior:'smooth'});break}
  case 'slide':slide=i;$('.hero').outerHTML=hero();focusOn($('.dot.current'));break;
@@ -166,7 +309,7 @@ document.addEventListener('click',e=>{
  user.name=name;user.genres=draft;save();closeBox();navigate('home');break}
  case 'user':state.who=i;user=state.users[i];save();closeBox();navigate('home');break;
  case 'like':toggle(user.like,active.id);save();render();details(active,'[data-a="like"]');notify('Recommandations mises à jour');break;
- case 'hide':user.hide.push(active.id);user.list=user.list.filter(x=>x!==active.id);user.like=user.like.filter(x=>x!==active.id);save();closeBox();render();focusOn($('.nav.active'));notify('Film masqué pour '+user.name);break;
+ case 'hide':user.hide.push(active.id);user.list=user.list.filter(x=>x!==active.id);user.like=user.like.filter(x=>x!==active.id);save();closeBox();render();focusOn($('.nav.active'));notify((active.serial?'Épisode':'Film')+' masqué pour '+user.name);if(show)focusOn($('.epPlay')||$('.goBack'));break;
  case 'play':play(active);break;
  case 'library':page='films';genre='Mes vidéos';render(true);focusOn($('.poster')||$('.chip'));break;
  case 'import':pending=null;input.multiple=true;input.click();break;
@@ -183,6 +326,8 @@ document.addEventListener('keydown',e=>{
  if(k===13&&field){e.preventDefault();focusOn(mode?$('#overlay .chip'):$('.grid button'));return}
  if((k<37||k>40)&&k!==9&&k!==13)return;
  document.body.classList.add('keys');
+ if(!mode&&episodeKeys(el,k)){e.preventDefault();return}
+ if(!mode&&show&&el.closest('header')&&k===40){e.preventDefault();focusOn($('.goBack'));return}
  if(field&&(k===37||k===39))return;
  const root=mode?overlay:document;
  const all=Array.from(root.querySelectorAll('button:not(:disabled),input')).filter(x=>x.offsetWidth&&(!x.closest('.pager')||k===9));

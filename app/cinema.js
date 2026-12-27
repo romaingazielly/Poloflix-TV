@@ -61,7 +61,7 @@ function personView(i){
  const fetchBio='';
  const content='<div class="personInfo">'+face(p)+'<div><div class="filmType">'+esc(p.role)+'</div><h1>'+esc(p.name)+'</h1><p id="bio">'+esc(bio||((p.category==='cast'?'À l’affiche de « ':p.category==='creator'?'À la création de « ':'À la réalisation de « ')+active.title+' ».'))+'</p></div></div>'+
  '<div class="actions" data-row>'+btn('returnfilm','Retour à la fiche','btn primary')+fetchBio+'</div>'+
- '<h2>Dans '+(localBox?'ta collection':'le catalogue')+'</h2><div class="works" data-row>'+collection.map(f=>btn('fromperson-'+f.id,(filmPic(f)?'<img alt="" src="'+esc(filmPic(f))+'">':'')+'<strong>'+esc(f.title)+'</strong><span>'+esc(f.year||'')+'</span>','work')).join('')+'</div>';
+ '<h2>Dans '+(localBox?'ta collection':'le catalogue')+'</h2><div class="works" data-row>'+uniqueShows(collection).map(f=>btn((f.serial?'show-':'fromperson-')+f.id,(filmPic(f)?'<img alt="" src="'+esc(filmPic(f))+'">':'')+'<strong>'+esc(f.serial?seriesName(f):f.title)+'</strong><span>'+esc(f.year||'')+'</span>','work')).join('')+'</div>';
  modal('person',content,'personBox')
 }
 function returnToFilm(){details(active,'[data-a="person-'+currentPerson+'"]')}
