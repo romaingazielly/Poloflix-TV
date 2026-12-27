@@ -1,0 +1,46 @@
+.brand img,.opening img,.welcome{object-fit:contain;border-radius:0;box-shadow:none}
+.brand img{width:2.55em;height:2.55em}
+.opening{align-content:center;gap:1.2rem;text-align:center}
+.opening p{margin:1rem}
+body.projection #overlay{padding:0;background:#000;backdrop-filter:none}
+#overlay .box.player{position:fixed;left:0;top:0;width:100vw;height:100vh;max-height:none;max-width:none;padding:0;border:0;border-radius:0;box-shadow:none;color:white;background:black}
+body.nativeTV header,body.nativeTV main,body.nativeTV #progress{visibility:hidden}
+body.nativeTV,body.nativeTV #overlay,body.nativeTV #overlay .box.player{background:transparent}
+.player video,.player object{display:block;position:absolute;top:0;left:0;width:100%;height:100%;max-height:100vh;object-fit:contain}
+.player .close{top:3.5vh;right:3.5vw;width:2.6rem;height:2.6rem;background:#14151bdb}
+.transport{position:absolute;bottom:0;left:0;right:0;padding:10vh 5vw 5vh;background:linear-gradient(transparent,rgba(0,0,0,.8) 52%,#000e);transition:opacity .2s}
+.transport strong{font-size:1.5rem;letter-spacing:-.03em}
+.player.sleep .transport,.player.sleep .close{opacity:0;pointer-events:none}
+.player.sleep{cursor:none}
+.playerBtns,.scrub,.trackFoot,.cols{display:flex;align-items:center}
+.playerBtns button{margin-right:.72rem}
+.playerBtns .languages{margin-left:auto}
+.playerBtns button:last-child{margin-right:0}
+.playKey{min-width:7rem}
+.scrub{font-size:.9rem;font-variant-numeric:tabular-nums;margin:.9rem 0 1.15rem}
+.timeline{position:relative;flex:1;background:#ffffff45;margin:0 1rem;height:.3rem;cursor:pointer;border-radius:.3rem}
+.timeline:after{content:'';position:absolute;top:-.6rem;bottom:-.6rem;left:0;right:0}
+.timeline i{display:block;height:100%;background:#ff3842;width:0;border-radius:.3rem}
+.playStatus{position:absolute;top:42%;max-width:80vw;text-align:center;background:#11131bea;border-radius:.65rem;padding:1rem 1.6rem;font-weight:600}
+.playStatus:empty{display:none}
+.tracks{position:absolute;right:5vw;bottom:5vh;width:40rem;max-width:90vw;padding:1.65rem 1.85rem;background:linear-gradient(125deg,#22242bfa,#101116fc);box-shadow:0 1rem 6rem #0009;border:1px solid #ffffff25;border-radius:1rem}
+.trackTitle{font-size:1.55rem;font-weight:740;letter-spacing:-.035em;margin-bottom:1.2rem}
+.cols{align-items:flex-start}
+.tracks section{width:50%;max-height:45vh;overflow-y:auto;margin:0;padding:.3rem .55rem .5rem;scrollbar-width:thin}
+.tracks section+section{border-left:1px solid #ffffff18}
+.tracks h2{font-size:.86rem;color:#c5c6cf;margin:0 .7rem .75rem;letter-spacing:.02em}
+.tracks section button{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;padding:.68rem .75rem;border-radius:.55rem;font-weight:650;font-size:1.04rem;margin-bottom:.3rem}
+.tracks section p{padding:.75rem;color:#ddd}
+.tracks small{display:block;font-weight:400;margin-top:.18rem;font-size:.75em;color:#cbcbd2}
+.tracks button svg{visibility:hidden;width:1.1rem}
+.tracks [aria-checked=true]{background:#ff354425;color:#ff6b73}
+.tracks [aria-checked=true] svg{visibility:visible}
+.tracks section button:focus,.tracks section button:hover{background:#fff;color:#16161a;outline:none}
+.tracks section button:focus small,.tracks section button:hover small{color:#4d5059}
+.trackFoot{justify-content:space-between;border-top:1px solid #ffffff21;padding-top:1rem;margin-top:1rem;color:#c1c2cd;font-size:.85rem}
+.trackFoot .btn{margin-left:1rem}
+@media(max-width:700px){.tracks{padding:1rem}.playerBtns{flex-wrap:wrap;gap:.45rem}.playerBtns .btn{margin:0;padding:.55rem .75rem;font-size:.85rem}.trackTitle{font-size:1.15rem}.tracks section button{font-size:.95rem}}
+
+html.nativeTV{background:transparent}
+.player .tracks{z-index:4}
+.player.menuOpen .transport{opacity:0;pointer-events:none}

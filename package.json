@@ -1,0 +1,10 @@
+{
+  "name":"poloflix-tv",
+  "version":"1.1.0",
+  "description":"Lecteur personnel de films et de séries sur Freebox Pop",
+  "packageType":"app",
+  "appName":"Poloflix",
+  "appPath":"app/index.html",
+  "keys":["MediaPlay","MediaPause","MediaPlayPause","MediaRewind","MediaFastForward","MediaStop"],
+  "private":true
+}

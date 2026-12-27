@@ -1,0 +1,75 @@
+'use strict';
+const localBox=true,ecriture=[],composition=[],roles=[],facts={};
+const splitNames=s=>String(s||'').split(/,\s*| et /).map(x=>x.trim()).filter(Boolean);
+function filmPic(f){return f.art||''}
+function landscape(f){return f.backdrop||''}
+function credits(f){
+ const members=[];
+ const add=(name,role,category,photo)=>{
+   if(!name)return;
+   const prior=members.find(x=>norm(x.name)===norm(name)&&x.category===category);
+   if(prior){if(photo)prior.photo=photo;if(role&&role!=='Distribution')prior.role=role;return}
+   members.push({name,role,category,photo:photo||''})
+ };
+ const rich=f.people||[];
+ for(const p of rich.filter(x=>x.category!=='cast'))add(p.name,p.role,p.category,p.photo);
+ for(const n of splitNames(f.director))if(!members.some(x=>x.name===n))add(n,'Réalisation','director');
+ const known=!f.relinked&&roles[f.id];
+ splitNames(f.cast).forEach((name,i)=>add(name,known&&known[i]||'Distribution','cast'));
+ for(const p of rich.filter(x=>x.category==='cast'))add(p.name,p.role||'Distribution','cast',p.photo);
+ return members
+}
+function face(p){
+ const initials=p.name.split(/\s+/).slice(0,2).map(x=>x[0]).join('');
+ return '<span class="face"><span>'+esc(initials)+'</span>'+(p.photo?'<img src="'+esc(p.photo)+'" alt="">':'')+'</span>'
+}
+function personButton(p,i){
+ return btn('person-'+i,face(p)+'<span class="who"><strong>'+esc(p.name)+'</strong><span>'+esc(p.role)+'</span></span>','personTile',p.name+' · '+p.role)
+}
+function details(f,sel){
+ active=f;
+ const r=user.resume[f.id],pic=filmPic(f),wide=landscape(f),team=credits(f);
+ const picture=wide||pic;
+ const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" src="'+esc(picture)+'"></div>':'';
+ const resume=r?'Reprendre à '+Math.floor(r.t/60)+':'+String(Math.floor(r.t%60)).padStart(2,'0'):'';
+ const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
+ const synopsis=f.story&&f.story!==f.file?f.story:'';
+ const directors=team.filter(x=>x.category!=='cast');
+ const tags=[f.year,f.min?(f.min<60?f.min+' min':Math.floor(f.min/60)+' h '+String(f.min%60).padStart(2,'0')):'',...f.genres.slice(0,3)].filter(Boolean);
+ const rating=Number(f.rating)>0?'<span class="score">★ '+esc(String(f.rating).replace('.',','))+' / 10</span>':'';
+ const label=directors.length&&directors[0].category==='creator'?'Création':'Réalisation';
+ const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+(f.serial?'Série · Saison '+Number(f.sn)+' · Épisode '+Number(f.en):'Film')+'</div><h1>'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>'+
+ (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
+ '<p class="plot">'+esc(synopsis?(synopsis.length>300?synopsis.slice(0,296).replace(/\s+\S*$/,'')+'…':synopsis):localBox?'Résumé indisponible en français.':'Choisis une vidéo sur ton appareil pour lancer la lecture.')+'</p>'+
+ '<div class="actions" data-row>'+btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre')+'</div></div></div>';
+ const sheet='<div class="filmBody">'+(team.length?'<h2>Réalisation et distribution</h2><div class="team" data-row>'+team.map(personButton).join('')+'</div>':'')+
+ '<div class="extra">'+(pic?'<img class="miniPoster" src="'+esc(pic)+'" alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
+ (synopsis.length>300?'<p>'+esc(synopsis)+'</p>':'')+
+ [['Titre original',f.original!==f.title?f.original:''],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Note IMDb',Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('')+
+ (f.wikiUrl?'<p><a href="'+esc(f.wikiUrl)+'" target="_blank" rel="noopener noreferrer">Extrait de Wikipédia en français · CC BY-SA</a></p>':'')+
+ (f.imdb?'<p class="muted">Cinemeta · '+esc(f.imdb)+'</p>':'')+
+ '</div></div></div>';
+ modal('detail',heading+sheet,'filmPanel',sel);
+ const panel=$('.filmPanel');if(panel&&sel===undefined)panel.scrollTop=0
+}
+let currentPerson=-1;
+function personView(i){
+ const p=credits(active)[i];if(!p)return;
+ currentPerson=i;
+ const collection=visible().filter(f=>credits(f).some(q=>norm(q.name)===norm(p.name))).sort((a,b)=>(b.year||0)-(a.year||0));
+ const bio=facts[p.name]||'';
+ const fetchBio='';
+ const content='<div class="personInfo">'+face(p)+'<div><div class="filmType">'+esc(p.role)+'</div><h1>'+esc(p.name)+'</h1><p id="bio">'+esc(bio||((p.category==='cast'?'À l’affiche de « ':p.category==='creator'?'À la création de « ':'À la réalisation de « ')+active.title+' ».'))+'</p></div></div>'+
+ '<div class="actions" data-row>'+btn('returnfilm','Retour à la fiche','btn primary')+fetchBio+'</div>'+
+ '<h2>Dans '+(localBox?'ta collection':'le catalogue')+'</h2><div class="works" data-row>'+collection.map(f=>btn('fromperson-'+f.id,(filmPic(f)?'<img alt="" src="'+esc(filmPic(f))+'">':'')+'<strong>'+esc(f.title)+'</strong><span>'+esc(f.year||'')+'</span>','work')).join('')+'</div>';
+ modal('person',content,'personBox')
+}
+function returnToFilm(){details(active,'[data-a="person-'+currentPerson+'"]')}
+document.addEventListener('error',e=>{
+ const image=e.target;
+ if(image.tagName!=='IMG')return;
+ if(image.closest('.face,.filmBg,.specs,.extra,.work'))image.remove()
+},true)
+
+function artwork(f){return '<img loading="lazy" src="'+esc(f.art)+'" alt="'+esc(f.title)+'">'+(f.serial?'<span class="epno">S'+Number(f.sn)+' · E'+Number(f.en)+'</span>':'')}
+function seriesArt(f){return f.art?'<img loading="lazy" src="'+esc(f.art)+'" alt="">':''}
