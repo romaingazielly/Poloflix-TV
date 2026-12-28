@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.6
+# Poloflix TV 0.9.7
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
@@ -28,13 +28,17 @@ Dans « Qui regarde ? », ouvre les préférences du profil actif. Sélectionne 
 
 Pendant la lecture, appuie sur la flèche haut ou bas, passe à la colonne « Sous-titres » avec la flèche droite, puis valide la piste avec OK. Retour ferme le menu. Le choix manuel est mémorisé par vidéo et par profil. Modifier une langue par défaut réinitialise uniquement les choix manuels de cette catégorie pour le profil actif.
 
+La page de lecture charge le script de Samsung et vérifie la disponibilité d’AVPlay au lancement de chaque vidéo. Le bas du menu affiche le lecteur actif et le nombre de pistes détectées. Si la TV indique « Navigateur », la ligne précise pourquoi elle a utilisé le lecteur de secours. Les pistes que le navigateur ne communique pas à Poloflix restent indisponibles. Un nombre nul de pistes audio sélectionnables ne signifie pas que la vidéo est muette.
+
+Si le lecteur indique qu’il utilise encore une autre piste après un changement, Poloflix réessaie une fois. Si le changement échoue, la coche revient sur la piste signalée par le lecteur.
+
 Poloflix affiche les sous-titres texte transmis par le lecteur Samsung. Pour les sous-titres en images, le rendu dépend du décodeur. Le menu indique quand le lecteur ne détecte aucune piste. Les fichiers séparés sur le disque ne sont pas recherchés automatiquement.
 
 Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » utilise le pays de production ou la langue déclarée dans la fiche. Une fiche incomplète peut empêcher ce classement.
 
 ## Détection de la Freebox
 
-La version 0.9.6 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+La version 0.9.7 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
 La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. Un échec de détection ne permet pas de conclure que celui-ci est désactivé.
 
@@ -57,5 +61,5 @@ La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adres
 
 ## Démarrage du service
 
-La version 0.9.6 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+La version 0.9.7 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.

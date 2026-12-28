@@ -1,7 +1,61 @@
 'use strict';
 window.lecteur=(()=>{
- let session=null;
- const av=window.webapis&&window.webapis.avplay;
+ let session=null,alternate=null;
+ // La page du module peut être chargée avant le SDK de la TV.
+ function nativePlayer(){
+  try{
+   const api=window.webapis;
+   if(api&&api.avplay&&typeof api.avplay.open==='function')return api.avplay
+  }catch(e){}
+  try{
+   if(!alternate&&window.webapis&&window.webapis.avplaystore)alternate=window.webapis.avplaystore.getPlayer();
+   if(alternate&&typeof alternate.open==='function')return alternate
+  }catch(e){}
+  return null
+ }
+ function playerStatus(s){
+  const audio=s.rows[0].length,subs=s.rows[1].length-1;
+  const name=s.av?'Samsung AVPlay':'Navigateur · '+s.reason;
+  return name+' · '+audio+' audio · '+subs+' sous-titre'+(subs>1?'s':'')
+ }
+ function streamIndex(s,c){
+  try{
+   if(s.av){
+    const type=c?'TEXT':'AUDIO';
+    const current=Array.from(s.av.getCurrentStreamInfo()).find(t=>t.type===type);
+    if(current&&current.index!=null&&Number(current.index)>=0)return Number(current.index)
+   }else{
+    const list=Array.from((c?s.video.textTracks:s.video.audioTracks)||[]);
+    const i=list.findIndex(t=>c?t.mode==='showing':t.enabled);
+    if(i>=0)return i
+   }
+  }catch(e){}
+  return null
+ }
+ function markSelected(s){
+  for(const b of $$('.tracks button[data-col]'))b.setAttribute('aria-checked',String(s.pick[+b.dataset.col]===+b.dataset.index))
+ }
+ function checkTrack(s,c,index){
+  clearTimeout(s.checks[c]);
+  if(index<0)return;
+  // La TV peut accepter une commande puis conserver la piste précédente.
+  function verify(retry){
+   if(session!==s||s.pick[c]!==index)return;
+   const actual=streamIndex(s,c);
+   if(actual===null||actual===index||!s.rows[c].some(t=>t.index===actual))return;
+   if(retry){
+    if(!s.seeking)apply(s,c,index,true);
+    s.checks[c]=setTimeout(()=>verify(false),1300);
+    return
+   }
+   s.pick[c]=actual;
+   if(c)clearCaption(s);
+   const pair=user.pistes[s.key];
+   if(pair&&pair[c]===index){pair[c]=null;save()}
+   markSelected(s);notify(c?'La TV a conservé les sous-titres précédents.':'La TV a conservé la piste audio précédente.')
+  }
+  s.checks[c]=setTimeout(()=>verify(true),1200)
+ }
  function originalLanguage(f){
   const first=String(f.language||'').split(/[,;/|]|\s+et\s+/i)[0].trim();
   return languageName(first)
@@ -34,7 +88,7 @@ window.lecteur=(()=>{
  function track(index,info,n){
   if(typeof info==='string')try{info=JSON.parse(info)}catch(e){info={}}
   info=info||{};
-  const raw=info.track_lang||info.language||info.lang||'';
+  const raw=info.track_lang||info.language||info.lang||info.track_language||'';
   const code=String(raw).toLowerCase().split(/[-_]/)[0];
   let title=languageName(raw)||languageName(info.label);
   if(!title&&code&&code!=='und')try{const label=new Intl.DisplayNames('fr',{type:'language'}).of(code);if(label&&label!==code)title=label[0].toUpperCase()+label.slice(1)}catch(e){}
@@ -45,12 +99,13 @@ window.lecteur=(()=>{
   const audio=[],sub=[{index:-1,title:'Désactivés'}];
   let selected=-1;
   if(s.av){
-   for(const t of s.av.getTotalTrackInfo()){
-    if(t.index<0)continue;
+   for(const t of Array.from(s.av.getTotalTrackInfo()||[])){
+    if(t.index==null||!Number.isInteger(Number(t.index))||t.index<0)continue;
     if(t.type==='AUDIO')audio.push(track(t.index,t.extra_info,audio.length));
     if(t.type==='TEXT')sub.push(track(t.index,t.extra_info,sub.length-1))
    }
-   try{const playing=s.av.getCurrentStreamInfo().find(t=>t.type==='AUDIO');if(playing)selected=Number(playing.index)}catch(e){}
+   const current=streamIndex(s,0);
+   if(current!==null)selected=current
   }else{
    Array.from(s.video.audioTracks||[]).forEach((t,i)=>{audio.push(track(i,t,i));if(t.enabled)selected=i});
    Array.from(s.video.textTracks||[]).forEach((t,i)=>{if(['subtitles','captions'].includes(t.kind))sub.push(track(i,t,sub.length-1))})
@@ -124,22 +179,29 @@ window.lecteur=(()=>{
   }
   if(!$('.tracks').hidden&&JSON.stringify(old)!==JSON.stringify(s.rows))renderSheet(s,document.activeElement)
  }
- function apply(s,col,index){
+ function apply(s,col,index,retry=false){
   if(!s.rows[col].some(t=>t.index===index))return false;
   try{
    if(s.av){
     if(col===0){
-     if(index!==s.pick[0]){
+     if(retry||index!==streamIndex(s,0)){
       const paused=s.av.getState()==='PAUSED';
       if(paused)s.av.play();
       try{s.av.setSelectTrack('AUDIO',index)}finally{if(paused)s.av.pause()}
      }
     }else selectSubtitle(s,index)
    }else if(col===0){
-    s.video.audioTracks[index].enabled=true;
-    Array.from(s.video.audioTracks).forEach((t,i)=>{if(i!==index)t.enabled=false})
+    const tracks=Array.from(s.video.audioTracks);
+    const previous=tracks.find(t=>t.enabled);
+    try{
+     tracks.forEach((t,i)=>{if(i!==index&&t.enabled)t.enabled=false});
+     tracks[index].enabled=true;
+     if(!tracks[index].enabled)throw Error('audio')
+    }catch(e){if(previous)previous.enabled=true;throw e}
    }else Array.from(s.video.textTracks).forEach((t,i)=>{if(['subtitles','captions'].includes(t.kind))t.mode=i===index?'showing':'disabled'});
-   s.pick[col]=index;return true
+   s.pick[col]=index;
+   if(!retry)checkTrack(s,col,index);
+   return true
   }catch(e){notify('Cette piste est indisponible sur cet appareil.');return false}
  }
  function choose(s,c,i){
@@ -147,7 +209,7 @@ window.lecteur=(()=>{
   s.pendingTrack[c]=false;
   const pair=user.pistes[s.key]||[null,null];
   pair[c]=i;user.pistes[s.key]=pair;save();
-  for(const b of $$('.tracks button[data-col]'))b.setAttribute('aria-checked',String(s.pick[+b.dataset.col]===+b.dataset.index))
+  markSelected(s)
  }
  function openSheet(s){
   if(!s.ready){s.pendingMenu=true;return}
@@ -159,7 +221,7 @@ window.lecteur=(()=>{
    '<section role="radiogroup" aria-label="'+(c?'Sous-titres':'Audio')+'"><h2>'+(c?'Sous-titres':'Audio')+'</h2>'+
    (rows.length?rows.map(t=>'<button role="radio" data-a="piste" data-col="'+c+'" data-index="'+t.index+'" aria-checked="'+(s.pick[c]===t.index)+'"><span>'+esc(t.title)+(t.extra?'<small>'+esc(t.extra)+'</small>':'')+'</span>'+icon('check')+'</button>').join(''):'<p>Piste par défaut</p>')+
    (c&&rows.length===1?'<p class="noSub">Aucune piste de sous-titres détectée par le lecteur.</p>':'')+'</section>').join('')+'</div>'+
-   '<div class="trackFoot"><span>'+(s.av?'Samsung AVPlay':'Pistes détectées par le navigateur')+'</span>'+btn('retour','Terminé','btn primary')+'</div>';
+   '<div class="trackFoot"><span>'+esc(playerStatus(s))+'</span>'+btn('retour','Terminé','btn primary')+'</div>';
   panel.hidden=false;$('.player').classList.add('menuOpen');show(s);
   const same=previous&&Array.from(panel.querySelectorAll('button')).find(b=>b.dataset.a===previous.dataset.a&&b.dataset.col===previous.dataset.col&&b.dataset.index===previous.dataset.index);
   (same||$('.tracks [aria-checked="true"]')||$('.tracks .btn')).focus()
@@ -212,8 +274,8 @@ window.lecteur=(()=>{
   s.pendingTrack=[true,true];
   restoreTrack(s,0);restoreTrack(s,1);
   // Certains fichiers annoncent les pistes après le début de la lecture.
-  s.trackTimers=[800,3000].map(ms=>setTimeout(()=>refreshTracks(s),ms));
-  if(s.video&&s.video.textTracks)s.video.textTracks.onaddtrack=()=>refreshTracks(s);
+  s.trackTimers=[800,3000,6500].map(ms=>setTimeout(()=>refreshTracks(s),ms));
+  if(s.video)for(const tracks of [s.video.textTracks,s.video.audioTracks])if(tracks)try{tracks.onaddtrack=()=>refreshTracks(s)}catch(e){}
   update(s);
   const r=user.resume[s.f.id];if(r&&r.t<s.duration)jump(s,r.t);
   s.poll=setInterval(()=>update(s),500);
@@ -225,15 +287,18 @@ window.lecteur=(()=>{
   const s=session;if(!s)return;
   if(s.ready&&!s.ended&&s.currentTime>.5)remember(s);
   clearCaption(s);session=null;
-  for(const id of s.trackTimers||[])clearTimeout(id);
-  if(s.video&&s.video.textTracks)s.video.textTracks.onaddtrack=null;
+  for(const id of [...(s.trackTimers||[]),...s.checks])clearTimeout(id);
+  if(s.video)for(const tracks of [s.video.textTracks,s.video.audioTracks])if(tracks)try{tracks.onaddtrack=null}catch(e){}
   for(const id of [s.limit,s.poll,s.timer])clearTimeout(id);
   if(s.av){try{s.av.stop()}catch(e){}try{s.av.close()}catch(e){}}
   if(s.video){s.video.pause();s.video.removeAttribute('src');s.video.load()}
   document.documentElement.classList.remove('nativeTV');document.body.classList.remove('projection','nativeTV')
  }
  function open(f){
-  const s=session={f,av,key:(av?'tv:':'web:')+f.url,paused:true,currentTime:0,saved:Date.now()};
+  const sdk=document.getElementById('samsungAPI');
+  let av=nativePlayer();
+  const reason=!sdk||sdk.dataset.state==='error'?'API Samsung non chargée':sdk.dataset.state==='ok'?'AVPlay indisponible':'API Samsung en attente';
+  const s=session={f,av,reason,checks:[],key:(av?'tv:':'web:')+f.url,paused:true,currentTime:0,saved:Date.now()};
   const src=new URL(api(f.url),location.href).href;
   document.body.classList.add('projection');
   modal('video',(av?'<object type="application/avplayer" id="av"></object>':'<video playsinline></video>')+
@@ -249,6 +314,7 @@ window.lecteur=(()=>{
    if(s!==session)return;
    clearTimeout(s.limit);
    if(s.av&&!s.ready){
+    s.reason='échec AVPlay · '+s.step;
     clearCaption(s);const player=s.av;s.av=null;
     try{player.stop()}catch(e){}try{player.close()}catch(e){}
     document.documentElement.classList.remove('nativeTV');document.body.classList.remove('nativeTV');
@@ -264,21 +330,45 @@ window.lecteur=(()=>{
    v.onplay=v.onpause=()=>{if(session===s){update(s);show(s)}};
    v.src=src;v.play().catch(()=>{if(session===s&&!v.error)show(s)})
   }
-  if(!av){html();return}
-  document.documentElement.classList.add('nativeTV');document.body.classList.add('nativeTV');
-  try{
-   av.open(src);av.setDisplayRect(0,0,1920,1080);
-   av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
-   av.setListener({onstreamcompleted:()=>{if(s.av)end()},onerror:()=>{if(s.av)failed()},
-    onbufferingstart:()=>{if(session===s&&s.av)$('.playStatus').textContent='Chargement…'},
-    onbufferingcomplete:()=>{if(session===s&&s.av)$('.playStatus').textContent=''},
-    oncurrentplaytime:ms=>expireCaption(s,Number(ms)),
-    onsubtitlechange:(duration,value,type)=>subtitle(s,duration,value,type),
-    onbufferingprogress:()=>{},ondrmevent:()=>{},onevent:()=>{}});
-   try{av.setSilentSubtitle(true)}catch(e){}
-   s.limit=setTimeout(failed,25000);
-   av.prepareAsync(()=>{if(s!==session||!s.av)return;try{av.play();ready(s)}catch(e){failed()}},()=>{if(s.av)failed()})
-  }catch(e){if(s.av)failed()}
+  // Laisser le temps au script Samsung de se charger sans bloquer le catalogue.
+  const limit=Date.now()+3500;
+  function start(){
+   if(s!==session)return;
+   av=av||nativePlayer();
+   if(!av&&sdk&&!sdk.dataset.state&&Date.now()<limit){
+    $('.playStatus').textContent='Ouverture du lecteur Samsung…';
+    s.limit=setTimeout(start,100);return
+   }
+   if(!av){
+    if(sdk&&sdk.dataset.state)s.reason=sdk.dataset.state==='ok'?'AVPlay indisponible':'API Samsung non chargée';
+    html();return
+   }
+   s.av=av;s.key='tv:'+f.url;
+   if(!$('#av')){
+    $('.player video').outerHTML='<object type="application/avplayer" id="av"></object>';
+    const full=$('.player [data-a="plein"]');if(full)full.remove()
+   }
+   startSamsung()
+  }
+  start();
+  function startSamsung(){
+   document.documentElement.classList.add('nativeTV');document.body.classList.add('nativeTV');
+   try{
+    s.step='ouverture';av.open(src);
+    s.step='écran';av.setDisplayRect(0,0,1920,1080);
+    try{av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX')}catch(e){}
+    s.step='événements';
+    av.setListener({onstreamcompleted:()=>{if(s.av)end()},onerror:()=>{if(s.av)failed()},
+     onbufferingstart:()=>{if(session===s&&s.av)$('.playStatus').textContent='Chargement…'},
+     onbufferingcomplete:()=>{if(session===s&&s.av)$('.playStatus').textContent=''},
+     oncurrentplaytime:ms=>expireCaption(s,Number(ms)),
+     onsubtitlechange:(duration,value,type)=>subtitle(s,duration,value,type),
+     onbufferingprogress:()=>{},ondrmevent:()=>{},onevent:()=>{}});
+    try{av.setSilentSubtitle(true)}catch(e){}
+    s.step='préparation';s.limit=setTimeout(failed,25000);
+    av.prepareAsync(()=>{if(s!==session||!s.av)return;s.step='lecture';try{av.play();ready(s)}catch(e){failed()}},()=>{if(s.av)failed()})
+   }catch(e){if(s.av)failed()}
+  }
  }
  document.addEventListener('click',e=>{
   const s=session;if(!s)return;
