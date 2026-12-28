@@ -173,7 +173,7 @@ function openSeries(f,button){
  const ongoing=continueSeries(items);
  const first=items.find(x=>x.sn>0&&!(user.seen||{})[x.id])||items.find(x=>x.sn>0)||items[0];
  const target=(showSource.page==='search'||showSource.page==='list')?f:(ongoing&&ongoing.f||first||f);
- season=target.sn;render(true);
+ season=target.sn;render(true);loadPreviews(show);
  focusOn($('[data-a="episode-'+target.id+'"]')||$('.epPlay')||$('.goBack'))
 }
 function leaveSeries(){
@@ -198,33 +198,44 @@ function episodeTitle(f){
    .replace(/^[\s–—\-:()[\]]+|[\s–—\-:()[\]]+$/g,'').trim();
  return name.length<=96&&/[a-zÀ-ÿ]/i.test(name)&&!/^([eé]pisode|ep?)\s*\d+$/i.test(name)&&norm(name)!==norm(show)?name:''
 }
-function episodeRow(f,duplicate){
- const r=user.resume[f.id],done=user.seen&&user.seen[f.id],label='Épisode '+Number(f.en);
- const name=episodeTitle(f)||(duplicate?f.file:'');
+const resumeTime=r=>Math.floor(r.t/60)+':'+String(Math.floor(r.t%60)).padStart(2,'0');
+// Deux fichiers pour un même épisode : leur nom permet de les distinguer.
+function rowName(f){
+ const twin=!episodeTitle(f)&&visible().some(x=>x!==f&&x.serial===f.serial&&x.sn===f.sn&&x.en===f.en);
+ return twin?f.file:episodeName(f)
+}
+function episodeLabel(f){
+ const r=user.resume[f.id];
+ return (r?'Reprendre':'Lire')+' · Épisode '+Number(f.en)+' '+rowName(f)+(r?' à '+resumeTime(r):user.seen[f.id]?' · Vu':'')
+}
+function episodeContent(f){
+ const r=user.resume[f.id],e=previewOf(f),name=rowName(f),length=timeLabel(f);
  const progress=r&&r.d>0?Math.max(0,Math.min(100,100*r.t/r.d)):0;
- const time=r?Math.floor(r.t/60)+':'+String(Math.floor(r.t%60)).padStart(2,'0'):'';
- const status=r?'<span class="epProgress"><span>Reprendre à '+time+'</span><i><b style="width:'+progress+'%"></b></i></span>':
-  done?'<span class="epDone">'+icon('check')+'Vu</span>':'';
- const length=timeLabel(f);
- const text='<span class="epCircle">'+icon('play')+'</span><span class="epName"><strong>'+label+'</strong>'+
-   (name?'<span>'+esc(name)+'</span>':'')+'</span>'+status+'<span class="epDuration"'+(length?'':' hidden')+'>'+length+'</span>';
- return '<li>'+btn('episode-'+f.id,text,'epPlay',(r?'Reprendre':'Lire')+' · '+label+' '+name+(r?' à '+time:done?' · Vu':''))+
-   btn('open-'+f.id,icon('info'),'epInfo','Fiche · '+label)+'</li>'
+ const facts=[name?'Épisode '+Number(f.en):'',previewDate(e),e&&e.rating?'★ '+String(e.rating).replace('.',','):''].filter(Boolean).map(esc).join(' · ');
+ const status=r?'<span class="epProgress">Reprendre à '+resumeTime(r)+'</span>':
+  user.seen[f.id]?'<span class="epDone">'+icon('check')+'Vu</span>':'';
+ return '<span class="epThumb">'+episodePicture(f)+'<span class="epCircle">'+icon('play')+'</span>'+
+   '<span class="epDuration"'+(length?'':' hidden')+'>'+length+'</span>'+(r?'<i class="epBar"><b style="width:'+progress+'%"></b></i>':'')+'</span>'+
+  '<span class="epName"><strong>'+esc(name||'Épisode '+Number(f.en))+'</strong><span class="epFacts">'+(facts?'<span>'+facts+'</span>':'')+status+'</span>'+
+   (e&&e.story?'<span class="epStory">'+esc(e.story)+'</span>':'')+'</span>'
+}
+function episodeRow(f){
+ return '<li>'+btn('episode-'+f.id,episodeContent(f),'epPlay',episodeLabel(f))+
+   btn('open-'+f.id,icon('info'),'epInfo','Fiche · Épisode '+Number(f.en))+'</li>'
 }
 function seriesPage(){
  const items=visible().filter(f=>f.serial===show).sort(episodeOrder);
  const groups=new Map();
  for(const x of items){if(!groups.has(x.sn))groups.set(x.sn,[]);groups.get(x.sn).push(x)}
  if(!groups.has(season))season=items.length?items[0].sn:null;
- const rows=groups.get(season)||[],counts=new Map();
- for(const f of rows)counts.set(f.en,(counts.get(f.en)||0)+1);
+ const rows=groups.get(season)||[];
  const choices=Array.from(groups,([n,list])=>'<button class="seasonChoice" data-a="season-'+Number(n)+'" aria-pressed="'+(n===season)+'">'+
   seasonLabel(n)+'<span>'+list.length+'</span></button>').join('');
  return '<div class="episodePage"><div class="epHeading">'+btn('returnshows',icon('prev')+'Retour','goBack')+
   '<h1>'+esc(items.length?seriesName(items[0]):show)+'</h1><span>'+countLabel(groups.size,'saison')+' · '+countLabel(items.length,'épisode')+'</span></div>'+
   (items.length?'<div class="epBrowser"><div class="epSeasons"><h2>Saisons</h2><div class="seasonScroll" role="group" aria-label="Saisons">'+choices+
   '</div></div><div class="epList"><h2>'+seasonLabel(season)+'<span>'+countLabel(rows.length,'épisode')+'</span></h2>'+
-  '<ol class="epScroll" aria-label="Épisodes">'+rows.map(f=>episodeRow(f,counts.get(f.en)>1)).join('')+'</ol></div></div>':
+  '<ol class="epScroll" aria-label="Épisodes">'+rows.map(episodeRow).join('')+'</ol></div></div>':
   '<p class="empty">Aucun épisode visible pour ce profil.</p>')+'</div>'
 }
 function selectSeason(n,enter){
@@ -680,7 +691,7 @@ function preferencePanel(focus){
   '<h2>Mes genres préférés</h2>'+
   '<div class="chips" data-row>'+draftOptions.map((g,i)=>btn('pref-'+i,icon('check')+esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div>'+
   originNote()+
-  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+hiddenButton()+btn('sources','Sources')+'</div>','tastePanel','[data-a="language-'+focus+'"]')
+  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+hiddenButton()+btn('tmdb','Résumés en français')+btn('sources','Sources')+'</div>','tastePanel','[data-a="language-'+focus+'"]')
 }
 // « Français » et « Coréen » dépendent des fiches : dire combien de titres ne peuvent pas être classés.
 function originNote(){
@@ -718,7 +729,7 @@ function sources(){
  const pages=new Map();
  for(const f of visible())if(f.wikiUrl)pages.set(f.wikiUrl,f.serial||f.title);
  const rows=Array.from(pages,([url,title])=>'<a class="managedItem" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer"><strong class="manageTitle">'+esc(title)+'</strong><small>Wikipédia · CC BY-SA</small></a>');
- listView('sources','Sources','Fiches et images · Cinemeta et TMDB. Extraits · contributeurs de Wikipédia en français.',rows,'Aucun extrait référencé pour les titres visibles.','',0)
+ listView('sources','Sources','Fiches et images · Cinemeta et TMDB. Aperçus des épisodes · TMDB et TVmaze (tvmaze.com, CC BY-SA). Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB. Extraits · contributeurs de Wikipédia en français.',rows,'Aucun extrait référencé pour les titres visibles.','',0)
 }
 function chooseLanguage(c){
  languageColumn=c;
@@ -746,7 +757,7 @@ function remember(v,done=false){
  if(finished||v.currentTime<.5)delete user.resume[active.id];
  else user.resume[active.id]={t:v.currentTime,d:v.duration,stamp:Date.now()};save()
 }
-function play(f){if(available[f.id]){active=f;window.lecteur.open(f)}}
+function play(f){if(available[f.id]){active=f;loadPreviews(f.serial);window.lecteur.open(f)}}
 // Fin d'épisode : la suite démarre après un compte à rebours. Après trois
 // enchaînements sans toucher la télécommande, la TV attend une confirmation.
 let countdown=null,chained=0;
@@ -758,9 +769,9 @@ function playNext(f,auto=false){
 }
 function offerNext(f){
  let left=10;
- const wait=chained>=3,name=episodeTitle(f);
+ const wait=chained>=3,name=episodeName(f),preview=previewOf(f);
  active=f;if(show===f.serial)season=f.sn;
- modal('next','<div class="filmType">Épisode suivant</div><h1>'+esc(seriesName(f))+'</h1><p>Saison '+Number(f.sn)+' · Épisode '+Number(f.en)+(name?' · '+esc(name):'')+'</p>'+
+ modal('next',(preview&&preview.image?'<span class="nextStill">'+episodePicture(f)+'</span>':'')+'<div class="filmType">Épisode suivant</div><h1>'+esc(seriesName(f))+'</h1><p>Saison '+Number(f.sn)+' · Épisode '+Number(f.en)+(name?' · '+esc(name):'')+'</p>'+
   '<p class="muted" id="countdown">'+(wait?'Toujours là ? Appuie sur OK pour continuer.':'Lecture dans '+left+' s')+'</p>'+
   '<div class="actions" data-row>'+btn('next-episode',icon('play')+'Lire maintenant','btn primary')+btn('close','Arrêter')+'</div>','nextBox','[data-a="next-episode"]');
  if(!wait)countdown=setInterval(()=>{
@@ -778,7 +789,7 @@ function navigate(a){
 function back(){
  if(mode==='profiles'&&!user)return;
  if(mode==='language'){preferencePanel(languageColumn);return}
- if(mode==='sources'||(mode==='hidden'&&hiddenFromPrefs)){
+ if(mode==='sources'||mode==='tmdb'||(mode==='hidden'&&hiddenFromPrefs)){
   const origin=mode;preferencePanel(0);focusOn($('.tastePanel [data-a="'+origin+'"]'));return
  }
  if(mode==='person'){returnToFilm();return}
@@ -819,6 +830,9 @@ document.addEventListener('click',e=>{
  case 'restore':restoreTitles(i,b);break;
  case 'unhide':restoreTitles(null,b);break;
  case 'sources':sources();break;
+ case 'tmdb':tmdbPanel();break;
+ case 'tmdbsave':saveTmdbKey();break;
+ case 'tmdbforget':forgetTmdbKey();break;
  case 'language':chooseLanguage(i);break;
  case 'option':draftLanguages[languageColumn]=languageOptions[languageColumn][i];preferencePanel(languageColumn);break;
  case 'hideSeen':draftHideSeen=!draftHideSeen;b.setAttribute('aria-checked',String(draftHideSeen));break;
@@ -843,7 +857,7 @@ document.addEventListener('keydown',e=>{
  if(mode==='next'&&(k===415||k===10252)){e.preventDefault();playNext(active);return}
  if(mode==='next'&&k===413){e.preventDefault();back();return}
 
- if(k===13&&field){e.preventDefault();focusOn(mode?$('#overlay .chip'):$('.grid button'));return}
+ if(k===13&&field){e.preventDefault();focusOn(mode==='tmdb'?$('[data-a="tmdbsave"]'):mode?$('#overlay .chip'):$('.grid button'));return}
  if((k<37||k>40)&&k!==9&&k!==13)return;
  document.body.classList.add('keys');
  if(mode==='hidden'||mode==='sources'){
