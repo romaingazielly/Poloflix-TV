@@ -516,7 +516,7 @@ window.lecteur=(()=>{
   modal('video',(av?'<object type="application/avplayer" id="av"></object>':'<video playsinline></video>')+
    '<button class="btn nextHint" data-a="suivant" hidden>'+icon('play')+'Épisode suivant</button><div class="subtitles" hidden dir="auto"></div><div class="playStatus" role="status">Ouverture de la vidéo…</div><div class="transport"><strong>'+esc(f.title)+'</strong>'+
    '<div class="scrub"><span class="timeNow">00:00</span><div class="timeline" tabindex="-1" role="slider" aria-label="Position"><i></i></div><span class="timeEnd">00:00</span></div>'+
-   '<div class="playerBtns">'+btn('moins','−10 s')+btn('marche','Lecture','btn primary playKey')+btn('plusdix','+10 s')+
+   '<div class="playerBtns">'+btn('marche','Lecture','btn primary playKey')+
    btn('langues','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v14h-6l-3 3-3-3H3zM6 10h5m2 0h5M6 14h12"/></svg>Audio et sous-titres','btn languages')+'</div></div><div class="tracks" hidden></div>','player','.playKey');
   s.caption=$('.player .subtitles');
   $('.languages').disabled=true;aim(s,$('.playKey'));
@@ -617,7 +617,6 @@ window.lecteur=(()=>{
    case 'piste':choose(s,+b.dataset.col,+b.dataset.index);break;
    case 'langues':openSheet(s);break;
    case 'marche':togglePlay(s);break;
-   case 'moins':case 'plusdix':jump(s,s.currentTime+(b.dataset.a==='moins'?-10:10));break
   }
  },true);
  document.addEventListener('keydown',e=>{
