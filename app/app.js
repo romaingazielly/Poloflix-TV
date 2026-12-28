@@ -804,7 +804,7 @@ function restoreTitles(id,button){
 function settings(selector='[data-a="tmdb"]'){
  const on=!!tmdbKey();
  modal('settings','<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
-  '<div class="settingRows">'+btn('tmdb','<span><small>Résumés des séries en français</small><strong>'+(on?'Activés':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
+  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies et résumés en français</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
   '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Personnes : Wikidata, Wikimedia Commons. Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
 }
 function chooseLanguage(c){

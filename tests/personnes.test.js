@@ -20,8 +20,9 @@ const reseau=({gens=[],oeuvres=[],equipe=[],personne={},appels=[],extrait='Anne 
   return r.fulfill({headers:ouvert,json:lignes(genre==='gens'?gens.filter(g=>s.includes('"'+g.n+'"')):genre==='oeuvres'?oeuvres:genre==='equipe'?equipe:[personne])})
  });
  await page.route('https://commons.wikimedia.org/**',r=>r.request().url().includes('api.php')?
-  r.fulfill({headers:ouvert,json:{query:{pages:{1:{imageinfo:[{extmetadata:{Artist:{value:'<a href="x">Jo Photo</a>'},LicenseShortName:{value:'CC BY-SA 4.0'}}}]}}}}}):
-  r.fulfill({contentType:'image/png',body:pixel}));
+  (appels.push('photos '+r.request().url()),r.fulfill({headers:ouvert,json:{query:{pages:new URL(r.request().url()).searchParams.get('titles').split('|').map(title=>({title,imageinfo:[
+   {thumburl:'https://thumb.wikimedia.org/330px-'+encodeURIComponent(title.slice(5)),extmetadata:{Artist:{value:'<a href="x">Jo Photo</a>'},LicenseShortName:{value:'CC BY-SA 4.0'}}}]}))}}})):r.abort());
+ await page.route('https://thumb.wikimedia.org/**',r=>r.fulfill({contentType:'image/png',body:pixel}));
  await page.route('https://fr.wikipedia.org/**',r=>{appels.push('wikipedia '+r.request().url());return r.fulfill({headers:ouvert,json:{query:{pages:{1:{extract:extrait}}}}})})
 };
 const cas=(nom,{videos,avant,cle},fn)=>test(nom,async()=>{
@@ -50,12 +51,13 @@ test('photos, biographie, dates et titres de la collection, sans clé',async()=>
   assert.deepEqual(appels,[],'rien n’est demandé à l’accueil');
   await ouvrir(page);
   await tuile(page,'Anne Un').locator('img').waitFor();
-  assert.match(await tuile(page,'Anne Un').locator('img').getAttribute('src'),/Anne%20Un%20\(2020\)\.jpg\?width=330$/);
+  assert.match(await tuile(page,'Anne Un').locator('img').getAttribute('src'),/330px-Anne%20Un%20\(2020\)\.jpg$/);
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'play','la sélection ne bouge pas');
   await tuile(page,'Anne Un').click();await bio(page,'actrice française');
   assert.match(await page.innerText('#personFacts'),/Naissance : 30 septembre 1975 à Paris · \d+ ans/);
   assert.equal(await page.textContent('#personCredit'),'Texte : Wikipédia, CC BY-SA · Photo : Jo Photo, CC BY-SA 4.0, Wikimedia Commons');
   assert.equal(await page.locator('.works .work').count(),2);
+  assert.equal(appels.filter(a=>a.startsWith('photos')).length,1,'une seule demande pour toute l’équipe');
   const avant=appels.length;
   await page.reload();await page.waitForSelector('[data-a="films"]');
   await ouvrir(page);await tuile(page,'Anne Un').click();await bio(page,'actrice française');

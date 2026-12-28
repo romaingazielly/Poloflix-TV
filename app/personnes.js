@@ -19,7 +19,21 @@ async function sparql(query){
  })
 }
 const commonsName=url=>decodeURIComponent((/\/Special:FilePath\/([^?]+)/.exec(url||'')||[])[1]||'');
-const commonsPhoto=url=>commonsName(url)?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(commonsName(url))+'?width=330':'';
+// Adresse des miniatures et auteurs, en une seule demande pour toute l'équipe :
+// Wikimedia limite le nombre de demandes rapprochées.
+async function commonsPhotos(people){
+ const names=Array.from(new Set(people.map(p=>p.file).filter(Boolean))).slice(0,50),found=new Map();
+ if(!names.length)return;
+ const pages=(await askJSON('https://commons.wikimedia.org/w/api.php?format=json&origin=*&action=query&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=330&iiextmetadatafilter=Artist%7CLicenseShortName&titles='+
+  encodeURIComponent(names.map(n=>'File:'+n).join('|')))).query.pages;
+ const text=x=>x?new DOMParser().parseFromString(x.value,'text/html').body.textContent.replace(/\s+/g,' ').trim().slice(0,60):'';
+ for(const page of Object.values(pages)){
+  const info=page.imageinfo&&page.imageinfo[0],data=info&&info.extmetadata||{};
+  if(info&&/^https:\/\/[a-z]+\.wikimedia\.org\//.test(info.thumburl||''))found.set(page.title.replace(/^File:/,''),
+   {photo:info.thumburl,credit:'Photo : '+[text(data.Artist),text(data.LicenseShortName),'Wikimedia Commons'].filter(Boolean).join(', ')})
+ }
+ for(const p of people)if(p.file)Object.assign(p,found.get(p.file.replace(/_/g,' ')))
+}
 
 // Toutes les personnes de cinéma ou de télévision qui portent l'un de ces noms.
 function namesakes(names){
@@ -48,7 +62,7 @@ async function workTeam(where){
   'BIND(LANG(?n) AS ?l) FILTER(?l IN ("fr","en","mul")) OPTIONAL{?p wdt:P18 ?img}}');
  const people=new Map();
  for(const row of rows){
-  const kind=category[row.prop.split('/').pop()],id=kind+row.p,p=people.get(id)||{names:[],category:kind,qid:row.p,photo:commonsPhoto(row.img)};
+  const kind=category[row.prop.split('/').pop()],id=kind+row.p,p=people.get(id)||{names:[],category:kind,qid:row.p,photo:'',file:commonsName(row.img)};
   p.names[row.l==='fr'?'unshift':'push'](row.n);people.set(id,p)
  }
  return Array.from(people.values(),p=>({...p,name:p.names[0],role:makerRoles[p.category]}))
@@ -68,7 +82,7 @@ async function wikidataTeam(f,names){
   if(work.some(p=>p.names.some(n=>norm(n)===norm(name))))continue;
   const rows=found.filter(x=>norm(x.n)===norm(name)),ids=new Set(rows.map(x=>x.p));
   // Sans lien avec ce titre, un nom partagé ne désigne personne.
-  if(ids.size===1)people.push({name,names:[name],category:'',role:'',qid:rows[0].p,photo:commonsPhoto(rows[0].img)});
+  if(ids.size===1)people.push({name,names:[name],category:'',role:'',qid:rows[0].p,photo:'',file:commonsName(rows[0].img)});
   else if(ids.size)unclear.push(norm(name))
  }
  return {people,unclear}
@@ -101,7 +115,7 @@ async function gatherTeam(f,id){
  try{saved=await window.PoloRecord(key)||null}catch(e){}
  if(saved){teams.set(id,saved);showTeam(f)}
  const age=saved?Date.now()-saved.stamp:-1;
- if(age>=0&&age<(saved.people.length?30:1)*dayMs&&(saved.tmdb||!hasKey))return;
+ if(age>=0&&age<(saved.people.length&&!saved.partial?30:1)*dayMs&&(saved.tmdb||!hasKey))return;
  const people=hasKey&&!f.serial?await tmdbTeam(f).catch(()=>[]):[];
  const answered=people.length>0;
  let unclear=[];
@@ -112,6 +126,9 @@ async function gatherTeam(f,id){
   catch(e){if(!answered)throw e}
  }
  const team={stamp:Date.now(),tmdb:hasKey,people,unclear};
+ // Les noms et les fiches n'attendent pas les photos.
+ teams.set(id,team);showTeam(f);
+ try{await commonsPhotos(people)}catch(e){team.partial=true}
  teams.set(id,team);showTeam(f);
  await window.PoloRecord(key,team).catch(()=>{})
 }
@@ -126,7 +143,7 @@ function joinTeam(members,f){
  for(const m of members){
   const same=people.filter(p=>p.names.some(n=>norm(n)===norm(m.name)));
   for(const p of same){
-   if(!m.photo)m.photo=p.photo;
+   if(!m.photo&&p.photo){m.photo=p.photo;m.credit=p.credit}
    if(!m.qid&&p.qid)m.qid=p.qid;
    if(!m.tmdb&&p.tmdb)m.tmdb=p.tmdb
   }
@@ -164,14 +181,6 @@ function shorten(text,max){
  const cut=clean.slice(0,max),stop=cut.lastIndexOf('. ');
  return stop>max*.4?cut.slice(0,stop+1):cut.replace(/\s+\S*$/,'')+'…'
 }
-async function photoCredit(photo){
- const file=commonsName(photo);
- if(!file)return '';
- const pages=(await askJSON('https://commons.wikimedia.org/w/api.php?format=json&origin=*&action=query&prop=imageinfo&iiprop=extmetadata&iiextmetadatafilter=Artist%7CLicenseShortName&titles='+encodeURIComponent('File:'+file))).query.pages;
- const page=Object.values(pages)[0],data=page.imageinfo&&page.imageinfo[0].extmetadata||{};
- const text=x=>x?new DOMParser().parseFromString(x.value,'text/html').body.textContent.replace(/\s+/g,' ').trim().slice(0,60):'';
- return 'Photo : '+[text(data.Artist),text(data.LicenseShortName),'Wikimedia Commons'].filter(Boolean).join(', ')
-}
 async function gatherPerson(p){
  const sheet={stamp:Date.now(),tmdb:!!(p.tmdb&&tmdbKey()),bio:'',birth:'',death:'',photo:p.photo||'',credit:''},credits=[];
  let online=null,failed=null;
@@ -197,12 +206,16 @@ async function gatherPerson(p){
   if(sheet.bio)credits.push('Texte : Wikipédia, CC BY-SA')
  }catch(e){sheet.partial=true}
  if(!sheet.bio&&row.desc)sheet.bio=row.desc[0].toUpperCase()+row.desc.slice(1)+'.';
- if(!sheet.photo)sheet.photo=commonsPhoto(row.img);
+ if(sheet.photo)credits.push(p.credit);
+ else if(row.img){
+  const own={file:commonsName(row.img),photo:'',credit:''};
+  try{await commonsPhotos([own])}catch(e){sheet.partial=true}
+  sheet.photo=own.photo;credits.push(own.credit)
+ }
  const exact=row.b&&Number(row.bp)>10,age=(from,to)=>' · '+ageBetween(from,to)+' ans';
  if(row.b)sheet.birth=frenchDay(row.b,Number(row.bp))+(row.place?' à '+row.place:'')+(exact&&!row.d?age(row.b):'');
  else if(row.place)sheet.birth=row.place;
  if(row.d)sheet.death=frenchDay(row.d,Number(row.dp))+(exact&&Number(row.dp)>10?age(row.b,row.d):'');
- try{credits.push(await photoCredit(sheet.photo))}catch(e){}
  sheet.credit=credits.filter(Boolean).join(' · ');
  return sheet
 }

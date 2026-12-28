@@ -92,7 +92,7 @@ cas('clé TMDB saisie à la télécommande : les fiches anglaises passent en fra
  assert.match(await texte(page,0),/Titre 1/);
  await saisirCle(page,cle);
  await page.waitForSelector('.settingsPanel');
- assert.match(await page.innerText('.settingsPanel .languageBtn'),/Activés/);
+ assert.match(await page.innerText('.settingsPanel .languageBtn'),/TMDB activé/);
  await page.keyboard.press('Escape');await page.keyboard.press('Escape');
  await page.waitForFunction(()=>/Résumé français 1/.test(document.querySelector('.epPlay').innerText));
  assert.match(await texte(page,0),/Titre français 1[\s\S]*★ 7,5/);
