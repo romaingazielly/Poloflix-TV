@@ -53,6 +53,10 @@ html.nativeTV{background:transparent}
 .player.sleep .subtitles{bottom:7.5vh}
 .player.menuOpen .subtitles{bottom:auto;top:5vh}
 .tracks .noSub{font-size:.92rem;line-height:1.4;color:#c5c6cf}
-.player .nextHint{position:absolute;right:5vw;top:6vh;z-index:4;background:#fff;color:#101115}
+.player .nextHint{position:absolute;right:5vw;top:13vh;z-index:4;background:#22242be6;color:#fff}
+.player button:focus,body.keys .player button:focus,.player .timeline:focus{outline:none}
+.playerBtns .btn.primary:not(.sel){background:#ffffff26;color:#fff}
+.playerBtns .btn.sel,.player .nextHint.sel,.player .close.sel{background:#fff;color:#101115;box-shadow:0 0 0 .2rem #ff3842}
+.timeline.sel{height:.55rem;box-shadow:0 0 0 .16rem #fff}
 .box.nextBox{width:min(44rem,90vw);padding:3rem}
 .nextBox h1{font-size:2.2rem;line-height:1.15;margin:0 0 .5rem}.nextBox .muted{margin:1rem 0 1.4rem}
