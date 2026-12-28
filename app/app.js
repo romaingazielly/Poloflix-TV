@@ -691,7 +691,7 @@ function preferencePanel(focus){
   '<h2>Mes genres préférés</h2>'+
   '<div class="chips" data-row>'+draftOptions.map((g,i)=>btn('pref-'+i,icon('check')+esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div>'+
   originNote()+
-  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+hiddenButton()+btn('sources','Sources')+'</div>','tastePanel','[data-a="language-'+focus+'"]')
+  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+hiddenButton()+btn('tmdb','Résumés en français')+btn('sources','Sources')+'</div>','tastePanel','[data-a="language-'+focus+'"]')
 }
 // « Français » et « Coréen » dépendent des fiches : dire combien de titres ne peuvent pas être classés.
 function originNote(){
@@ -729,7 +729,7 @@ function sources(){
  const pages=new Map();
  for(const f of visible())if(f.wikiUrl)pages.set(f.wikiUrl,f.serial||f.title);
  const rows=Array.from(pages,([url,title])=>'<a class="managedItem" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer"><strong class="manageTitle">'+esc(title)+'</strong><small>Wikipédia · CC BY-SA</small></a>');
- listView('sources','Sources','Fiches et images · Cinemeta et TMDB. Aperçus des épisodes · TVmaze (tvmaze.com), CC BY-SA. Extraits · contributeurs de Wikipédia en français.',rows,'Aucun extrait référencé pour les titres visibles.','',0)
+ listView('sources','Sources','Fiches et images · Cinemeta et TMDB. Aperçus des épisodes · TMDB et TVmaze (tvmaze.com, CC BY-SA). Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB. Extraits · contributeurs de Wikipédia en français.',rows,'Aucun extrait référencé pour les titres visibles.','',0)
 }
 function chooseLanguage(c){
  languageColumn=c;
@@ -789,7 +789,7 @@ function navigate(a){
 function back(){
  if(mode==='profiles'&&!user)return;
  if(mode==='language'){preferencePanel(languageColumn);return}
- if(mode==='sources'||(mode==='hidden'&&hiddenFromPrefs)){
+ if(mode==='sources'||mode==='tmdb'||(mode==='hidden'&&hiddenFromPrefs)){
   const origin=mode;preferencePanel(0);focusOn($('.tastePanel [data-a="'+origin+'"]'));return
  }
  if(mode==='person'){returnToFilm();return}
@@ -830,6 +830,9 @@ document.addEventListener('click',e=>{
  case 'restore':restoreTitles(i,b);break;
  case 'unhide':restoreTitles(null,b);break;
  case 'sources':sources();break;
+ case 'tmdb':tmdbPanel();break;
+ case 'tmdbsave':saveTmdbKey();break;
+ case 'tmdbforget':forgetTmdbKey();break;
  case 'language':chooseLanguage(i);break;
  case 'option':draftLanguages[languageColumn]=languageOptions[languageColumn][i];preferencePanel(languageColumn);break;
  case 'hideSeen':draftHideSeen=!draftHideSeen;b.setAttribute('aria-checked',String(draftHideSeen));break;
@@ -854,7 +857,7 @@ document.addEventListener('keydown',e=>{
  if(mode==='next'&&(k===415||k===10252)){e.preventDefault();playNext(active);return}
  if(mode==='next'&&k===413){e.preventDefault();back();return}
 
- if(k===13&&field){e.preventDefault();focusOn(mode?$('#overlay .chip'):$('.grid button'));return}
+ if(k===13&&field){e.preventDefault();focusOn(mode==='tmdb'?$('[data-a="tmdbsave"]'):mode?$('#overlay .chip'):$('.grid button'));return}
  if((k<37||k>40)&&k!==9&&k!==13)return;
  document.body.classList.add('keys');
  if(mode==='hidden'||mode==='sources'){

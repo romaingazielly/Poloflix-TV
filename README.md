@@ -24,11 +24,13 @@ En l’absence de mesure ou de durée fournie par le serveur, la TV peut utilise
 
 ## Aperçu des épisodes
 
-Chaque épisode d’une série affiche une image, un titre, sa date de diffusion, une note et un résumé. Ces données viennent de [TVmaze](https://www.tvmaze.com) (CC BY-SA). Les résumés sont en anglais. Le titre lu dans le nom du fichier passe avant celui de TVmaze.
+Chaque épisode d’une série affiche une image, un titre, sa date de diffusion, une note et un résumé. Sans réglage, ces données viennent de [TVmaze](https://www.tvmaze.com) (CC BY-SA), avec des résumés en anglais. Le titre lu dans le nom du fichier passe en premier.
 
-À l’ouverture d’une série, la TV envoie son nom (et son titre original s’il est connu) à TVmaze, puis télécharge les images. Ni les fichiers, ni les profils, ni l’adresse de la Freebox ne sont transmis. Les textes restent dans la TV et sont relus chaque mois, ou chaque jour s’il manque un épisode. Sans Internet, ou si la série n’est pas reconnue, la liste montre l’image de la série.
+Pour les résumés en français, crée une clé gratuite sur [TMDB](https://www.themoviedb.org/settings/api), puis ouvre les préférences du profil, « Résumés en français », et saisis la « clé d’API » de 32 caractères. Elle vaut pour tous les profils et reste dans la TV. Ne la publie jamais dans ce dépôt. TVmaze complète en anglais les épisodes que TMDB ne décrit pas en français.
 
-La correspondance se fait par numéro de saison et d’épisode. Une série découpée autrement sur TVmaze peut afficher un aperçu décalé.
+À l’ouverture d’une série, la TV envoie son nom (et son titre original s’il est connu) à TVmaze, et à TMDB si une clé est enregistrée, puis télécharge les images. Ni les fichiers, ni les profils, ni l’adresse de la Freebox ne sont transmis. Les textes restent dans la TV et sont relus chaque mois, ou chaque jour s’il manque un épisode. Sans Internet, ou si la série n’est pas reconnue, la liste montre l’image de la série.
+
+La correspondance se fait par numéro de saison et d’épisode. Une série découpée autrement sur ces sites peut afficher un aperçu décalé.
 
 ## Commandes du lecteur
 

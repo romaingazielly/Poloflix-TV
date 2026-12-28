@@ -69,3 +69,38 @@ cas('deux fichiers du même épisode gardent leur nom',{videos:doublons,avant:tv
  await ouvrir(page);await page.waitForSelector('.still');
  assert.match(await texte(page,0)+await texte(page,1),/VO\.mkv/)
 });
+
+const cle='0123456789abcdef0123456789abcdef';
+const tmdb=(saison,appels=[])=>async page=>{
+ await tvmaze([fiche(7,'Ma Série',2020)],{7:[1,2,3].map(n=>ep(n))})(page);
+ await page.route('https://image.tmdb.org/**',r=>r.fulfill({contentType:'image/png',body:pixel}));
+ await page.route('https://api.themoviedb.org/**',r=>{
+  const u=new URL(r.request().url());appels.push(u.href);
+  const bon=u.searchParams.get('api_key')===cle,json=!bon?{}:u.pathname.includes('/search/')?{results:[{id:9,name:'Ma Série',original_name:'My Show',first_air_date:'2020-01-01'}]}:
+   u.pathname.includes('/season/')?{episodes:saison}:{};
+  return r.fulfill({status:bon?200:401,headers:{'access-control-allow-origin':'*'},json})
+ })
+};
+const fr=(n,extra)=>({episode_number:n,name:'Titre français '+n,overview:'Résumé français '+n,air_date:'2020-02-0'+n,vote_average:7.456,still_path:'/abc'+n+'.jpg',...extra});
+const saisirCle=async(page,valeur)=>{
+ await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');await page.click('[data-a="tmdb"]');
+ await page.keyboard.type(valeur);await page.keyboard.press('Enter');await page.keyboard.press('Enter')
+};
+cas('clé TMDB saisie à la télécommande : les fiches anglaises passent en français',{avant:tmdb([fr(1),fr(2,{overview:'',name:'Épisode 2'}),fr(3,{overview:'',air_date:'2021-06-01'})])},async page=>{
+ await ouvrir(page);await page.waitForSelector('.still');
+ assert.match(await texte(page,0),/Titre 1/);
+ await saisirCle(page,cle);
+ await page.waitForSelector('.tastePanel');await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>/Résumé français 1/.test(document.querySelector('.epPlay').innerText));
+ assert.match(await texte(page,0),/Titre français 1[\s\S]*★ 7,5/);
+ assert.match(await texte(page,1),/Titre 2[\s\S]*Résumé 2/,'l’anglais complète un résumé absent');
+ assert.doesNotMatch(await texte(page,2),/Résumé 3/,'autre date : pas de mélange');
+ assert.match(await page.locator('.still').first().getAttribute('src'),/image\.tmdb\.org\/t\/p\/w300\/abc1/)
+});
+cas('clé TMDB refusée ou trop courte : rien n’est enregistré',{avant:tmdb([])},async page=>{
+ await saisirCle(page,'abc');
+ assert.match(await page.innerText('#tmdbState'),/Ici : 3/);
+ await page.fill('#tmdb','f'.repeat(32));await page.click('[data-a="tmdbsave"]');
+ await page.waitForFunction(()=>/refuse/.test(document.querySelector('#tmdbState').textContent));
+ assert.equal(await page.evaluate(()=>localStorage.getItem('poloflix.tmdb')),null)
+});
