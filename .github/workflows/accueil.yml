@@ -1,0 +1,72 @@
+name: Icône Poloflix pour l'accueil de la TV
+on:
+  pull_request:
+    paths: ['accueil/**', '.github/workflows/accueil.yml']
+  push:
+    branches: [main]
+    paths: ['accueil/**', '.github/workflows/accueil.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paquet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fabriquer et signer le paquet
+        working-directory: accueil
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run paquet
+      - name: Vérifier les deux signatures
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xmlsec1
+          mkdir "$RUNNER_TEMP/paquet" && cd "$RUNNER_TEMP/paquet"
+          unzip -q "$GITHUB_WORKSPACE/accueil/Poloflix.wgt"
+          for signature in author-signature.xml signature1.xml; do
+            xmlsec1 --verify --insecure --id-attr:Id Object "$signature"
+          done
+          certificats="$HOME/share/.tizen-cert"
+          openssl x509 -in "$certificats/distributor/sdk-public/tizen-distributor-ca.cer" -noout -subject -enddate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Poloflix.wgt
+          path: accueil/Poloflix.wgt
+          if-no-files-found: error
+  publier:
+    if: github.ref == 'refs/heads/main'
+    needs: paquet
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Poloflix.wgt
+      - name: Publier la version, si elle est nouvelle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^<widget .*[[:space:]]version="\([0-9.]*\)".*/\1/p' accueil/application/config.xml)
+          test -n "$version"
+          # Ce nom ne doit pas ressembler à un numéro de version : jsDelivr
+          # pourrait sinon servir cette étiquette à la place de main.
+          tag="icone-accueil-$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag est déjà publiée."
+            exit 0
+          fi
+          gh release create "$tag" Poloflix.wgt --target "$GITHUB_SHA" --title "Icône Poloflix pour l'accueil de la TV $version" \
+            --notes "À installer avec TizenBrew Installer. Voir « Icône sur l'accueil de la TV » dans le README."

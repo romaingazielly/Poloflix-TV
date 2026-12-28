@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=1920, initial-scale=1">
+<title>Poloflix</title>
+<style>body{background:#0b0c10;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;margin:0;height:100vh;font:1.55vw Arial,sans-serif}h1{font-size:4vw;letter-spacing:-.05em;margin:0}b{color:#ff3941}p{color:#c7c7cf}</style>
+</head><body>
+<h1><b>POLO</b>FLIX</h1>
+<p id="info" role="status">Ouverture…</p>
+<script>
+'use strict';
+// Cette app n'est qu'une icône : elle ouvre TizenBrew, dont le lancement
+// automatique ouvre Poloflix. Profils, service Freebox et mises à jour restent
+// dans TizenBrew. Ne pas lui désigner le module par ApplicationControl :
+// TizenBrew 2.0.5 le cherche avant d'avoir chargé sa liste et peut planter.
+const quitter=()=>tizen.application.getCurrentApplication().exit();
+const echec=e=>{
+ document.getElementById('info').textContent=e&&e.name==='NotFoundError'
+  ?'TizenBrew n’est pas installé sur cette TV. Appuie sur OK pour quitter.'
+  :'Impossible d’ouvrir TizenBrew ('+(e&&e.name||'erreur')+'). Appuie sur OK pour quitter.';
+ document.addEventListener('keydown',k=>{if([13,10009].includes(k.keyCode))quitter()})
+};
+try{tizen.application.launch('xvvl3S1bvH.TizenBrewStandalone',quitter,echec)}catch(e){echec(e)}
+</script>
+</body></html>
