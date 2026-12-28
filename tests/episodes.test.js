@@ -140,7 +140,7 @@ cas('présentation : acteurs accessibles à la télécommande, avec leur J’aim
  await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowRight');
  const tuile=await actif(page);
  await page.keyboard.press('Enter');
- assert.equal(await page.textContent('.personBox h1'),'Paul Deux');
+ assert.equal(await page.textContent('.personBox h1'),'Anne Un');
  await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
  assert.match(await page.innerText('[data-a="likeperson"]'),/Aimé/);
  await page.keyboard.press('Escape');

@@ -40,8 +40,10 @@ body.readingFilm header,body.readingFilm main{visibility:hidden}
 .specs{flex:1;overflow-wrap:anywhere}.specs h2{margin-bottom:.75rem}.specs p{margin:.28rem 0;font-size:.96rem}.specs p span{color:#a9abb5;margin-right:.42rem}
 .specs a,.personInfo a{color:#eee;font-size:.84rem;text-decoration:underline}
 .box.personBox{padding:3rem;background:radial-gradient(ellipse at 5% -10%,#492126,transparent 60%),#121318;width:min(87vw,58rem)}
-.personInfo{display:flex;align-items:center;gap:1.85rem}.personInfo h1{font-size:2.3rem}.personInfo .face{width:9rem;height:9rem}
+.personInfo{display:flex;align-items:flex-start;gap:1.85rem}.personInfo h1{font-size:2.3rem}.personInfo .face{width:9rem;height:9rem}
 .personInfo p{color:#ececf1;max-width:36rem;text-wrap:pretty}
+#personFacts p{margin:.2rem 0;font-size:.95rem}#personFacts span{color:#a9abb6}
+#bio{margin:.7rem 0 0;font-size:.98rem;line-height:1.5}.personInfo #personCredit{margin:.5rem 0 0;font-size:.72rem;color:#8d8f9b}
 .personBox h2{margin-top:2rem}.note{margin-top:.65rem}
 .work{display:flex;width:8rem;border-radius:.5rem;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;gap:.22rem}
 .work img{width:100%;height:11.5rem;object-fit:cover;border-radius:.45rem;margin-bottom:.4rem}
