@@ -25,12 +25,13 @@ const cas=(nom,options,fn)=>test(nom,async()=>{
  try{await fn(page);assert.deepEqual(page.erreurs,[])}finally{await page.context().close()}
 });
 const ouvrir=async page=>{await page.click('[data-a="series"]');await page.click('.grid .poster')};
+const ouvrirEpisodes=async page=>{await ouvrir(page);await page.click('.epMore')};
 const texte=(page,n)=>page.locator('.epPlay').nth(n).innerText();
 
 const appels=[];
 cas('série : image, titre, date, note et résumé de chaque épisode',{avant:tvmaze([fiche(7,'Ma Serie',2020)],{7:[1,2,3].map(n=>ep(n))},appels)},async page=>{
- await ouvrir(page);
- await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+ await ouvrirEpisodes(page);
+ await page.keyboard.press('ArrowDown');
  await page.waitForSelector('.epThumb .still');
  assert.equal(await page.locator('.still').count(),3);
  assert.match(await texte(page,1),/Titre 2[\s\S]*Épisode 2 · 2 févr\. 2020 · ★ 8,1[\s\S]*Résumé 2 <img src=x>/);
@@ -38,35 +39,35 @@ cas('série : image, titre, date, note et résumé de chaque épisode',{avant:tv
  // Deuxième ouverture après redémarrage : tout vient de la mémoire de la TV.
  const avant=appels.length;
  await page.reload();await page.waitForSelector('[data-a="series"]');
- await ouvrir(page);await page.waitForSelector('.still');
+ await ouvrirEpisodes(page);await page.waitForSelector('.still');
  assert.equal(appels.length,avant);
  assert.ok(appels.every(u=>!/192\.168|\.mkv|Ana/.test(u)))
 });
 cas('fiche d’un épisode : son résumé, puis celui de la série plus bas',{avant:tvmaze([fiche(7,'Ma Série',2020)],{7:[1,2,3].map(n=>ep(n))})},async page=>{
- await ouvrir(page);await page.waitForSelector('.still');
+ await ouvrirEpisodes(page);await page.waitForSelector('.still');
  await page.locator('.epInfo').first().click();
  assert.match(await page.innerText('.plot'),/Résumé 1/);
  assert.match(await page.textContent('.filmType'),/Titre 1/);
  assert.match(await page.innerText('.specs'),/Résumé de la série/)
 });
 cas('homonyme d’une autre année : la bonne série est choisie',{avant:tvmaze([fiche(1,'Ma Série',1978),fiche(2,'Ma Série',2020)],{1:[1,2,3].map(n=>ep(n,{name:'Ancien'})),2:[1,2,3].map(n=>ep(n))})},async page=>{
- await ouvrir(page);await page.waitForSelector('.still');
+ await ouvrirEpisodes(page);await page.waitForSelector('.still');
  assert.match(await texte(page,0),/Titre 1/)
 });
 cas('série non reconnue ou numérotée autrement : aucun aperçu',{avant:tvmaze([fiche(1,'Autre chose',1990),fiche(2,'Ma Série',2020)],{1:[1,2,3].map(n=>ep(n)),2:[ep(1,{season:4})]})},async page=>{
- await ouvrir(page);await page.waitForTimeout(400);
+ await ouvrirEpisodes(page);await page.waitForTimeout(400);
  assert.equal(await page.locator('.still').count(),0);
  assert.match(await texte(page,0),/Épisode 1/)
 });
 cas('sans Internet : la liste reste utilisable, reprise comprise',{profil:{resume:{[idTV(serie[1])]:{t:600,d:2400,stamp:1}},seen:{[idTV(serie[0])]:1}}},async page=>{
- await ouvrir(page);
+ await ouvrirEpisodes(page);
  assert.match(await texte(page,0),/Vu/);
  assert.match(await texte(page,1),/Reprendre à 10:00/);
  assert.equal(await page.locator('.epBar b').getAttribute('style'),'width:25%')
 });
 const doublons=[serie[0],{...episode('Ma Série',1,1,{year:2020}),id:'f'.repeat(24),name:'Ma Série S1E1 VO.mkv'}];
 cas('deux fichiers du même épisode gardent leur nom',{videos:doublons,avant:tvmaze([fiche(7,'Ma Série',2020)],{7:[ep(1)]})},async page=>{
- await ouvrir(page);await page.waitForSelector('.still');
+ await ouvrirEpisodes(page);await page.waitForSelector('.still');
  assert.match(await texte(page,0)+await texte(page,1),/VO\.mkv/)
 });
 
@@ -87,7 +88,7 @@ const saisirCle=async(page,valeur)=>{
  await page.keyboard.type(valeur);await page.keyboard.press('Enter');await page.keyboard.press('Enter')
 };
 cas('clé TMDB saisie à la télécommande : les fiches anglaises passent en français',{avant:tmdb([fr(1),fr(2,{overview:'',name:'Épisode 2'}),fr(3,{overview:'',air_date:'2021-06-01'})])},async page=>{
- await ouvrir(page);await page.waitForSelector('.still');
+ await ouvrirEpisodes(page);await page.waitForSelector('.still');
  assert.match(await texte(page,0),/Titre 1/);
  await saisirCle(page,cle);
  await page.waitForSelector('.tastePanel');await page.keyboard.press('Escape');
@@ -108,10 +109,10 @@ cas('clé TMDB refusée ou trop courte : rien n’est enregistré',{avant:tmdb([
 const bouton=page=>page.innerText('.epResume');
 const id=n=>idTV(serie[n-1]);
 for(const [nom,profil,attendu,n] of [
- ['jamais vue',{},'Lecture S1 E1',1],
- ['épisode commencé',{seen:{[id(1)]:5},resume:{[id(2)]:{t:600,d:2400,stamp:9}}},'Reprendre S1 E2',2],
- ['épisode terminé',{seen:{[id(1)]:5}},'Continuer S1 E2',2],
- ['tout vu',{seen:{[id(1)]:5,[id(2)]:6,[id(3)]:7}},'Revoir S1 E1',1]
+ ['jamais vue',{},'Voir épisode 1 · saison 1',1],
+ ['épisode commencé',{seen:{[id(1)]:5},resume:{[id(2)]:{t:600,d:2400,stamp:9}}},'Reprendre épisode 2 · saison 1',2],
+ ['épisode terminé',{seen:{[id(1)]:5}},'Continuer épisode 2 · saison 1',2],
+ ['tout vu',{seen:{[id(1)]:5,[id(2)]:6,[id(3)]:7}},'Revoir épisode 1 · saison 1',1]
 ])cas('bouton principal · '+nom,{profil},async page=>{
  await ouvrir(page);
  assert.equal((await bouton(page)).trim(),attendu);
@@ -126,5 +127,33 @@ cas('la présentation se replie dans les épisodes et revient en remontant',{},a
  assert.equal(await page.isVisible('.epIntro'),false);
  await page.keyboard.press('ArrowUp');
  assert.equal(await page.isVisible('.epIntro'),true);
- assert.equal(await page.evaluate(()=>document.activeElement.className),'btn primary epResume')
+ assert.equal(await page.evaluate(()=>document.activeElement.className),'btn epResume')
+});
+
+const riche=[1,2].map(e=>episode('Ma Série',1,e,{story:'Résumé.',country:'France',rating:8.2,director:'Jean Réal',cast:'Anne Un, Paul Deux'}));
+const actif=page=>page.evaluate(()=>document.activeElement.dataset.a);
+cas('présentation : acteurs accessibles à la télécommande, avec leur J’aime',{videos:riche},async page=>{
+ await ouvrir(page);
+ assert.match(await page.innerText('.epAbout'),/Résumé\.[\s\S]*De : Jean Réal[\s\S]*Pays : France[\s\S]*★ 8,2/);
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowRight');
+ const tuile=await actif(page);
+ await page.keyboard.press('Enter');
+ assert.equal(await page.textContent('.personBox h1'),'Paul Deux');
+ await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+ assert.match(await page.innerText('[data-a="likeperson"]'),/Aimé/);
+ await page.keyboard.press('Escape');
+ assert.equal(await actif(page),tuile);
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await actif(page),'episode-'+idTV(riche[0]));
+ await page.keyboard.press('Enter');await page.keyboard.press('Escape');
+ assert.equal(await actif(page),'episode-'+idTV(riche[0]),'après la lecture, retour aux épisodes')
+});
+cas('Ma liste et J’aime portent sur la série entière',{videos:riche,profil:{list:[idTV(riche[1])]}},async page=>{
+ await ouvrir(page);
+ const profil=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('poloflix.08.tv')).users[0]);
+ await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+ assert.deepEqual((await profil()).list,[]);
+ assert.equal(await actif(page),'serieslist');
+ await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+ assert.equal((await profil()).like.length,1)
 });

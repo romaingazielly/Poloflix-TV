@@ -24,7 +24,9 @@ En l’absence de mesure ou de durée fournie par le serveur, la TV peut utilise
 
 ## Présentation d’une série
 
-Une série s’ouvre sur son image, sa note, son résumé et un bouton qui lance le bon épisode : « Reprendre » pour un épisode commencé, « Continuer » pour le suivant, « Lecture » pour une série jamais vue, « Revoir » quand tout est vu. La flèche bas mène aux épisodes et replie cette présentation. Flèche haut depuis le premier épisode ou la première saison, elle revient.
+Une série s’ouvre sur son image, son résumé, sa réalisation, son pays, sa note et ses acteurs. Le bouton rouge lance le bon épisode : « Reprendre » pour un épisode commencé, « Continuer » pour le suivant, « Voir » pour une série jamais vue, « Revoir » quand tout est vu. À sa droite, « Ma liste » et « J’aime » portent sur la série entière.
+
+La flèche bas mène aux acteurs, puis aux épisodes. OK sur un acteur ouvre sa fiche, où se trouve son « J’aime ». Flèche haut depuis le premier épisode ou la première saison ramène à la présentation.
 
 ## Aperçu des épisodes
 

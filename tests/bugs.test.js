@@ -48,8 +48,9 @@ test('série ouverte depuis un acteur : Retour ramène à l’écran de départ'
  const page=await app.ouvrir(doc([...films,...serie,...autre]),{etat:etat()});
  await cas(page,async()=>{
   await page.click('.rail [data-a="show-'+idTV(serie[0])+'"]');
+  await page.click('.epMore');
   await page.click('[data-a="open-'+idTV(serie[0])+'"]');
-  await page.click('.personTile');
+  await page.click('.filmPanel .personTile');
   await page.click('.works [data-a="show-'+idTV(autre[0])+'"]');
   assert.equal(await page.textContent('.epHeading h1'),'Autre Série');
   await page.keyboard.press('Escape');

@@ -56,6 +56,7 @@ async function demarrer(){
    // Aucun test ne doit dépendre d’Internet. Un test peut répondre à la place d’un site.
    await contexte.route(/^https:/,route=>route.abort());
    const page=await contexte.newPage();
+   page.setDefaultTimeout(8000);
    page.erreurs=[];
    page.on('pageerror',e=>page.erreurs.push(e.message));
    await page.goto(base+'style.css');

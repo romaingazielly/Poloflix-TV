@@ -95,7 +95,7 @@ function filmKeys(el,key){
  if(down){focusOn(el.closest('.actions')&&$('.team .personTile')||$('.filmPanel .extra'));return true}
  return false
 }
-let currentPerson=-1;
+let currentPerson=-1,personFrom='detail';
 function personView(i,sel){
  const p=credits(active)[i];if(!p)return;
  currentPerson=i;
@@ -103,11 +103,15 @@ function personView(i,sel){
  const bio=facts[p.name]||'';
  const fetchBio='';
  const content='<div class="personInfo">'+face(p)+'<div><div class="filmType">'+esc(p.role)+'</div><h1>'+esc(p.name)+'</h1><p id="bio">'+esc(bio||((p.category==='cast'?'À l’affiche de « ':p.category==='creator'?'À la création de « ':'À la réalisation de « ')+active.title+' ».'))+'</p></div></div>'+
- '<div class="actions" data-row>'+btn('returnfilm','Retour à la fiche','btn primary')+btn('likeperson',icon('heart')+(likesPerson(p.name)?'Aimé':'J’aime'),'btn'+(likesPerson(p.name)?' on':''),(likesPerson(p.name)?'Retirer la mention J’aime · ':'J’aime · ')+p.name)+fetchBio+'</div>'+
+ '<div class="actions" data-row>'+btn('returnfilm',personFrom?'Retour à la fiche':'Retour à la série','btn primary')+btn('likeperson',icon('heart')+(likesPerson(p.name)?'Aimé':'J’aime'),'btn'+(likesPerson(p.name)?' on':''),(likesPerson(p.name)?'Retirer la mention J’aime · ':'J’aime · ')+p.name)+fetchBio+'</div>'+
  '<h2>Dans '+(localBox?'ta collection':'le catalogue')+'</h2><div class="works" data-row>'+uniqueShows(collection).map(f=>btn((f.serial?'show-':'fromperson-')+f.id,(filmPic(f)?'<img alt="" '+pictureAttr(filmPic(f))+'>':'')+'<strong>'+esc(f.serial?seriesName(f):f.title)+'</strong><span>'+esc(f.year||'')+'</span>','work')).join('')+'</div>';
  modal('person',content,'personBox',sel)
 }
-function returnToFilm(){details(active,'[data-a="person-'+currentPerson+'"]')}
+// Une personne ouverte depuis la page d'une série y ramène.
+function returnToFilm(){
+ if(!personFrom){closeBox();return}
+ details(active,'[data-a="person-'+currentPerson+'"]')
+}
 document.addEventListener('error',e=>{
  const image=e.target;
  if(image.tagName!=='IMG')return;
