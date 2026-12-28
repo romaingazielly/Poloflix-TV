@@ -42,7 +42,6 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 body.keys .episodePage .epActions .round.on{color:#101014}
 .epAbout p{margin:.22rem 0;font-size:.92rem;color:#b9bac4}
 .epAbout .epPlot{margin-bottom:.7rem;font-size:1.04rem;line-height:1.5;color:#f4f4f6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-.epAbout .epSource{font-size:.76rem;color:#8d8f9b}
 .epAbout .score{color:#ffd075;font-weight:700}
 .epIntro h2{font-size:1.05rem;margin:1.4rem 0 0}
 .epIntro .team{flex:none;margin:.35rem -.45rem 0;scrollbar-width:none}
@@ -149,6 +148,9 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 .languageRow{display:flex;flex:none}
 .languageBtn,.languageOpt{display:flex;justify-content:space-between;text-align:left;background:#292a33;border-radius:.68rem}
 .languageBtn{width:49%;padding:.83rem 1rem}
+.box.settingsPanel{width:min(90vw,44rem);padding:2.4rem}
+.settingRows{margin:1.3rem 0}.settingRows .languageBtn{width:100%}
+.credits{font-size:.76rem;line-height:1.5;color:#8d8f9b}
 .languageBtn+.languageBtn{margin-left:2%}
 .languageBtn small{display:block;color:#c5c6cf;margin-bottom:.12rem;font-size:.85rem}
 .languageBtn strong{font-size:1.12rem}

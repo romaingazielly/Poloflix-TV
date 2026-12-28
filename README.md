@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.17
+# Poloflix TV 0.9.18
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
@@ -32,7 +32,7 @@ La flèche bas mène aux acteurs, puis aux épisodes. OK sur un acteur ouvre sa 
 
 Chaque épisode d’une série affiche une image, un titre, sa date de diffusion, une note et un résumé. Sans réglage, ces données viennent de [TVmaze](https://www.tvmaze.com) (CC BY-SA), avec des résumés en anglais. Le titre lu dans le nom du fichier passe en premier.
 
-Pour les résumés en français, crée une clé gratuite sur [TMDB](https://www.themoviedb.org/settings/api), puis choisis « Passer en français » au-dessus des épisodes (ou « Résumés en français » dans les préférences du profil), et saisis la « clé d’API » de 32 caractères. Elle vaut pour tous les profils et reste dans la TV. Ne la publie jamais dans ce dépôt. TVmaze complète en anglais les épisodes que TMDB ne décrit pas en français.
+Pour les résumés en français, crée une clé gratuite sur [TMDB](https://www.themoviedb.org/settings/api), puis choisis « Passer en français » au-dessus des épisodes (ou « Réglages PoloFlix » dans « Qui regarde ? »), et saisis la « clé d’API » de 32 caractères. Elle vaut pour tous les profils et reste dans la TV. Ne la publie jamais dans ce dépôt. TVmaze complète en anglais les épisodes que TMDB ne décrit pas en français.
 
 À l’ouverture d’une série, la TV envoie son nom (et son titre original s’il est connu) à TVmaze, et à TMDB si une clé est enregistrée, puis télécharge les images. Ni les fichiers, ni les profils, ni l’adresse de la Freebox ne sont transmis. Les textes restent dans la TV et sont relus chaque mois, ou chaque jour s’il manque un épisode. Si la fiche d’une série n’a pas de résumé, d’acteurs, de pays ou de note, ils sont complétés par TMDB (avec une clé) ou par TVmaze. Sans clé, le résumé de la série vient de Wikipédia en français : la TV envoie alors l’identifiant IMDb de la série à Wikidata, puis ouvre la page trouvée.
 
@@ -79,7 +79,7 @@ Dans « Ma liste » ou dans les préférences du profil, ouvre « Films masqués
 
 Dans les préférences, coche « Masquer les films vus » puis sélectionne « Enregistrer ». Cette option est désactivée par défaut. Elle masque les films terminés, y compris dans la recherche et la liste personnelle. Elle laisse visibles les épisodes et les films à reprendre. Réafficher un titre masqué manuellement conserve ce filtre. Décoche la case pour revoir tous les films terminés.
 
-La rubrique « Sources » des préférences regroupe les références des extraits de Wikipédia en français et les crédits des fiches.
+Les crédits des fiches et des extraits de Wikipédia sont dans « Réglages PoloFlix ».
 
 ## Langues et genres par profil
 
@@ -95,7 +95,7 @@ Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » 
 
 ## Détection de la Freebox
 
-La version 0.9.17 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+La version 0.9.18 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
 La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. Un échec de détection ne permet pas de conclure que celui-ci est désactivé.
 
@@ -118,7 +118,7 @@ La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adres
 
 ## Démarrage du service
 
-La version 0.9.17 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+La version 0.9.18 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
 
 ## Tests
