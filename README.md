@@ -60,6 +60,19 @@ Les rayons « Parce que tu as regardé… » et « Parce que tu aimes… » appa
 
 Depuis une fiche, ouvre un acteur ou un réalisateur puis choisis « J’aime ». Ses titres remontent dans les recommandations du profil, un peu plus s’il a réalisé le titre. Un rayon « Parce que tu aimes… » apparaît à partir de trois titres à découvrir. La mention est retenue par nom : deux homonymes sont confondus.
 
+## Historique Netflix
+
+1. Dans un navigateur, ouvre ton compte Netflix, choisis un profil, puis « Historique » et « Tout télécharger ».
+2. Renomme le fichier avec le nom du profil Poloflix, par exemple `Ana.csv`.
+3. Sur le disque de la Freebox, crée un dossier `Netflix` dans le dossier Poloflix, à côté du catalogue, et places-y les fichiers.
+4. Sur la TV, choisis « Ma Freebox » puis « Importer depuis la Freebox ».
+
+Les films retrouvés dans le catalogue sont marqués comme vus, ainsi que les épisodes dont le fichier donne le numéro. Un film ajouté plus tard à la Freebox l’est au lancement suivant. L’historique oriente les recommandations : ensemble, ses titres pèsent au plus deux « J’aime ». Deux œuvres du même nom sont ignorées. Les préférences du profil donnent le bilan.
+
+Le fichier de Netflix ne contient que des titres et des dates. Pour qu’un titre absent de la Freebox compte, un fichier `fiches.json` placé dans le même dossier doit en donner les genres, la réalisation, la distribution, le pays et la langue. Ces titres n’apparaissent jamais dans le catalogue. Pour oublier un historique, supprime le fichier du disque et relance l’import. Ne place jamais ces fichiers dans ce dépôt public.
+
+L’import utilise le service 0.9.2. S’il ne démarre pas, le catalogue est importé avec le service 0.9.1, sans l’historique.
+
 ## Films masqués et films vus
 
 Dans « Ma liste » ou dans les préférences du profil, ouvre « Films masqués ». Choisis un titre avec les flèches et appuie sur OK pour le réafficher. « Tout réafficher » annule les masquages manuels du profil pour les titres présents dans le catalogue. Le masquage conserve désormais la liste et les mentions « J’aime ». Les anciennes versions ont pu les effacer.
