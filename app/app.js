@@ -35,19 +35,32 @@ function cleanGenres(values){
    out.set('sciencefiction','Science-fiction');out.set('fantastique','Fantastique')
   }else if(['sciencefiction','scifi','sf'].includes(key))out.set('sciencefiction','Science-fiction');
   else if(['coreen','coreenne','korean'].includes(key))out.set('coreen','Coréen');
+  else if(['francais','francaise','french'].includes(key))out.set('francais','Français');
+  else if(['western','westerns'].includes(key))out.set('western','Western');
   else if(!out.has(key))out.set(key,name)
  }
  return Array.from(out.values())
 }
+const originCodes=x=>String(x||'').split(/[,;/|]|\s+et\s+/i).map(norm).filter(Boolean);
 function korean(f){
- const tokens=x=>String(x||'').split(/[,;/|]|\s+et\s+/i).map(norm);
+ const tokens=originCodes;
  return tokens(f.country).some(k=>['kr','kor','kp','prk','korea','southkorea','northkorea','republicofkorea','coree','coreedusud','coreedunord','republiquedecoree'].includes(k))
   ||tokens(f.language).some(k=>['ko','kor','korean','coreen','kokr'].includes(k))
 }
+// Origine et non langue audio. Une coproduction américaine où la France figure ne suffit pas.
+function french(f){
+ const countries=originCodes(f.country),languages=originCodes(f.language);
+ const isFrance=k=>['fr','fra','france'].includes(k);
+ const spoken=languages.length>0&&['fr','fra','fre','frfr','french','francais'].includes(languages[0]);
+ if(!countries.length)return spoken;
+ if(!countries.some(isFrance))return false;
+ return spoken||countries.every(isFrance)||(!languages.length&&isFrance(countries[0]))
+}
+const originGenres=f=>[korean(f)&&'Coréen',french(f)&&'Français'].filter(Boolean);
 const langChoices=['Français','Anglais',...Array.from(new Set(Object.values(trackLanguages))).filter(v=>!['Français','Anglais'].includes(v)).sort((a,b)=>a.localeCompare(b,'fr'))];
 const languageOptions=[['Automatique','Version originale',...langChoices],['Désactivés',...langChoices]];
 const defaultLanguages=values=>languageOptions.map((options,c)=>values&&options.includes(values[c])?values[c]:options[0]);
-const profile=(name,genres=[])=>({name,genres,list:[],like:[],hide:[],resume:{},seen:{},pistes:{}});
+const profile=(name,genres=[])=>({name,genres,list:[],like:[],people:[],hide:[],resume:{},seen:{},pistes:{}});
 const profileKey='poloflix.08.tv';
 // Au-delà de 95 % de la durée, seul le générique reste en général.
 const nearEnd=(t,d)=>d>0&&t>=d*.95;
@@ -73,7 +86,7 @@ function loadProfiles(){
   const prev=prior.find(x=>norm(x.name)===norm(name));
   const result=profile(name);
   if(prev){
-   for(const k of ['genres','list','like','hide'])if(Array.isArray(prev[k]))result[k]=prev[k].filter(x=>k==='genres'?typeof x==='string':Number.isSafeInteger(x));
+   for(const k of ['genres','list','like','hide','people'])if(Array.isArray(prev[k]))result[k]=prev[k].filter(x=>k==='genres'||k==='people'?typeof x==='string':Number.isSafeInteger(x));
    for(const k of ['resume','seen','pistes'])if(prev[k]&&typeof prev[k]==='object')result[k]=prev[k]
   }
   // Les anciennes versions gardaient en reprise les titres quittés au générique.
@@ -96,7 +109,7 @@ const localMedia=window.POLOFLIX_MEDIA;
 films.length=0;
 const available={},lookup=new Map();
 for(const f of localMedia){
- f.genres=cleanGenres(korean(f)?[...f.genres,'Coréen']:f.genres);
+ f.genres=cleanGenres([...f.genres,...originGenres(f)]);
  films.push(f);available[f.id]=f.url;lookup.set(f.id,f)}
 const by=id=>lookup.get(id),genres=cleanGenres(films.flatMap(f=>f.genres)).sort((a,b)=>a.localeCompare(b,'fr'));
 let show='';
@@ -339,6 +352,24 @@ function tasteSignals(){
  }
  return signals
 }
+// Acteurs et réalisateurs aimés, retenus par leur nom : il n'y a pas d'autre identifiant commun aux fiches.
+const personKey=name=>norm(name)||name;
+const likesPerson=name=>user.people.some(x=>personKey(x)===personKey(name));
+function togglePerson(name){
+ if(likesPerson(name))user.people=user.people.filter(x=>personKey(x)!==personKey(name));
+ else user.people.push(name)
+}
+const filmPeople=new Map();
+// Toute la distribution, et pas seulement les premiers rôles. Vrai pour qui a réalisé ou créé le titre.
+function peopleOf(f){
+ let map=filmPeople.get(f);
+ if(!map){
+  map=new Map();
+  for(const p of credits(f))map.set(personKey(p.name),map.get(personKey(p.name))||p.category==='director'||p.category==='creator');
+  filmPeople.set(f,map)
+ }
+ return map
+}
 let advice=null,adviceFor=null,adviceDay='';
 // Titres triés du plus au moins conseillé. Gardé jusqu'au prochain enregistrement du profil.
 function recommendations(){
@@ -346,6 +377,7 @@ function recommendations(){
  if(advice&&adviceFor===base&&adviceDay===day)return advice;
  const signals=tasteSignals(),weights=new Map(),choice=new Set(user.genres.map(norm));
  for(const {f,value} of signals.values())for(const [k,n] of vector(f))weights.set(k,(weights.get(k)||0)+value*n);
+ const people=user.people.map(personKey);
  const known=new Set([...user.like,...user.list,...Object.keys(user.seen),...Object.keys(user.resume)]
   .map(id=>by(Number(id))).filter(Boolean).map(titleKey));
  const rows=uniqueShows(base).map(f=>({f,taste:dot(vector(f),weights)}));
@@ -353,12 +385,14 @@ function recommendations(){
  for(const row of rows){
   const f=row.f,preferred=f.genres.filter(g=>choice.has(norm(g))).length,rating=Number(f.rating);
   row.known=known.has(titleKey(f));
-  row.n=6*row.taste/top+(preferred?3+Math.min(3,preferred):0)+
+  const liked=people.length?people.filter(k=>peopleOf(f).has(k)):[];
+  const affinity=Math.min(6,liked.reduce((sum,k)=>sum+(peopleOf(f).get(k)?4:3),0));
+  row.n=6*row.taste/top+affinity+(preferred?3+Math.min(3,preferred):0)+
    (rating>0?Math.max(-1.5,Math.min(1.5,(rating-6.5)*.6)):0)+.8*dailyShare(f,day)
  }
  rows.sort((a,b)=>b.n-a.n);
  adviceFor=base;adviceDay=day;
- return advice={rows,signals,personal:choice.size>0||signals.size>0}
+ return advice={rows,signals,personal:choice.size>0||signals.size>0||people.length>0}
 }
 // Choix varié : un titre recule si ses genres dominent déjà la sélection.
 function varied(rows,size){
@@ -389,12 +423,19 @@ function features(){
  const shownNow=new Set(visible());
  return featured.filter(f=>shownNow.has(f))
 }
-// « Parce que tu as regardé… » : le dernier titre regardé et le dernier aimé
+// « Parce que tu… » : la dernière personne aimée, le dernier titre regardé et le dernier aimé
 // qui ont assez de titres proches.
 function becauseRows(rows,signals,used){
  const all=Array.from(signals.values()),out=[];
  const watched=all.filter(x=>x.reason==='seen'||x.reason==='like'&&x.stamp).sort((a,b)=>b.stamp-a.stamp);
  const liked=user.like.slice().reverse().map(id=>by(id)).filter(Boolean).map(f=>signals.get(titleKey(f))).filter(Boolean);
+ // D'abord la dernière personne aimée qui a au moins trois titres à découvrir.
+ for(const name of user.people.slice().reverse()){
+  const items=rows.filter(x=>!x.known&&!used.has(x.f)&&peopleOf(x.f).has(personKey(name))).slice(0,10).map(x=>x.f);
+  if(items.length<3)continue;
+  items.forEach(f=>used.add(f));out.push({title:'Parce que tu aimes '+name,items});
+  break
+ }
  const done=new Set();
  for(const list of [watched,liked]){
   for(const seed of list.slice(0,8)){
@@ -626,7 +667,7 @@ function profiles(){
 let draftHideSeen=false,draftOptions=[],draftLanguages=[],languageColumn=0;
 function prefs(){
  draftHideSeen=user.hideSeen;draft=user.genres.slice();draftLanguages=user.languages.slice();
- draftOptions=cleanGenres([...genres,...draft,'Coréen']).sort((a,b)=>a.localeCompare(b,'fr'));
+ draftOptions=cleanGenres([...genres,...draft,'Coréen','Français','Western']).sort((a,b)=>a.localeCompare(b,'fr'));
  preferencePanel(0)
 }
 function preferencePanel(focus){
@@ -638,7 +679,13 @@ function preferencePanel(focus){
   '<button class="seenSetting" role="checkbox" aria-checked="'+draftHideSeen+'" data-a="hideSeen"><span>'+icon('check')+'</span>Masquer les films vus</button>'+
   '<h2>Mes genres préférés</h2>'+
   '<div class="chips" data-row>'+draftOptions.map((g,i)=>btn('pref-'+i,icon('check')+esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div>'+
+  originNote()+
   '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+hiddenButton()+btn('sources','Sources')+'</div>','tastePanel','[data-a="language-'+focus+'"]')
+}
+// « Français » et « Coréen » dépendent des fiches : dire combien de titres ne peuvent pas être classés.
+function originNote(){
+ const items=uniqueShows(films),missing=items.filter(f=>!originCodes(f.country).length&&!originCodes(f.language).length).length;
+ return missing?'<p class="muted originNote">Pays et langue d’origine absents pour '+missing+' titre'+(missing>1?'s':'')+' sur '+items.length+' : impossible de les classer en Français ou Coréen.</p>':''
 }
 let hiddenFromPrefs=false;
 function manualTitles(){return Array.from(new Set(user.hide)).reverse().map(by).filter(Boolean)}
@@ -751,6 +798,7 @@ document.addEventListener('click',e=>{
  switch(a){
  case 'person':personView(i);break;
 
+ case 'likeperson':{const p=credits(active)[currentPerson];if(!p)break;togglePerson(p.name);save();render();personView(currentPerson,'[data-a="likeperson"]');notify('Recommandations mises à jour');break}
  case 'returnfilm':returnToFilm();break;
  case 'fromperson':details(by(i));break;
  case 'copie':window.PoloSync();break;
