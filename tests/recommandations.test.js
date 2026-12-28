@@ -62,3 +62,51 @@ cas('ajouter le film à la une à sa liste garde la sélection sur ce film',{},a
  assert.deepEqual(await une(page),avant);
  assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'list-'+avant[0])
 });
+
+// Acteur au-delà des cinq premiers rôles, dans des films sans autre point commun.
+const roles=['Un','Deux','Trois','Quatre','Cinq'].join(', ');
+const avecActeur=films.map((f,i)=>({...f,cast:i%25===10?roles+', Zoé Rare':''}));
+cas('aimer un acteur : ses films remontent, le rayon apparaît, le profil le retient',{catalogue:doc(avecActeur)},async page=>{
+ await page.click('[data-a="films"]');
+ await page.click('.grid [data-a="open-'+id(10)+'"]');
+ await page.click('.personTile:has-text("Zoé Rare")');
+ await page.focus('[data-a="returnfilm"]');
+ await page.keyboard.press('ArrowRight');
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'likeperson');
+ await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'likeperson');
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('poloflix.08.tv')).users[0].people),['Zoé Rare']);
+ await page.keyboard.press('Escape');
+ assert.equal(await page.locator('.personTile .likedPerson').count(),1);
+ await page.reload();await page.waitForSelector('.hero');
+ const conseils=[...await une(page),...(await rayons(page)).filter(r=>/^(Sélection|Parce)/.test(r.titre)).flatMap(r=>r.ids)];
+ for(const i of [10,35,60,85])assert.ok(conseils.includes(id(i)),'film '+i);
+ await page.evaluate(()=>{details(POLOFLIX_MEDIA[10]);personView(credits(active).findIndex(p=>p.name==='Zoé Rare'))});
+ await page.click('[data-a="likeperson"]');
+ assert.deepEqual(await page.evaluate(()=>user.people),[])
+});
+const sansImage=avecActeur.map(f=>({...f,backdrop:''}));
+cas('rayon d’une personne aimée',{catalogue:doc(sansImage),etat:etat({people:['zoe rare']})},async page=>{
+ const r=await rayon(page,'Parce que tu aimes zoe rare');
+ assert.deepEqual(r.ids.slice().sort(),[10,35,60,85].map(id).sort())
+});
+const origines=[
+ ['France seule',{country:'France'},true],['France, français',{country:'Belgique, France',language:'French, English'},true],
+ ['Coproduction US',{country:'United States, France',language:'English'},false],['Coproduction sans langue',{country:'USA, France'},false],
+ ['Québec',{country:'Canada',language:'fr'},false],['Langue seule',{language:'fr'},true],['Rien',{},false]
+].map(([nom,extra,attendu])=>({v:video(nom,extra),attendu}));
+cas('« Français » suit l’origine ; « Western » est toujours proposé',{catalogue:doc([...origines.map(x=>x.v),video('Duel',{genres:['Westerns'],country:'USA'})])},async page=>{
+ for(const {v,attendu} of origines)assert.equal(await page.evaluate(i=>by(i).genres.includes('Français'),idTV(v)),attendu,v.title);
+ await page.click('[data-a="films"]');
+ const filtres=await page.locator('.chips .chip').allTextContents();
+ assert.ok(filtres.includes('Français')&&filtres.includes('Western'));
+ await page.click('[data-a="profiles"]');await page.click('[data-a="prefs"]');
+ assert.match(await page.textContent('.originNote'),/pour 1 titre sur 8/)
+});
+cas('sans western dans le catalogue : proposé en préférence, pas en filtre',{},async page=>{
+ await page.click('[data-a="films"]');
+ assert.equal(await page.locator('.chip:has-text("Western")').count(),0);
+ await page.click('[data-a="profiles"]');await page.click('[data-a="prefs"]');
+ assert.equal(await page.locator('.tastePanel .chip:has-text("Western")').count(),1);
+ assert.equal(await page.locator('.tastePanel .chip:has-text("Français")').count(),1)
+});
