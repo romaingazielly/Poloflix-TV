@@ -257,7 +257,6 @@ const groupBySeries=arr=>Array.from(new Set(arr.map(f=>f.serial).filter(Boolean)
 const save=()=>{shown=null;try{localStorage.setItem(profileKey,JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
 function notify(t){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',2700)}
 function toggle(a,v){let i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)}
-// Un signal par titre pour qu'une saison entière ne domine pas tous les films.
 const showFilm=f=>!!f&&(!user.hideSeen||f.serial||!user.seen[f.id]||!!user.resume[f.id]);
 // Gardé jusqu’au prochain enregistrement du profil. Ne pas modifier ce tableau.
 let shown=null,shownFor=null;
@@ -275,41 +274,159 @@ function myList(){
 const filmTokens=new Map();
 function tokens(f){
  let list=filmTokens.get(f);
- if(!list)filmTokens.set(f,list=[
+ if(!list)filmTokens.set(f,list=Array.from(new Set([
   ...f.genres.map(g=>'g:'+norm(g)),
-  ...String(f.director||'').split(/,| et /).filter(Boolean).map(d=>'d:'+norm(d)),
-  ...String(f.cast||'').split(',').slice(0,5).filter(Boolean).map(n=>'a:'+norm(n))
- ].filter(x=>x.length>2));
+  ...String(f.director||'').split(/,| et /).map(d=>'d:'+norm(d)),
+  ...String(f.cast||'').split(',').slice(0,5).map(n=>'a:'+norm(n))
+ ].filter(x=>x.length>2))));
  return list
 }
-function ranked(){
- const weights=new Map(),history=new Map(),hidden=new Set(user.hide);
- function add(k,n){weights.set(k,(weights.get(k)||0)+n)}
- function signal(id,value){
-  const f=by(Number(id));if(!f||hidden.has(f.id))return;
-  const key=f.serial?'s:'+f.serial:f.id;
-  const old=history.get(key);
-  if(!old||old.value<value)history.set(key,{f,value})
+// Recommandations. Un titre vaut un film ou une série entière.
+const titleKey=f=>f.serial?'s:'+f.serial:f.id;
+// Un point commun rare (réalisateur, genre peu présent) compte plus qu'un genre
+// partagé par la moitié du catalogue. Présent sur un seul titre, il ne relie rien.
+let tokenWeights=null;
+function tokenWeight(k){
+ if(!tokenWeights){
+  const items=uniqueShows(films),count=new Map();
+  for(const f of items)for(const t of tokens(f))count.set(t,(count.get(t)||0)+1);
+  tokenWeights=new Map(Array.from(count,([t,n])=>[t,n<2?0:Math.log(1+items.length/n)*(t[0]==='a'?.35:t[0]==='d'?.6:1)]))
  }
- for(const id of user.list)signal(id,1);
- for(const [id,r] of Object.entries(user.resume)){
-  if(r&&r.d>0&&r.t>=Math.min(120,r.d*.1))signal(id,Math.min(2,.5+2*r.t/r.d))
- }
- for(const id of Object.keys(user.seen))signal(id,2);
- for(const id of user.like)signal(id,5);
- for(const {f,value} of history.values()){
-  if(f.serial)add('s:'+f.serial,4);
-  for(const k of tokens(f))add(k,value*(k.startsWith('a:') ? 0.45 : k.startsWith('d:') ? 1.6 : 1))
- }
- const choice=new Set(user.genres.map(norm));
- return visible().map(f=>{
-  const taste=tokens(f).reduce((sum,k)=>sum+Math.min(8,weights.get(k)||0),0);
-  const preferred=f.genres.filter(g=>choice.has(norm(g))).length;
-  return {f,n:preferred*10+taste+(weights.get('s:'+f.serial)||0)}
- }).sort((a,b)=>b.n-a.n).map(x=>x.f)
+ return tokenWeights.get(k)||0
 }
-const features=(arr=ranked())=>arr.filter(f=>!f.serial&&(f.backdrop||!f.local||f.art))
- .sort((a,b)=>Number(!!user.seen[a.id])-Number(!!user.seen[b.id])).slice(0,5);
+const vectors=new Map();
+// Points communs pondérés, ramenés à une longueur de 1 : une fiche complète n'est pas avantagée.
+function vector(f){
+ let v=vectors.get(f);
+ if(!v){
+  v=tokens(f).map(k=>[k,tokenWeight(k)]).filter(x=>x[1]>0);
+  const length=Math.sqrt(v.reduce((sum,x)=>sum+x[1]*x[1],0));
+  v=new Map(v.map(([k,n])=>[k,n/length]));vectors.set(f,v)
+ }
+ return v
+}
+const dot=(v,weights)=>{let sum=0;for(const [k,n] of v)sum+=n*(weights.get(k)||0);return sum};
+// Départage les titres proches. Change chaque jour, reste stable dans la journée.
+function dailyShare(f,day){
+ let h=2166136261;
+ for(const c of user.name+day+':'+f.id)h=Math.imul(h^c.charCodeAt(0),16777619);
+ h=Math.imul(h^h>>>15,2246822507);
+ return ((h^h>>>13)>>>0)/4294967296
+}
+// Ce que le profil a aimé, vu, commencé ou mis dans sa liste : un signal par titre,
+// pour qu'une saison entière ne domine pas tous les films.
+function tasteSignals(){
+ const signals=new Map(),hidden=new Set(user.hide),now=Date.now();
+ function add(id,value,stamp,reason){
+  const f=by(Number(id));if(!f||hidden.has(f.id))return;
+  // Un visionnage compte moitié moins après six mois, jamais moins de 40 %.
+  if(stamp)value*=Math.max(.4,Math.pow(.5,Math.max(0,now-stamp)/15552e6));
+  const key=titleKey(f),old=signals.get(key);
+  if(!old||old.value<value)signals.set(key,{f,value,reason,stamp:Math.max(stamp,old?old.stamp:0)});
+  else old.stamp=Math.max(old.stamp,stamp)
+ }
+ for(const id of user.list)add(id,1,0,'list');
+ for(const [id,r] of Object.entries(user.resume)){
+  if(r&&r.d>0&&r.t>=Math.min(120,r.d*.1))add(id,Math.min(2,.5+2*r.t/r.d),Number(r.stamp)||0,'seen')
+ }
+ for(const [id,stamp] of Object.entries(user.seen))add(id,2,stamp>1?Number(stamp):0,'seen');
+ for(const id of user.like)add(id,5,0,'like');
+ // Un film masqué sans avoir été vu ni aimé est un refus. Un épisode masqué ne dit rien de sa série.
+ const known=new Set(user.like);
+ for(const id of user.hide){
+  const f=by(id);
+  if(f&&!f.serial&&!user.seen[id]&&!user.resume[id]&&!known.has(id))signals.set(f.id,{f,value:-1.5,stamp:0,reason:'hide'})
+ }
+ return signals
+}
+let advice=null,adviceFor=null,adviceDay='';
+// Titres triés du plus au moins conseillé. Gardé jusqu'au prochain enregistrement du profil.
+function recommendations(){
+ const base=visible(),day=new Date().toDateString();
+ if(advice&&adviceFor===base&&adviceDay===day)return advice;
+ const signals=tasteSignals(),weights=new Map(),choice=new Set(user.genres.map(norm));
+ for(const {f,value} of signals.values())for(const [k,n] of vector(f))weights.set(k,(weights.get(k)||0)+value*n);
+ const known=new Set([...user.like,...user.list,...Object.keys(user.seen),...Object.keys(user.resume)]
+  .map(id=>by(Number(id))).filter(Boolean).map(titleKey));
+ const rows=uniqueShows(base).map(f=>({f,taste:dot(vector(f),weights)}));
+ const top=rows.reduce((max,x)=>Math.max(max,Math.abs(x.taste)),0)||1;
+ for(const row of rows){
+  const f=row.f,preferred=f.genres.filter(g=>choice.has(norm(g))).length,rating=Number(f.rating);
+  row.known=known.has(titleKey(f));
+  row.n=6*row.taste/top+(preferred?3+Math.min(3,preferred):0)+
+   (rating>0?Math.max(-1.5,Math.min(1.5,(rating-6.5)*.6)):0)+.8*dailyShare(f,day)
+ }
+ rows.sort((a,b)=>b.n-a.n);
+ adviceFor=base;adviceDay=day;
+ return advice={rows,signals,personal:choice.size>0||signals.size>0}
+}
+// Choix varié : un titre recule si ses genres dominent déjà la sélection.
+function varied(rows,size){
+ const pool=rows.slice(0,Math.max(60,size*5)),out=[],count=new Map();
+ while(out.length<size&&pool.length){
+  let best=0,score=-Infinity;
+  pool.forEach((x,i)=>{
+   const g=x.f.genres,used=g.reduce((sum,name)=>sum+(count.get(name)||0),0);
+   const n=x.n-(out.length&&g.length?2.5*used/g.length/out.length:0);
+   if(n>score){score=n;best=i}
+  });
+  const f=pool.splice(best,1)[0].f;
+  for(const name of f.genres)count.set(name,(count.get(name)||0)+1);
+  out.push(f)
+ }
+ return out
+}
+// Titres à la une, fixes jusqu'au prochain changement d'écran : la sélection de la
+// télécommande ne doit pas perdre le film quand on l'ajoute à sa liste.
+let featured=null;
+function features(){
+ if(!featured){
+  const rows=recommendations().rows.filter(({f})=>!f.serial&&(f.backdrop||f.art));
+  featured=varied(rows.filter(x=>!x.known),5);
+  if(featured.length<5)featured=featured.concat(rows.filter(x=>x.known).map(x=>x.f)
+   .sort((a,b)=>Number(!!user.seen[a.id])-Number(!!user.seen[b.id])).slice(0,5-featured.length))
+ }
+ const shownNow=new Set(visible());
+ return featured.filter(f=>shownNow.has(f))
+}
+// « Parce que tu as regardé… » : le dernier titre regardé et le dernier aimé
+// qui ont assez de titres proches.
+function becauseRows(rows,signals,used){
+ const all=Array.from(signals.values()),out=[];
+ const watched=all.filter(x=>x.reason==='seen'||x.reason==='like'&&x.stamp).sort((a,b)=>b.stamp-a.stamp);
+ const liked=user.like.slice().reverse().map(id=>by(id)).filter(Boolean).map(f=>signals.get(titleKey(f))).filter(Boolean);
+ const done=new Set();
+ for(const list of [watched,liked]){
+  for(const seed of list.slice(0,8)){
+   const key=titleKey(seed.f);if(done.has(key))continue;
+   done.add(key);
+   const mine=vector(seed.f),near=[];
+   for(const {f,known,n} of rows){
+    if(known||used.has(f))continue;
+    const common=Array.from(vector(f).keys()).filter(k=>mine.has(k));
+    // Un seul genre commun ne suffit pas à justifier le titre du rayon.
+    if(common.length<2&&!common.some(k=>k[0]!=='g'))continue;
+    const close=dot(vector(f),mine);
+    if(close>=.2)near.push({f,n:close+n*.01})
+   }
+   if(near.length<4)continue;
+   const items=near.sort((a,b)=>b.n-a.n).slice(0,10).map(x=>x.f);
+   items.forEach(f=>used.add(f));
+   out.push({title:'Parce que tu '+(user.like.some(id=>{const f=by(id);return f&&titleKey(f)===key})?'aimes ':'as regardé ')+(seed.f.serial?seriesName(seed.f):seed.f.title),items});
+   break
+  }
+ }
+ return out
+}
+function adviceRails(){
+ const {rows,signals,personal}=recommendations(),used=new Set(features());
+ // Les rayons les plus précis se servent d'abord : la sélection, plus large, a toujours de quoi suivre.
+ const because=becauseRows(rows,signals,used);
+ const fresh=rows.filter(x=>!x.known),rest=fresh.filter(x=>!used.has(x.f));
+ // Dans une petite collection, mieux vaut répéter des titres que laisser un rayon presque vide.
+ const pick=varied(rest.length<6?fresh:rest,12);
+ return rail(personal?'Sélection pour '+user.name:'À découvrir',pick)+because.map(x=>rail(x.title,x.items)).join('')
+}
 const avatar=(u,i)=>'<span class="avatar av'+(i%4)+'" aria-hidden="true">'+esc(u.name[0].toUpperCase())+'</span>';
 function header(){
  topbar.innerHTML=btn('home',''+(window.POLO_LOGO?'<img src="'+esc(window.POLO_LOGO)+'" alt="">':'')+'<span><b>POLO</b>FLIX</span>','brand','Poloflix, accueil')+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
@@ -371,21 +488,20 @@ function rail(title,arr,card=f=>poster(f)){
  if(!arr.length)return '';
  return '<section><div class="line"><h2>'+esc(title)+'</h2>'+(arr.length>3?'<div class="pager">'+btn('prev',icon('prev'),'','Précédents')+btn('next',icon('next'),'','Suivants')+'</div>':'')+'</div><div class="rail" data-row>'+arr.map(card).join('')+'</div></section>'
 }
-function hero(arr){
- const a=features(arr);if(!a.length)return '';slide%=a.length;const f=a[slide];
+function hero(){
+ const a=features();if(!a.length)return '';slide%=a.length;const f=a[slide];
  return '<div class="hero"><div class="cover"><img '+pictureAttr(f.backdrop||f.art)+' alt=""></div><div class="copy">'+('<h1>'+esc(f.title)+'</h1>')+meta(f)+'<p>'+esc(!f.story||f.story===f.file?'':f.story.length>180?f.story.slice(0,177)+'…':f.story)+'</p><div class="actions" data-row>'+(available[f.id]?btn('start-'+f.id,icon('play')+'Lecture','btn primary')+btn('open-'+f.id,icon('info')+'Voir la fiche'):btn('open-'+f.id,icon('info')+'Voir la fiche','btn primary'))+listbtn(f)+'</div></div><div class="dots" data-row>'+a.map((m,i)=>btn('slide-'+i,'','dot '+(i===slide?'current':''),m.title)).join('')+'</div></div>'
 }
 function localBtn(){return window.POLO_BUNDLE?'':btn('copie',icon('folder')+'Ma Freebox')}
 function home(){
- const movies=ranked(),resumed=continueWatching();
+ const resumed=continueWatching();
  const arr=visible(),shows=groupBySeries(arr);
  const favs=myList();
- const pick=uniqueShows(movies.filter(f=>!user.resume[f.id]&&!user.seen[f.id]&&!user.like.includes(f.id)&&!user.list.includes(f.id)));
  const filmsOnly=arr.filter(f=>!f.serial);
  const shelf=shows.map(name=>arr.find(f=>f.serial===name));
- return (hero(movies)||'<div class="intro"><small>FREEBOX &nbsp; / &nbsp; MÉDIATHÈQUE</small><h1>Pour '+esc(user.name)+'</h1><p>'+filmsOnly.length+' film(s) · '+shows.length+' série(s) · '+(arr.length-filmsOnly.length)+' épisode(s)</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
+ return (hero()||'<div class="intro"><small>FREEBOX &nbsp; / &nbsp; MÉDIATHÈQUE</small><h1>Pour '+esc(user.name)+'</h1><p>'+filmsOnly.length+' film(s) · '+shows.length+' série(s) · '+(arr.length-filmsOnly.length)+' épisode(s)</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
  rail('Reprendre la lecture',resumed,f=>f.serial?seriesCard(f,true):poster(f))+rail('Ma liste',favs)+
- rail('Sélection pour '+user.name,pick.slice(0,12))+
+ adviceRails()+
  rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shelf.slice(0,36))+
  '<div class="entry local" data-row>'+btn('films','Tous les films')+btn('series','Toutes les séries')+localBtn()+'</div>'
 }
@@ -441,7 +557,7 @@ function results(){
 }
 function render(reset=false){
  if(!user){if(!mode)profiles();return}
- if(reset)gridCount=gridStep;
+ if(reset){gridCount=gridStep;featured=null}
  document.body.classList.toggle('choosingEpisode',page==='series'&&!!show);
  const offsetsEp=reset?[]:$$('.seasonScroll,.epScroll').map(el=>el.scrollTop);
  const y=scrollY,offsets=$$('.rail').map(r=>r.scrollLeft);header();main.innerHTML=page==='home'?home():pageHtml();
