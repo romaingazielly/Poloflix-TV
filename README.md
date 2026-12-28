@@ -1,22 +1,22 @@
-# Poloflix 0.8
+# Poloflix TV 0.9
 
-La version 0.8 importe les noms des profils depuis la synchronisation locale. Après une mise à jour, refais un export avec la version Mac 0.8 puis une synchronisation sur la TV. Les images déjà copiées sont réutilisées. Les affiches se chargent en priorité à l’approche de l’écran.
+Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
-Choisis ton profil au premier lancement. La TV mémorise le dernier choix. L’avatar donne accès aux genres préférés et au changement de profil. Chaque profil dispose de sa liste, de ses reprises et de ses recommandations en fonction de ses goûts et de ses visionnages.
+## Premier lancement
 
-Dans Séries, choisis une série pour voir les épisodes sans vignettes. Utilise gauche pour rejoindre les saisons, haut et bas pour changer de saison, puis droite pour choisir un épisode. Appuie sur OK pour lancer ou reprendre la lecture. La touche droite sur un épisode mène au bouton d’information. Retour après la lecture ramène à la liste.
+1. Sur le même réseau privé que le Freebox Server, ouvre Poloflix depuis l’accueil de TizenBrew. Si une ancienne version apparaît, quitte complètement TizenBrew et relance-le après la mise à jour du cache de distribution.
+2. Choisis « Importer depuis la Freebox ». Accepte la demande de Poloflix TV sur le boîtier Freebox Server. Seul l’accès aux fichiers est nécessaire dans les autorisations de Freebox OS. Ce droit couvre le système de fichiers du Server. N’accepte que la demande que tu viens de déclencher.
+3. Le module recherche le dossier Poloflix à la racine des disques, utilise le premier catalogue compatible trouvé (catalogue-tv.json, sinon catalogue.json, format 4) et copie les images référencées manquantes du dossier Images. Laisse la TV ouverte jusqu’au choix du profil.
+4. Ferme et rouvre Poloflix pour contrôler la persistance du catalogue. Lance une vidéo. Le choix des pistes pendant la lecture dépend du lecteur disponible et du fichier.
 
-Les titres proviennent des noms de fichiers quand ils sont exploitables. Chaque profil garde ses reprises et les épisodes terminés à partir de cette version.
+## Vidéos et fiches
 
-Module expérimental pour TizenBrew. Il lit des vidéos de ton serveur multimédia Freebox sur le réseau local. Le module seul ne contient aucun catalogue.
+Depuis « Ma Freebox », choisis « Actualiser les vidéos » pour relire les titres et les liens UPnP AV, même sans catalogue préparé. Cette action met à jour la liste sur la TV à partir des vidéos actuellement visibles. Les fiches existantes sont conservées pour les fichiers reconnus. Lance-la quand tous tes dossiers sont disponibles. Sans import, seul un profil local par défaut est disponible.
 
-## Première utilisation
+L’actualisation ne crée pas de fiches TMDB. Pour ajouter des fiches préparées séparément sur le disque, utilise à nouveau « Importer depuis la Freebox ». Un nouvel import peut demander une nouvelle confirmation sur le Server. Les vidéos ne sont jamais copiées. Les réglages de profils et les reprises restent propres à la TV.
 
-1. Sur le Mac, lance la synchronisation Poloflix 0.8 et enregistre le catalogue sur le disque de la Freebox. Attends que le Terminal affiche le code.
-2. Sur la TV, ajoute ce dépôt comme module GitHub dans TizenBrew. Ouvre Poloflix puis saisis l’adresse locale du Mac et le code de synchronisation.
-3. Vérifie que le catalogue est accessible après avoir fermé puis rouvert le module. Teste un film avec le serveur du Mac arrêté.
-4. Si les liens multimédias changent ou si tu ajoutes des films, relance la synchronisation puis sélectionne « Synchroniser la TV » sur la TV.
+## Réseau et confidentialité
 
-Les paramètres du profil, le catalogue et les images sont conservés dans le stockage local du module, sous réserve de la capacité disponible. Les vidéos restent sur la Freebox. L’accès aux pistes dépend du lecteur disponible dans TizenBrew. Le transfert s’effectue en HTTP sur un réseau privé de confiance. Garde le code confidentiel et n’expose aucun port sur Internet.
+La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adresses accessibles depuis la TV. Le service de ce module fonctionne en mémoire dans TizenBrew, écoute uniquement sur la boucle locale et contacte la Freebox en HTTP sur le réseau privé. N’ouvre aucun port sur Internet. Utilise uniquement un réseau de confiance et des modules TizenBrew de confiance, car ils partagent un environnement commun. L’application n’écrit aucun fichier sur le disque Freebox. Le jeton d’accès reste en mémoire pendant l’import, puis est oublié après succès ou expiration du délai d’inactivité. Les autorisations accordées peuvent être révoquées dans Freebox OS.
 
-Ce projet indépendant ne fournit aucun contenu audiovisuel.
+En cas d’erreur de service, vérifie que TizenBrew a chargé le module 0.9 et son service, puis redémarre TizenBrew. La capacité du stockage et la compatibilité des formats dépendent du téléviseur.

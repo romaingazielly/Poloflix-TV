@@ -245,7 +245,7 @@ function hero(arr){
  const a=features(arr);if(!a.length)return '';slide%=a.length;const f=a[slide];
  return '<div class="hero"><div class="cover"><img '+pictureAttr(f.backdrop||f.art)+' alt=""></div><div class="copy">'+('<h1>'+esc(f.title)+'</h1>')+meta(f)+'<p>'+esc(!f.story||f.story===f.file?'':f.story.length>180?f.story.slice(0,177)+'…':f.story)+'</p><div class="actions" data-row>'+(available[f.id]?btn('start-'+f.id,icon('play')+'Lecture','btn primary')+btn('open-'+f.id,icon('info')+'Voir la fiche'):btn('open-'+f.id,icon('info')+'Voir la fiche','btn primary'))+listbtn(f)+'</div></div><div class="dots" data-row>'+a.map((m,i)=>btn('slide-'+i,'','dot '+(i===slide?'current':''),m.title)).join('')+'</div></div>'
 }
-function localBtn(){return window.POLO_BUNDLE?'':btn('copie',icon('folder')+'Synchroniser la TV')}
+function localBtn(){return window.POLO_BUNDLE?'':btn('copie',icon('folder')+'Ma Freebox')}
 function home(){
  const movies=ranked(),resumed=movies.filter(f=>user.resume[f.id]).sort((a,b)=>user.resume[b.id].stamp-user.resume[a.id].stamp);
  const arr=visible(),shows=groupBySeries(arr);
@@ -317,10 +317,10 @@ function profiles(){
  const who=user?state.who:0;
  const choices=state.users.map((u,i)=>btn('user-'+i,avatar(u,i)+'<strong>'+esc(u.name)+'</strong>'+
    (i===state.who?'<small>'+icon('check')+' Profil actuel</small>':''),'chooseUser',u.name)).join('');
- const sync=state.needsSync?'<p class="muted">Synchronise la TV avec la version 0.8 sur le Mac pour importer les quatre profils.</p>'+localBtn():'';
+ const sync=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>'+localBtn():localBtn();
  const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser'):'';
  const content='<div class="pickerBrand"><b>POLO</b>FLIX</div><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
-  '<div class="pickerActions">'+manage+sync+'</div><small class="pickerVersion">Poloflix 0.8</small>';
+  '<div class="pickerActions">'+manage+sync+'</div><small class="pickerVersion">Poloflix 0.9</small>';
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }
 function prefs(){

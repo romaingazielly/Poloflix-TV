@@ -1,0 +1,356 @@
+'use strict';
+(()=>{
+ const get=id=>document.getElementById(id);
+ const setup=get('setup'),form=get('pair'),status=get('message'),cancel=get('cancel');
+ let database=null,current=null,started=false,busy=false;
+ 
+ const file=/^[0-9a-f]{64}\.(?:webp|jpg|png)$/;
+ function local(host){
+  const n=host.split('.');
+  return n.length===4&&n.every(x=>/^(0|[1-9]\d{0,2})$/.test(x)&&+x<=255)&&(+n[0]===10||(+n[0]===192&&+n[1]===168)||(+n[0]===172&&+n[1]>=16&&+n[1]<=31))
+ }
+ function check(doc){
+  if(!doc||doc.format!==4||!Array.isArray(doc.videos)||!doc.videos.length||!local(doc.freebox))throw Error();
+  for(const item of doc.videos){
+   const u=new URL(item.url);
+   if(u.protocol!=='http:'||u.hostname!==doc.freebox||u.username||u.password||!/^[a-f0-9]{24}$/.test(item.id)||!Array.isArray(item.people)||!Array.isArray(item.genres))throw Error()
+  }
+  return doc
+ }
+ function open(){
+  return new Promise((ok,fail)=>{
+   const q=indexedDB.open('poloflix-collection-4',1);
+   q.onupgradeneeded=()=>q.result.createObjectStore('local');
+   q.onsuccess=()=>ok(q.result);q.onerror=q.onblocked=()=>fail()
+  })
+ }
+ function exists(key){
+  return new Promise((ok,fail)=>{
+   const store=database.transaction('local','readonly').objectStore('local');
+   const q=store.count(key);
+   q.onsuccess=()=>ok(q.result>0);q.onerror=()=>fail()
+  })
+ }
+ function record(key,value){
+  return new Promise((ok,fail)=>{
+   const tx=database.transaction('local',value===undefined?'readonly':'readwrite'),store=tx.objectStore('local');
+   const request=value===undefined?store.get(key):store.put(value,key);
+   tx.oncomplete=()=>ok(request.result);tx.onabort=tx.onerror=()=>fail()
+  })
+ }
+ async function request(url,format){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{
+   const r=await fetch('http://127.0.0.1:18549/'+url,{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+   if(!r.ok)throw Error((await r.json()).erreur);
+   if(format==='json')return await r.json();
+   const blob=await r.blob();
+   if(!/^image\/(jpeg|png|webp)$/.test(blob.type)||!blob.size||blob.size>6000000)throw Error();
+   return blob
+  }finally{clearTimeout(timer)}
+ }
+ function refs(doc){
+  const names=[doc.logo];
+  for(const x of doc.videos)names.push(x.art);
+  for(const x of doc.videos)names.push(x.backdrop);
+  for(const x of doc.videos)for(const p of x.people)names.push(p.photo);
+  return [...new Set(names.filter(t=>file.test(t)))]
+ }
+ async function storeImages(doc,base){
+  const names=refs(doc);
+  let progress=0,miss=0,full=false;
+  async function worker(){
+   while(progress<names.length&&!full){
+    const path=names[progress++];
+    if(progress%5===1)status.textContent='Copie des images · '+progress+' / '+names.length;
+    try{
+     if(await exists(path))continue;
+     const blob=await request(base+path);
+     try{await record(path,blob)}catch(e){full=true}
+    }catch(e){miss++}
+   }
+  }
+  await Promise.all([worker(),worker(),worker()]);
+  return full?'Mémoire TV pleine. Certaines images manquent.':miss?miss+' images indisponibles.':''
+ }
+ function promote(doc){
+  return new Promise((ok,fail)=>{
+   const tx=database.transaction('local','readwrite'),st=tx.objectStore('local');
+   st.put(doc,'catalogue');st.delete('enAttente');
+   tx.oncomplete=()=>ok();tx.onabort=tx.onerror=()=>fail()
+  })
+ }
+ function prune(doc){
+  const keep=new Set(refs(doc));
+  const tx=database.transaction('local','readwrite'),req=tx.objectStore('local').openCursor();
+  req.onsuccess=()=>{const cursor=req.result;if(cursor){if(file.test(cursor.key)&&!keep.has(cursor.key))cursor.delete();cursor.continue()}}
+ }
+ // Les données des images restent dans la TV. Lecture par petites séries près de l'écran.
+ function setupPictures(){
+  const ready=new Map(),pending=new Map();
+  let scheduled=false;
+  function paint(img,url){
+   if(!img.isConnected)return;
+   if(url){img.src=url;return}
+   const card=img.closest('.poster');
+   if(card&&!card.querySelector('.caption')){
+    const label=document.createElement('span');
+    label.className='caption';label.textContent=img.alt||card.getAttribute('aria-label');
+    card.appendChild(label);card.style.minHeight='calc(var(--w)*1.47)'
+   }
+   img.remove()
+  }
+  function next(){
+   if(!scheduled&&pending.size){scheduled=true;setTimeout(flush,0)}
+  }
+  function flush(){
+   scheduled=false;
+   const keys=[...pending.keys()].slice(0,16);
+   if(!keys.length)return;
+   let tx;
+   function complete(){
+    for(const key of keys){
+     const targets=pending.get(key)||[];
+     pending.delete(key);
+     for(const img of targets)paint(img,ready.get(key))
+    }
+    scheduled=false;next()
+   }
+   try{
+    scheduled=true;
+    tx=database.transaction('local','readonly');
+    const store=tx.objectStore('local');
+    tx.oncomplete=tx.onabort=complete;
+    for(const key of keys){
+     const req=store.get(key);
+     req.onsuccess=()=>{
+      if(req.result)ready.set(key,URL.createObjectURL(req.result))
+     }
+    }
+   }catch(e){if(tx){try{tx.abort()}catch(_){complete()}}else complete()}
+  }
+  function fetchLocal(img){
+   const key=img.getAttribute('data-art');
+   if(!file.test(key)||!img.isConnected)return;
+   if(ready.has(key)){paint(img,ready.get(key));return}
+   if(!pending.has(key))pending.set(key,[]);
+   pending.get(key).push(img);next()
+  }
+  const watched=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{
+   for(const e of entries)if(e.isIntersecting){watched.unobserve(e.target);fetchLocal(e.target)}
+  },{rootMargin:'250px 420px'}):null;
+  const collect=(node,add)=>{
+   if(node.nodeType!==1)return;
+   const visit=img=>{
+    if(!add){if(watched)watched.unobserve(img);return}
+    const key=img.getAttribute('data-art');
+    if(!watched||ready.has(key)||img.closest('.cover,.filmBg'))fetchLocal(img);
+    else watched.observe(img)
+   };
+   if(node.matches('img[data-art]'))visit(node);
+   node.querySelectorAll('img[data-art]').forEach(visit)
+  };
+  new MutationObserver(changes=>{
+   for(const c of changes){
+    c.removedNodes.forEach(n=>collect(n,false));
+    c.addedNodes.forEach(n=>collect(n,true))
+   }
+  }).observe(document.body,{childList:true,subtree:true})
+ }
+ async function launch(doc){
+  current=doc;status.textContent='Ouverture du catalogue…';
+  window.POLO_PROFILES=doc.profiles;
+  setupPictures();
+  const image=name=>file.test(name)?name:'';
+  window.POLO_LOGO='';
+  if(image(doc.logo)){
+   try{const logo=await record(doc.logo);if(logo)window.POLO_LOGO=URL.createObjectURL(logo)}catch(e){}
+  }
+  window.POLOFLIX_MEDIA=doc.videos.map(item=>{
+   const f={...item,wikiUrl:/^https:\/\/fr\.wikipedia\.org\//.test(item.wikiUrl||'')?item.wikiUrl:'',sn:Number(item.sn)||0,en:Number(item.en)||0,year:Number(item.year)||'',min:Number(item.min)||0,id:parseInt(item.id.slice(0,12),16)+1000,local:true,file:item.name,relinked:true};
+   f.art=image(item.art);f.backdrop=image(item.backdrop);
+   f.people=item.people.map(p=>({...p,photo:image(p.photo)}));
+   return f
+  });
+  for(const name of ['app','cinema','lecteur']){
+   await new Promise((ok,fail)=>{
+    const script=document.createElement('script');script.onload=ok;script.onerror=fail;
+    script.src=name+'.js?v=09';document.body.appendChild(script)
+   })
+  }
+  started=true;setup.hidden=true;
+  startHome()
+ }
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const json=path=>request(path,'json');
+ const importer=get('importer'),videos=get('videos');
+ const messages={
+  service:'Service TV indisponible. Ferme complètement TizenBrew et relance Poloflix 0.9.',
+  box:'Freebox OS introuvable. Vérifie le réseau de la TV.',
+  reseau:'Connexion impossible. Vérifie que la TV est sur le réseau principal de la Freebox.',
+  delai:'La Freebox a mis trop de temps à répondre. Réessaie.',
+  refus:'Demande refusée sur la Freebox. Relance l’import pour réessayer.',
+  expire:'Autorisation expirée. Relance l’import et confirme sur la Freebox.',
+  droits:'Dans Freebox OS, autorise Poloflix TV à accéder aux fichiers, puis relance l’import.',
+  applications:'Les demandes d’autorisation sont désactivées dans Freebox OS.',
+  disque:'Catalogue introuvable. Vérifie le dossier Poloflix à la racine du disque et les droits sur les fichiers. Tu peux aussi actualiser les vidéos.',
+  format:'Catalogue illisible ou incompatible. La copie précédente reste disponible.',
+  volume:'Catalogue trop volumineux pour la TV.',
+  lecture:'Lecture du disque impossible. Vérifie le partage et les droits dans Freebox OS.',
+  upnp:'Serveur multimédia introuvable. Active UPnP AV sur la Freebox et vérifie le réseau de la TV.',
+  vide:'Aucune vidéo trouvée. Vérifie les dossiers du serveur multimédia.',
+  stockage:'La TV ne peut pas conserver la collection. Vérifie l’espace libre.',
+  occupe:'Une opération est déjà en cours. Réessaie dans quelques instants.'
+ };
+ function show(text){status.textContent=text}
+ function controls(){return Array.from(form.querySelectorAll('button:not([hidden]):not(:disabled)'))}
+ window.PoloSync=()=>{
+  setup.hidden=false;form.hidden=false;cancel.hidden=!started;
+  show('Confirme l’import sur le boîtier Freebox Server. Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
+  importer.focus()
+ };
+ cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions button,.nav.active'))}};
+ document.addEventListener('keydown',e=>{
+  if(setup.hidden)return;
+  e.stopImmediatePropagation();
+  if([27,10009].includes(e.keyCode)){
+   if(started||busy){e.preventDefault();cancel.click()}
+   return
+  }
+  if(busy)return;
+  const order=controls(),i=order.indexOf(document.activeElement);
+  if(!order.length)return;
+  if(e.keyCode===13){e.preventDefault();if(!e.repeat)order[Math.max(0,i)].click()}
+  else if([37,38,39,40].includes(e.keyCode)){
+   e.preventDefault();order[Math.min(order.length-1,Math.max(0,i+(e.keyCode<=38?-1:1)))].focus()
+  }
+ },true);
+ async function connect(){
+  for(let n=0;n<10;n++){
+   try{if((await json('etat')).version==='0.9')return}catch(e){}
+   await delay(800)
+  }
+  throw Error('service')
+ }
+ async function fromDisk(){
+  show('Connexion à la Freebox…');
+  let auth=await json('autoriser');
+  if(auth.pending){
+   show('Sur le boîtier Freebox Server, accepte la demande de Poloflix TV avec la flèche indiquée sur son écran.');
+   for(let n=0;n<90&&auth.pending;n++){await delay(1500);auth=await json('attendre')}
+  }
+  if(!auth.ok)throw Error('expire');
+  show('Lecture du catalogue et des profils…');
+  const raw=await json('catalogue');
+  let doc;
+  try{doc=check(raw)}catch(e){throw Error('format')}
+  if(navigator.storage&&navigator.storage.persist)try{await navigator.storage.persist()}catch(e){}
+  const warning=await storeImages(doc,'image/');
+  return {doc,warning}
+ }
+ function parseXML(text){
+  if(!text||/<!DOCTYPE/i.test(text))throw Error('upnp');
+  const xml=new DOMParser().parseFromString(text,'text/xml');
+  if(xml.getElementsByTagName('parsererror').length)throw Error('upnp');
+  return xml
+ }
+ const tags=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
+ const field=(node,name)=>(tags(node,name)[0]||{}).textContent||'';
+ async function asRow(item,path,ip){
+  const name=field(item,'title').trim();
+  for(const res of tags(item,'res')){
+   const mime=(res.getAttribute('protocolInfo')||'').split(':')[2]||'';
+   if(/^(audio|image)\//i.test(mime)||!(/^video\//i.test(mime)||/videoitem/i.test(field(item,'class'))||/\.(mkv|mp4|mov|avi|m4v|webm|m2?ts|mpg|mpeg)$/i.test(name)))continue;
+   let u;try{u=new URL(res.textContent.trim())}catch(e){continue}
+   if(u.protocol!=='http:'||u.hostname!==ip||u.username||u.password)continue;
+   const url=u.href;
+   const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url)))).slice(0,12).map(x=>('0'+x.toString(16)).slice(-2)).join('');
+   const clean=name.replace(/\.(mkv|mp4|mov|avi|m4v|webm|m2?ts|mpg|mpeg)$/i,'').replace(/[._]+/g,' ').trim();
+   const ep=clean.match(/^(.*?)\s*[- ]?S(\d{1,2})\s*E(\d{1,3})\b/i);
+   const serial=ep?ep[1].trim()||path.split('/').pop():'';
+   return {id,url,name,folder:path,size:Number(res.getAttribute('size'))||0,serial,
+    title:serial?serial+' · S'+ep[2]+'E'+ep[3]:clean||'Vidéo',sn:ep?+ep[2]:0,en:ep?+ep[3]:0,
+    genres:[],people:[],art:'',backdrop:'',story:'',director:'',cast:'',year:'',min:0}
+  }
+ }
+ async function fromMedia(){
+  show('Recherche du serveur multimédia de la Freebox…');
+  const {ip}=await json('serveur');
+  if(!local(ip))throw Error('upnp');
+  const rows=[],seen=new Set(),visited=new Set(),queue=[['0','']];
+  while(queue.length){
+   const [id,path]=queue.shift();if(visited.has(id))continue;
+   if(visited.size>=10000)throw Error('volume');
+   visited.add(id);
+   show('Dossiers parcourus · '+visited.size+'   Vidéos · '+rows.length);
+   let start=0,previous='';
+   while(start<100000){
+    const soap=parseXML((await json('dossier/'+start+'/'+encodeURIComponent(id))).xml);
+    const raw=field(soap,'Result');
+    if(!raw||raw===previous)break;
+    previous=raw;
+    const entries=Array.from(parseXML(raw.trim()).documentElement.children);
+    if(!entries.length)break;
+    for(const entry of entries){
+     if(entry.localName==='container'){
+      const title=field(entry,'title'),key=entry.getAttribute('id');
+      if(key&&!/^(poloflix|photos|pictures|images|audio|music|musique)$/i.test(title))queue.push([key,path+'/'+title])
+     }else if(entry.localName==='item'){
+      const row=await asRow(entry,path,ip);
+      if(row&&!seen.has(row.url)){rows.push(row);seen.add(row.url)}
+     }
+    }
+    start+=entries.length;
+    const total=Number(field(soap,'TotalMatches'));
+    if(total&&start>=total)break
+   }
+  }
+  if(!rows.length)throw Error('vide');
+  const old=current?current.videos:[];
+  const sig=x=>JSON.stringify([x.name,x.size]);
+  function unique(list){
+   const map=new Map();
+   for(const x of list)map.set(sig(x),map.has(sig(x))?null:x);
+   return map
+  }
+  const names=unique(old),now=unique(rows),links=new Map(old.map(x=>[x.url,x]));
+  const videos=rows.map(x=>{
+   const same=links.get(x.url);
+   const y=same&&same.name===x.name&&same.size===x.size?same:now.get(sig(x))&&names.get(sig(x));
+   return y?Object.assign({},y,{url:x.url,folder:x.folder}):x
+  });
+  return {doc:check({format:4,freebox:ip,profiles:current&&current.profiles,logo:current&&current.logo,videos}),warning:''}
+ }
+ async function run(source){
+  if(busy||!database)return;
+  busy=true;
+  const button=source===fromDisk?importer:videos;
+  importer.disabled=videos.disabled=true;
+  show('Démarrage du service TV…');
+  try{
+   await connect();
+   let data;
+   try{data=await source()}finally{if(source===fromDisk)try{await json('fermer')}catch(e){}}
+   const {doc,warning}=data;
+   try{await promote(doc)}catch(e){throw Error('stockage')}
+   if(source===fromDisk&&!warning)prune(doc);
+   const info=(warning?warning+' ':'')+doc.videos.length+' vidéos · Freebox';
+   if(started){await record('message',info);location.reload();return}
+   await launch(doc);notify(info)
+  }catch(e){show(messages[e.message]||'Connexion interrompue. Vérifie le réseau et relance Poloflix.')}
+  finally{busy=false;importer.disabled=videos.disabled=false;if(!setup.hidden)button.focus()}
+ }
+ importer.onclick=()=>run(fromDisk);
+ videos.onclick=()=>run(fromMedia);
+ (async()=>{
+  form.hidden=true;
+  try{
+   database=await open();
+   const last=await record('catalogue')||await record('enAttente');
+   if(last){
+    await launch(check(last));
+    const msg=await record('message');if(msg){notify(msg);await record('message','')}
+   }else window.PoloSync()
+  }catch(e){if(database)window.PoloSync();show(messages.stockage)}
+ })()
+})();
