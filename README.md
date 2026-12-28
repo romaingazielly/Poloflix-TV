@@ -77,3 +77,14 @@ La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adres
 
 La version 0.9.10 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
+
+## Tests
+
+Le dossier `tests` ouvre l’application dans Chromium avec un catalogue fictif, sans TV ni Freebox. Il ne vérifie pas AVPlay ni TizenBrew.
+
+```
+cd tests
+npm install && npx playwright install chromium
+npm test          # comportement et bugs déjà corrigés
+npm run mesure    # temps des écrans avec 1 000 vidéos
+```

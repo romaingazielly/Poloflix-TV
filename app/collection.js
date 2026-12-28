@@ -193,12 +193,11 @@
    f.people=item.people.map(p=>({...p,photo:image(p.photo)}));
    return f
   });
-  for(const name of ['app','cinema','lecteur']){
-   await new Promise((ok,fail)=>{
-    const script=document.createElement('script');script.onload=ok;script.onerror=fail;
+  // Téléchargés ensemble, exécutés dans cet ordre.
+  await Promise.all(['app','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
+    const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
-   })
-  }
+  })));
   started=true;setup.hidden=true;
   startHome()
  }
@@ -289,6 +288,7 @@
   applications:'Les demandes d’autorisation sont désactivées dans Freebox OS.',
   disque:'Catalogue introuvable. Vérifie le dossier Poloflix à la racine du disque et les droits sur les fichiers. Tu peux aussi actualiser les vidéos.',
   format:'Catalogue illisible ou incompatible. La copie précédente reste disponible.',
+  chargement:'Un fichier de Poloflix n’a pas pu être chargé. Vérifie l’accès à Internet et relance Poloflix.',
   volume:'Catalogue trop volumineux pour la TV.',
   lecture:'Lecture du disque impossible. Vérifie le partage et les droits dans Freebox OS.',
   upnp:'La TV ne détecte pas le serveur multimédia. Vérifie le réseau local. Tu peux toujours importer le catalogue.',
@@ -454,6 +454,10 @@
   const m=/^(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)$/.exec((value||'').trim());
   return m?Number(m[1])*3600+Number(m[2])*60+Number(m[3]):0
  }
+ async function linkId(text){
+  const sum=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(sum)).slice(0,12).map(x=>('0'+x.toString(16)).slice(-2)).join('')
+ }
  async function asRow(item,path,ip){
   const name=field(item,'title').trim();
   for(const res of tags(item,'res')){
@@ -462,7 +466,7 @@
    let u;try{u=new URL(res.textContent.trim())}catch(e){continue}
    if(u.protocol!=='http:'||u.hostname!==ip||u.username||u.password)continue;
    const url=u.href;
-   const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url)))).slice(0,12).map(x=>('0'+x.toString(16)).slice(-2)).join('');
+   const id=await linkId(url);
    const clean=name.replace(/\.(mkv|mp4|mov|avi|m4v|webm|m2?ts|mpg|mpeg)$/i,'').replace(/[._]+/g,' ').trim();
    const ep=clean.match(/^(.*?)\s*[- ]?S(\d{1,2})\s*E(\d{1,3})\b/i);
    const serial=ep?ep[1].trim()||path.split('/').pop():'';
@@ -517,6 +521,11 @@
    const y=same&&same.name===x.name&&same.size===x.size?same:now.get(sig(x))&&names.get(sig(x));
    return y?Object.assign({},y,{url:x.url,folder:x.folder,mediaSeconds:x.mediaSeconds||y.mediaSeconds||0}):x
   });
+  // La Freebox peut réattribuer un lien. Une nouvelle vidéo ne reprend jamais
+  // l’identifiant, donc l’historique, d’une ancienne.
+  const taken=new Set(old.map(x=>x.id));
+  const added=new Set(rows);
+  for(const x of videos)if(added.has(x)&&taken.has(x.id))x.id=await linkId(JSON.stringify([x.url,x.name,x.size]));
   return {doc:check({format:4,freebox:ip,profiles:current&&current.profiles,logo:current&&current.logo,videos}),warning:''}
  }
  async function run(source){
@@ -551,7 +560,9 @@
    }else window.PoloSync();
    rememberVersion();
    const note={'?controle=actuel':'Poloflix est à jour.','?controle=nouveau':'Mise à jour appliquée.','?controle=indisponible':'Vérification indisponible. Version disponible chargée.'}[location.search];
+   // Un rechargement ne doit pas répéter cette annonce.
+   if(note)history.replaceState(null,'',location.pathname);
    if(note){if(started)notify(note);else show(note)}
-  }catch(e){if(database)window.PoloSync();show(messages.stockage)}
+  }catch(e){if(database)window.PoloSync();show(messages[e&&e.message]||messages.stockage)}
  })()
 })();
