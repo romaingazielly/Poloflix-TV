@@ -114,7 +114,7 @@ for(const f of localMedia){
 const by=id=>lookup.get(id),genres=cleanGenres(films.flatMap(f=>f.genres)).sort((a,b)=>a.localeCompare(b,'fr'));
 let show='';
 // Un titre par série dans les rayons, une ligne par fichier dans la saison.
-let season=null, showSource=null;
+let season=null, showSource=null, seriesTarget=0;
 function uniqueShows(items){
  const seen=new Set();
  return items.filter(f=>{
@@ -170,11 +170,10 @@ function openSeries(f,button){
  if(mode)closeBox();
  show=f.serial;page='series';
  const items=visible().filter(x=>x.serial===show).sort(episodeOrder);
- const ongoing=continueSeries(items);
- const first=items.find(x=>x.sn>0&&!(user.seen||{})[x.id])||items.find(x=>x.sn>0)||items[0];
- const target=(showSource.page==='search'||showSource.page==='list')?f:(ongoing&&ongoing.f||first||f);
+ const target=(showSource.page==='search'||showSource.page==='list')?f:(upNext(items)||f);
+ seriesTarget=target.id;
  season=target.sn;render(true);loadPreviews(show);
- focusOn($('[data-a="episode-'+target.id+'"]')||$('.epPlay')||$('.goBack'))
+ focusOn($('.epResume')||$('.goBack'))
 }
 function leaveSeries(){
  const prev=showSource;
@@ -223,26 +222,54 @@ function episodeRow(f){
  return '<li>'+btn('episode-'+f.id,episodeContent(f),'epPlay',episodeLabel(f))+
    btn('open-'+f.id,icon('info'),'epInfo','Fiche · Épisode '+Number(f.en))+'</li>'
 }
-function seriesPage(){
- const items=visible().filter(f=>f.serial===show).sort(episodeOrder);
+// L'épisode du bouton principal : en cours, sinon suivant, sinon premier non vu.
+function upNext(items){
+ const next=continueSeries(items),regular=items.filter(f=>f.sn>0);
+ return next&&next.f||regular.find(f=>!user.seen[f.id])||regular[0]||items[0]
+}
+function seriesIntro(items){
+ const f=upNext(items),sheet=items.find(x=>x.story&&x.story!==x.file)||items[0];
+ const wide=items.find(x=>x.backdrop),rating=Number(sheet.rating);
+ const verb=user.resume[f.id]?'Reprendre':user.seen[f.id]?'Revoir':items.some(x=>user.seen[x.id])?'Continuer':'Lecture';
+ return (wide?'<div class="epCover"><img '+pictureAttr(wide.backdrop)+' alt=""></div>':'')+
+  '<div class="epIntro"><div class="filmMeta">'+(rating>0?'<span class="score">★ '+esc(String(rating).replace('.',','))+' / 10</span>':'')+
+  [sheet.year,...sheet.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>'+
+  (synopsisOf(sheet)?'<p>'+esc(synopsisOf(sheet))+'</p>':'')+
+  btn('start-'+f.id,icon('play')+verb+' S'+Number(f.sn)+' E'+Number(f.en),'btn primary epResume')+'</div>'
+}
+function episodeBrowser(items){
  const groups=new Map();
  for(const x of items){if(!groups.has(x.sn))groups.set(x.sn,[]);groups.get(x.sn).push(x)}
- if(!groups.has(season))season=items.length?items[0].sn:null;
- const rows=groups.get(season)||[];
+ if(!groups.has(season))season=items[0].sn;
+ const rows=groups.get(season);
  const choices=Array.from(groups,([n,list])=>'<button class="seasonChoice" data-a="season-'+Number(n)+'" aria-pressed="'+(n===season)+'">'+
   seasonLabel(n)+'<span>'+list.length+'</span></button>').join('');
- return '<div class="episodePage"><div class="epHeading">'+btn('returnshows',icon('prev')+'Retour','goBack')+
-  '<h1>'+esc(items.length?seriesName(items[0]):show)+'</h1><span>'+countLabel(groups.size,'saison')+' · '+countLabel(items.length,'épisode')+'</span></div>'+
-  (items.length?'<div class="epBrowser"><div class="epSeasons"><h2>Saisons</h2><div class="seasonScroll" role="group" aria-label="Saisons">'+choices+
+ return '<div class="epBrowser"><div class="epSeasons"><h2>Saisons</h2><div class="seasonScroll" role="group" aria-label="Saisons">'+choices+
   '</div></div><div class="epList"><h2>'+seasonLabel(season)+'<span>'+countLabel(rows.length,'épisode')+'</span></h2>'+
-  '<ol class="epScroll" aria-label="Épisodes">'+rows.map(episodeRow).join('')+'</ol></div></div>':
-  '<p class="empty">Aucun épisode visible pour ce profil.</p>')+'</div>'
+  '<ol class="epScroll" aria-label="Épisodes">'+rows.map(episodeRow).join('')+'</ol></div></div>'
 }
+const shownEpisodes=()=>visible().filter(f=>f.serial===show).sort(episodeOrder);
+function seriesPage(){
+ const items=shownEpisodes(),seasons=new Set(items.map(x=>x.sn)).size;
+ return '<div class="episodePage"><div class="epHeading">'+btn('returnshows',icon('prev')+'Retour','goBack')+
+  '<h1>'+esc(items.length?seriesName(items[0]):show)+'</h1><span>'+countLabel(seasons,'saison')+' · '+countLabel(items.length,'épisode')+'</span></div>'+
+  (items.length?seriesIntro(items)+episodeBrowser(items):'<p class="empty">Aucun épisode visible pour ce profil.</p>')+'</div>'
+}
+// La présentation se replie dès que la sélection entre dans les épisodes ou les saisons.
+// Rien ne bouge sous un pointeur : le clic tomberait à côté du bouton.
+document.addEventListener('focusin',e=>{
+ const page=e.target.closest('.episodePage');
+ if(page&&document.body.classList.contains('keys'))page.classList.toggle('browsing',!!e.target.closest('.epBrowser'))
+});
 function selectSeason(n,enter){
- if(n!==season){season=n;main.innerHTML=seriesPage()}
+ if(n!==season){season=n;$('.epBrowser').outerHTML=episodeBrowser(shownEpisodes())}
  const selected=$('.seasonChoice[aria-pressed="true"]');
  focusOn(selected);
  if(enter)focusOn($('.epPlay'))
+}
+// Un bouton replié ne peut pas recevoir la sélection : le déplier d'abord.
+function focusIntro(){
+ $('.episodePage').classList.remove('browsing');focusOn($('.epResume'))
 }
 function episodeKeys(el,key){
  if(!el.closest('.episodePage')||key<37||key>40)return false;
@@ -250,11 +277,15 @@ function episodeKeys(el,key){
  const selected=$('.seasonChoice[aria-pressed="true"]');
  if(el.classList.contains('goBack')){
   if(up)focusOn($('.nav.active'));
-  else if(down||key===39)focusOn(selected);
+  else if(down||key===39)focusOn($('.epResume')||selected);
+ }else if(el.classList.contains('epResume')){
+  if(up)focusOn($('.goBack'));
+  else if(left)focusOn(selected);
+  else focusOn($('[data-a="episode-'+seriesTarget+'"]')||$('.epPlay'))
  }else if(el.classList.contains('seasonChoice')){
   if(window.innerWidth<=800){
    const next=left?el.previousElementSibling:el.nextElementSibling;
-   if(up)focusOn($('.goBack'));
+   if(up)focusIntro();
    else if(down)focusOn($('.epPlay'));
    else if(next)selectSeason(Number(next.dataset.a.split('-')[1]),false)
   }else if(key===39)selectSeason(Number(el.dataset.a.split('-')[1]),true);
@@ -262,7 +293,7 @@ function episodeKeys(el,key){
   else{
    const next=up?el.previousElementSibling:el.nextElementSibling;
    if(next)selectSeason(Number(next.dataset.a.split('-')[1]),false);
-   else if(up)focusOn($('.goBack'))
+   else if(up)focusIntro()
   }
  }else{
   const row=el.closest('li'),info=el.classList.contains('epInfo');
@@ -271,7 +302,7 @@ function episodeKeys(el,key){
   else{
    const next=down?row.nextElementSibling:row.previousElementSibling;
    if(next)focusOn(info?next.lastElementChild:next.firstElementChild);
-   else if(up)focusOn(selected)
+   else if(up)focusIntro()
   }
  }
  return true
@@ -757,7 +788,7 @@ function remember(v,done=false){
  if(finished||v.currentTime<.5)delete user.resume[active.id];
  else user.resume[active.id]={t:v.currentTime,d:v.duration,stamp:Date.now()};save()
 }
-function play(f){if(available[f.id]){active=f;loadPreviews(f.serial);window.lecteur.open(f)}}
+function play(f){if(available[f.id]){active=f;seriesTarget=f.id;loadPreviews(f.serial);window.lecteur.open(f)}}
 // Fin d'épisode : la suite démarre après un compte à rebours. Après trois
 // enchaînements sans toucher la télécommande, la TV attend une confirmation.
 let countdown=null,chained=0;

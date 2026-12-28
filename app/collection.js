@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.14';
+ window.POLO_VERSION='0.9.15';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -150,7 +150,7 @@
    const visit=img=>{
     if(!add){if(watched)watched.unobserve(img);return}
     const key=img.getAttribute('data-art');
-    if(!watched||ready.has(key)||img.closest('.cover,.filmBg'))fetchLocal(img);
+    if(!watched||ready.has(key)||img.closest('.cover,.filmBg,.epCover'))fetchLocal(img);
     else watched.observe(img)
    };
    if(node.matches('img[data-art]'))visit(node);
