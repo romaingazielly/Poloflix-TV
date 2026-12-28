@@ -60,7 +60,7 @@ const originGenres=f=>[korean(f)&&'Coréen',french(f)&&'Français'].filter(Boole
 const langChoices=['Français','Anglais',...Array.from(new Set(Object.values(trackLanguages))).filter(v=>!['Français','Anglais'].includes(v)).sort((a,b)=>a.localeCompare(b,'fr'))];
 const languageOptions=[['Automatique','Version originale',...langChoices],['Désactivés',...langChoices]];
 const defaultLanguages=values=>languageOptions.map((options,c)=>values&&options.includes(values[c])?values[c]:options[0]);
-const profile=(name,genres=[])=>({name,genres,list:[],like:[],people:[],hide:[],resume:{},seen:{},pistes:{}});
+const profile=(name,genres=[])=>({name,genres,list:[],like:[],people:[],hide:[],resume:{},seen:{},elsewhere:{},pistes:{}});
 const profileKey='poloflix.08.tv';
 // Au-delà de 95 % de la durée, seul le générique reste en général.
 const nearEnd=(t,d)=>d>0&&t>=d*.95;
@@ -87,7 +87,7 @@ function loadProfiles(){
   const result=profile(name);
   if(prev){
    for(const k of ['genres','list','like','hide','people'])if(Array.isArray(prev[k]))result[k]=prev[k].filter(x=>k==='genres'||k==='people'?typeof x==='string':Number.isSafeInteger(x));
-   for(const k of ['resume','seen','pistes'])if(prev[k]&&typeof prev[k]==='object')result[k]=prev[k]
+   for(const k of ['resume','seen','elsewhere','pistes'])if(prev[k]&&typeof prev[k]==='object')result[k]=prev[k]
   }
   // Les anciennes versions gardaient en reprise les titres quittés au générique.
   for(const [id,r] of Object.entries(result.resume))if(r&&nearEnd(r.t,r.d)){
@@ -135,7 +135,7 @@ function nextEpisode(f){
 function continueSeries(items){
  let ongoing=null,ended=null,endStamp=0;
  for(const f of items.slice().sort(episodeOrder)){
-  const r=user.resume[f.id],stamp=Number(user.seen[f.id])||0;
+  const r=user.resume[f.id],stamp=user.elsewhere[f.id]?0:Number(user.seen[f.id])||0;
   if(r&&(!ongoing||r.stamp>user.resume[ongoing.id].stamp))ongoing=f;
   if(stamp&&stamp>=endStamp){ended=f;endStamp=stamp}
  }
@@ -374,7 +374,7 @@ const titleKey=f=>f.serial?'s:'+f.serial:f.id;
 let tokenWeights=null;
 function tokenWeight(k){
  if(!tokenWeights){
-  const items=uniqueShows(films),count=new Map();
+  const items=uniqueShows(films).concat(Array.from(netflixSheets.values())),count=new Map();
   for(const f of items)for(const t of tokens(f))count.set(t,(count.get(t)||0)+1);
   tokenWeights=new Map(Array.from(count,([t,n])=>[t,n<2?0:Math.log(1+items.length/n)*(t[0]==='a'?.35:t[0]==='d'?.6:1)]))
  }
@@ -403,10 +403,11 @@ function dailyShare(f,day){
 // pour qu'une saison entière ne domine pas tous les films.
 function tasteSignals(){
  const signals=new Map(),hidden=new Set(user.hide),now=Date.now();
+ // Un visionnage compte moitié moins après six mois, jamais moins de 40 %.
+ const fade=stamp=>stamp?Math.max(.4,Math.pow(.5,Math.max(0,now-stamp)/15552e6)):1;
  function add(id,value,stamp,reason){
   const f=by(Number(id));if(!f||hidden.has(f.id))return;
-  // Un visionnage compte moitié moins après six mois, jamais moins de 40 %.
-  if(stamp)value*=Math.max(.4,Math.pow(.5,Math.max(0,now-stamp)/15552e6));
+  value*=fade(stamp);
   const key=titleKey(f),old=signals.get(key);
   if(!old||old.value<value)signals.set(key,{f,value,reason,stamp:Math.max(stamp,old?old.stamp:0)});
   else old.stamp=Math.max(old.stamp,stamp)
@@ -415,13 +416,17 @@ function tasteSignals(){
  for(const [id,r] of Object.entries(user.resume)){
   if(r&&r.d>0&&r.t>=Math.min(120,r.d*.1))add(id,Math.min(2,.5+2*r.t/r.d),Number(r.stamp)||0,'seen')
  }
- for(const [id,stamp] of Object.entries(user.seen))add(id,2,stamp>1?Number(stamp):0,'seen');
+ for(const [id,stamp] of Object.entries(user.seen))if(!user.elsewhere[id])add(id,2,stamp>1?Number(stamp):0,'seen');
  for(const id of user.like)add(id,5,0,'like');
+ // Vu sur Netflix : moins fiable qu'une lecture sur la TV, le fichier ne dit pas si le titre a été fini.
+ const netflix=netflixHistory();
+ for(const x of netflix.seen.values())add(x.f.id,x.value,x.stamp,'netflix');
+ for(const x of netflix.outside)signals.set(x.f.id,{f:x.f,value:x.value*fade(x.stamp),stamp:x.stamp,reason:'netflix'});
  // Un film masqué sans avoir été vu ni aimé est un refus. Un épisode masqué ne dit rien de sa série.
  const known=new Set(user.like);
  for(const id of user.hide){
   const f=by(id);
-  if(f&&!f.serial&&!user.seen[id]&&!user.resume[id]&&!known.has(id))signals.set(f.id,{f,value:-1.5,stamp:0,reason:'hide'})
+  if(f&&!f.serial&&!user.seen[id]&&!user.resume[id]&&!known.has(id)&&!netflix.seen.has(f.id))signals.set(f.id,{f,value:-1.5,stamp:0,reason:'hide'})
  }
  return signals
 }
@@ -449,10 +454,18 @@ function recommendations(){
  const base=visible(),day=new Date().toDateString();
  if(advice&&adviceFor===base&&adviceDay===day)return advice;
  const signals=tasteSignals(),weights=new Map(),choice=new Set(user.genres.map(norm));
- for(const {f,value} of signals.values())for(const [k,n] of vector(f))weights.set(k,(weights.get(k)||0)+value*n);
+ // Un historique Netflix compte des centaines de titres : ensemble, ils pèsent au plus deux J'aime.
+ const streamed=new Map();
+ for(const {f,value,reason} of signals.values()){
+  const target=reason==='netflix'?streamed:weights;
+  for(const [k,n] of vector(f))target.set(k,(target.get(k)||0)+value*n)
+ }
+ const size=Math.sqrt(Array.from(streamed.values()).reduce((sum,n)=>sum+n*n,0)),scale=size?Math.min(1,10/size):0;
+ for(const [k,n] of streamed)weights.set(k,(weights.get(k)||0)+n*scale);
  const people=user.people.map(personKey);
  const known=new Set([...user.like,...user.list,...Object.keys(user.seen),...Object.keys(user.resume)]
   .map(id=>by(Number(id))).filter(Boolean).map(titleKey));
+ for(const key of netflixHistory().seen.keys())known.add(key);
  const rows=uniqueShows(base).map(f=>({f,taste:dot(vector(f),weights)}));
  const top=rows.reduce((max,x)=>Math.max(max,Math.abs(x.taste)),0)||1;
  for(const row of rows){
@@ -500,7 +513,7 @@ function features(){
 // qui ont assez de titres proches.
 function becauseRows(rows,signals,used){
  const all=Array.from(signals.values()),out=[];
- const watched=all.filter(x=>x.reason==='seen'||x.reason==='like'&&x.stamp).sort((a,b)=>b.stamp-a.stamp);
+ const watched=all.filter(x=>['seen','netflix'].includes(x.reason)||x.reason==='like'&&x.stamp).sort((a,b)=>b.stamp-a.stamp);
  const liked=user.like.slice().reverse().map(id=>by(id)).filter(Boolean).map(f=>signals.get(titleKey(f))).filter(Boolean);
  // D'abord la dernière personne aimée qui a au moins trois titres à découvrir.
  for(const name of user.people.slice().reverse()){
@@ -752,7 +765,7 @@ function preferencePanel(focus){
   '<button class="seenSetting" role="checkbox" aria-checked="'+draftHideSeen+'" data-a="hideSeen"><span>'+icon('check')+'</span>Masquer les films vus</button>'+
   '<h2>Mes genres préférés</h2>'+
   '<div class="chips" data-row>'+draftOptions.map((g,i)=>btn('pref-'+i,icon('check')+esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div>'+
-  originNote()+
+  originNote()+netflixNote()+
   '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+hiddenButton()+btn('tmdb','Résumés en français')+btn('sources','Sources')+'</div>','tastePanel','[data-a="language-'+focus+'"]')
 }
 // « Français » et « Coréen » dépendent des fiches : dire combien de titres ne peuvent pas être classés.
@@ -815,7 +828,7 @@ function startHome(){
 function remember(v,done=false){
  if(!active||!v||!Number.isFinite(v.duration)||!v.duration)return;
  const finished=done||v.ended||nearEnd(v.currentTime,v.duration);
- if(finished){if(!user.seen)user.seen={};user.seen[active.id]=Date.now()}
+ if(finished){if(!user.seen)user.seen={};user.seen[active.id]=Date.now();delete user.elsewhere[active.id]}
  if(finished||v.currentTime<.5)delete user.resume[active.id];
  else user.resume[active.id]={t:v.currentTime,d:v.duration,stamp:Date.now()};save()
 }
