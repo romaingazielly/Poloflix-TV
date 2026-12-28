@@ -193,12 +193,11 @@
    f.people=item.people.map(p=>({...p,photo:image(p.photo)}));
    return f
   });
-  for(const name of ['app','cinema','lecteur']){
-   await new Promise((ok,fail)=>{
-    const script=document.createElement('script');script.onload=ok;script.onerror=()=>fail(Error('chargement'));
+  // Téléchargés ensemble, exécutés dans cet ordre.
+  await Promise.all(['app','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
+    const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
-   })
-  }
+  })));
   started=true;setup.hidden=true;
   startHome()
  }

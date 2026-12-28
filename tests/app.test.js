@@ -133,3 +133,13 @@ cas('ouvrir et fermer le lecteur',{},async page=>{
  assert.equal(await page.isVisible('.player'),false);
  assert.match(await focus(page),/^open-/)
 });
+cas('série loin dans la grille : Retour retrouve sa place',{catalogue:doc(Array.from({length:90},(_,i)=>episode('Série '+String(i).padStart(2,'0'),1,1)))},async page=>{
+ await page.click('[data-a="series"]');
+ for(let i=0;i<13;i++)await touches(page,BAS);
+ const avant=await focus(page);
+ await touches(page,OK);
+ assert.match(await focus(page),/^episode-/);
+ await touches(page,RETOUR);
+ assert.equal(await focus(page),avant);
+ assert.equal(await page.evaluate(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}),true)
+});

@@ -17,7 +17,14 @@ const paths={
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+paths[k]+'</svg>';
 const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const btn=(a,t,c='btn',label='')=>'<button class="'+c+'" data-a="'+a+'" '+(label?'aria-label="'+esc(label)+'"':'')+'>'+t+'</button>';
-const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+// Les mêmes noms et genres reviennent des milliers de fois.
+const plainNames=new Map();
+function norm(s){
+ let v=plainNames.get(s);
+ if(v===undefined){v=plain(s);plainNames.set(s,v)}
+ return v
+}
 const trackLanguages={fr:'Français',fra:'Français',fre:'Français',en:'Anglais',eng:'Anglais',es:'Espagnol',spa:'Espagnol',ja:'Japonais',jpn:'Japonais',de:'Allemand',ger:'Allemand',deu:'Allemand',it:'Italien',ita:'Italien',ko:'Coréen',kor:'Coréen',zh:'Chinois',chi:'Chinois',zho:'Chinois',ar:'Arabe',ara:'Arabe',ru:'Russe',rus:'Russe',pt:'Portugais',por:'Portugais',nl:'Néerlandais',nld:'Néerlandais',dut:'Néerlandais',hi:'Hindi',hin:'Hindi',tr:'Turc',tur:'Turc',pl:'Polonais',pol:'Polonais'};
 function cleanGenres(values){
  const out=new Map();
@@ -129,8 +136,9 @@ function leaveSeries(){
  render(true);
  const rails=$$('.rail');
  rails.forEach((r,i)=>r.scrollLeft=prev.offsets[i]||0);
- window.scrollTo(0,prev.top);
  const selector='[data-a="'+prev.action+'"]';
+ while(!$(selector)&&growGrid());
+ window.scrollTo(0,prev.top);
  focusOn((rails[prev.rail]||document).querySelector(selector)||$(selector)||$('.nav.active'))
 }
 function episodeTitle(f){
@@ -211,23 +219,36 @@ function episodeKeys(el,key){
 }
 
 const groupBySeries=arr=>Array.from(new Set(arr.map(f=>f.serial).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'fr'));
-const save=()=>{try{localStorage.setItem(profileKey,JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
+const save=()=>{shown=null;try{localStorage.setItem(profileKey,JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
 function notify(t){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',2700)}
 function toggle(a,v){let i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)}
 // Un signal par titre pour qu'une saison entière ne domine pas tous les films.
 const showFilm=f=>!!f&&(!user.hideSeen||f.serial||!user.seen[f.id]||!!user.resume[f.id]);
-const visible=()=>{const hidden=new Set(user.hide);return films.filter(f=>!hidden.has(f.id)&&showFilm(f))};
+// Gardé jusqu’au prochain enregistrement du profil. Ne pas modifier ce tableau.
+let shown=null,shownFor=null;
+function visible(){
+ if(!shown||shownFor!==user){
+  const hidden=new Set(user.hide);
+  shown=films.filter(f=>!hidden.has(f.id)&&showFilm(f));shownFor=user
+ }
+ return shown
+}
 function myList(){
  const hidden=new Set(user.hide);
  return user.list.slice().reverse().map(by).filter(f=>showFilm(f)&&!hidden.has(f.id))
 }
-function ranked(){
- const weights=new Map(),history=new Map(),hidden=new Set(user.hide);
- const tokens=f=>[
+const filmTokens=new Map();
+function tokens(f){
+ let list=filmTokens.get(f);
+ if(!list)filmTokens.set(f,list=[
   ...f.genres.map(g=>'g:'+norm(g)),
   ...String(f.director||'').split(/,| et /).filter(Boolean).map(d=>'d:'+norm(d)),
   ...String(f.cast||'').split(',').slice(0,5).filter(Boolean).map(n=>'a:'+norm(n))
- ].filter(x=>x.length>2);
+ ].filter(x=>x.length>2));
+ return list
+}
+function ranked(){
+ const weights=new Map(),history=new Map(),hidden=new Set(user.hide);
  function add(k,n){weights.set(k,(weights.get(k)||0)+n)}
  function signal(id,value){
   const f=by(Number(id));if(!f||hidden.has(f.id))return;
@@ -341,27 +362,68 @@ function pageHtml(){
  const controls=(page==='list'?hiddenButton():'')+localBtn();
  return '<div class="page"><div class="entry" data-row><h1>'+esc(h)+'</h1>'+controls+'</div>'+(page==='search'?'<div data-row><input class="field" id="query" type="search" aria-label="Rechercher" placeholder="Titre, fichier, dossier, acteur…" value="'+esc(query)+'"></div>':'')+(page==='films'&&filters.length>1?'<div class="chips" data-row>'+filters.map(g=>btn('genre-'+(genres.indexOf(g)+1),esc(g||'Tous'),'chip '+(g===genre?'on':''))).join('')+'</div>':'')+'<div id="results">'+results()+'</div></div>'
 }
+// Une grille s’affiche par morceaux : les jaquettes suivantes sont ajoutées
+// quand la sélection ou le défilement approche de la fin.
+const gridStep=36;
+let gridItems=[],gridCount=gridStep;
+function grid(items){
+ gridItems=items;
+ return '<div class="grid" data-grid>'+items.slice(0,gridCount).map(poster).join('')+'</div>'
+}
+function growGrid(){
+ const el=$('.grid'),next=gridItems.slice(gridCount,gridCount+gridStep);
+ if(!el||!next.length)return false;
+ gridCount+=gridStep;
+ el.insertAdjacentHTML('beforeend',next.map(poster).join(''));
+ return true
+}
+document.addEventListener('focusin',e=>{
+ const el=e.target.closest('.grid .poster');
+ if(!el)return;
+ const left=n=>{let x=el;while(x&&n--)x=x.nextElementSibling;return !!x};
+ // Toujours une ligne complète sous la sélection, le reste après l’affichage.
+ if(!left(12))growGrid();
+ else if(!left(24))setTimeout(()=>{if(el.isConnected&&!left(24))growGrid()},0)
+});
+window.addEventListener('scroll',()=>{
+ const el=$('.grid');
+ if(el&&gridCount<gridItems.length&&el.getBoundingClientRect().bottom<innerHeight*2)growGrid()
+});
+const searchText=new Map();
+function matches(f,wanted){
+ let text=searchText.get(f);
+ if(text===undefined)searchText.set(f,text=plain([f.title,f.file,f.folder,f.cast,f.director,...f.genres,f.year].join(' ')));
+ return text.includes(wanted)
+}
 function results(){
  if(page==='series'&&!show){
   const arr=visible(),shows=groupBySeries(arr);
-  return shows.length?'<div class="grid" data-grid>'+shows.map(g=>seriesCard(arr.find(f=>f.serial===g))).join('')+'</div>':'<p class="empty">Aucun épisode reconnu. Recherche le nom du fichier avec la loupe.</p>'
+  return shows.length?grid(shows.map(g=>arr.find(f=>f.serial===g))):'<p class="empty">Aucun épisode reconnu. Recherche le nom du fichier avec la loupe.</p>'
  }
- const arr=page==='list'?myList():visible().filter(f=>page==='search'?norm([f.title,f.file,f.folder,f.cast,f.director,...f.genres,f.year].join(' ')).includes(norm(query)):!f.serial&&(!genre||f.genres.includes(genre)));
- return arr.length?'<div class="grid" data-grid>'+uniqueShows(arr).map(poster).join('')+'</div>':'<p class="empty">'+(page==='list'?(user.list.some(id=>by(id))?'Les titres de ta liste sont masqués pour ce profil.':'Ta liste est vide. Ajoute une vidéo depuis sa fiche.'):'Aucune vidéo trouvée.')+'</p>'
+ const wanted=norm(query);
+ const arr=page==='list'?myList():visible().filter(f=>page==='search'?matches(f,wanted):!f.serial&&(!genre||f.genres.includes(genre)));
+ return arr.length?grid(uniqueShows(arr)):'<p class="empty">'+(page==='list'?(user.list.some(id=>by(id))?'Les titres de ta liste sont masqués pour ce profil.':'Ta liste est vide. Ajoute une vidéo depuis sa fiche.'):'Aucune vidéo trouvée.')+'</p>'
 }
 function render(reset=false){
  if(!user){if(!mode)profiles();return}
+ if(reset)gridCount=gridStep;
  document.body.classList.toggle('choosingEpisode',page==='series'&&!!show);
  const offsetsEp=reset?[]:$$('.seasonScroll,.epScroll').map(el=>el.scrollTop);
  const y=scrollY,offsets=$$('.rail').map(r=>r.scrollLeft);header();main.innerHTML=page==='home'?home():pageHtml();
+ // Toutes les mesures avant les écritures : une seule mise en page.
+ const updates=[];
  $$('.rail').forEach((r,i)=>{
   const p=r.parentNode.querySelector('.pager');if(!p)return;
-  if(!reset)r.scrollLeft=offsets[i]||0;
-  function refresh(){p.hidden=r.scrollWidth<=r.clientWidth+1;p.firstChild.disabled=r.scrollLeft<2;p.lastChild.disabled=r.scrollLeft+r.clientWidth>=r.scrollWidth-2}
-  r.onscroll=refresh;refresh()
+  if(!reset&&offsets[i])r.scrollLeft=offsets[i];
+  function measure(){
+   const width=r.clientWidth,total=r.scrollWidth,left=r.scrollLeft;
+   return ()=>{p.hidden=total<=width+1;p.firstChild.disabled=left<2;p.lastChild.disabled=left+width>=total-2}
+  }
+  r.onscroll=()=>measure()();updates.push(measure)
  });
+ updates.map(measure=>measure()).forEach(write=>write());
  $$('.seasonScroll,.epScroll').forEach((el,i)=>el.scrollTop=offsetsEp[i]||0);
- window.scrollTo(0,reset?0:y);shade();if(typeof watchPosters==='function')watchPosters()
+ window.scrollTo(0,reset?0:y);shade()
 }
 function focusOn(el){if(!el)return;el.focus({preventScroll:true});if(el.closest('header'))return;
  if(el.closest('.filmPanel')){focusFilmControl(el);return}
@@ -542,10 +604,10 @@ document.addEventListener('click',e=>{
  case 'play':play(active);break;
  case 'library':page='films';genre='Mes vidéos';render(true);focusOn($('.poster')||$('.chip'));break;
  case 'import':pending=null;input.multiple=true;input.click();break;
- case 'genre':genre=['',...genres][i];render();focusOn($('[data-a="genre-'+i+'"]'));break;
+ case 'genre':genre=['',...genres][i];gridCount=gridStep;render();focusOn($('[data-a="genre-'+i+'"]'));break;
  }
 });
-document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;$('#results').innerHTML=results()}});
+document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;gridCount=gridStep;$('#results').innerHTML=results()}});
 // OK maintenu répète la touche : une seule action par appui.
 document.addEventListener('keydown',e=>{if(e.keyCode===13&&e.repeat&&mode!=='video')e.preventDefault()},true);
 document.addEventListener('pointerdown',()=>document.body.classList.remove('keys'));
