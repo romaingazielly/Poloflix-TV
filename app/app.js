@@ -249,7 +249,7 @@ function seriesIntro(items){
   btn('serieslike',icon('heart'),'btn round'+(has('like')?' on':''),has('like')?'Retirer la mention J’aime':'J’aime')+'</div></div>'+
   '<div class="epAbout">'+'<p class="epPlot">'+esc(story||'Résumé indisponible en français.')+'</p>'+
   facts.map(([k,v])=>'<p><span>'+k+' :</span> '+esc(v)+'</p>').join('')+
-  (rating>0?'<p class="score">★ '+esc(String(rating).replace('.',','))+' / 10</p>':'')+(online.wiki&&story===online.story?'<p class="epSource">Résumé : Wikipédia, CC BY-SA</p>':'')+'</div></div>'+
+  (rating>0?'<p class="score">★ '+esc(String(rating).replace('.',','))+' / 10</p>':'')+'</div></div>'+
   (cast?'<h2>Avec</h2><div class="team">'+cast+'</div>':'')+
   btn('showepisodes',countLabel(items.length,'épisode')+icon('down'),'epMore','Voir les épisodes')+'</div>'
 }
@@ -734,7 +734,7 @@ function profiles(){
  const sync=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>'+localBtn():localBtn();
  const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser'):'';
  const content='<div class="pickerBrand"><b>POLO</b>FLIX</div><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
-  '<div class="pickerActions">'+manage+sync+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'</small>';
+  '<div class="pickerActions">'+manage+(user?btn('settings',icon('tune')+'Réglages PoloFlix'):'')+sync+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'</small>';
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }
 let draftHideSeen=false,draftOptions=[],draftLanguages=[],languageColumn=0;
@@ -753,7 +753,7 @@ function preferencePanel(focus){
   '<h2>Mes genres préférés</h2>'+
   '<div class="chips" data-row>'+draftOptions.map((g,i)=>btn('pref-'+i,icon('check')+esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div>'+
   originNote()+
-  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+hiddenButton()+btn('tmdb','Résumés en français')+btn('sources','Sources')+'</div>','tastePanel','[data-a="language-'+focus+'"]')
+  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+hiddenButton()+'</div>','tastePanel','[data-a="language-'+focus+'"]')
 }
 // « Français » et « Coréen » dépendent des fiches : dire combien de titres ne peuvent pas être classés.
 function originNote(){
@@ -787,11 +787,12 @@ function restoreTitles(id,button){
  save();render();hiddenFilms(Math.max(0,index));
  notify(items.some(f=>!showFilm(f))?'Le filtre « Masquer les films vus » reste actif.':id===null?'Titres réaffichés':'Titre réaffiché')
 }
-function sources(){
- const pages=new Map();
- for(const f of visible())if(f.wikiUrl)pages.set(f.wikiUrl,f.serial||f.title);
- const rows=Array.from(pages,([url,title])=>'<a class="managedItem" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer"><strong class="manageTitle">'+esc(title)+'</strong><small>Wikipédia · CC BY-SA</small></a>');
- listView('sources','Sources','Fiches et images · Cinemeta et TMDB. Aperçus des épisodes · TMDB et TVmaze (tvmaze.com, CC BY-SA). Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB. Extraits · contributeurs de Wikipédia en français.',rows,'Aucun extrait référencé pour les titres visibles.','',0)
+// Ces réglages appartiennent à la TV et non à un profil.
+function settings(selector='[data-a="tmdb"]'){
+ const on=!!tmdbKey();
+ modal('settings','<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
+  '<div class="settingRows">'+btn('tmdb','<span><small>Résumés des séries en français</small><strong>'+(on?'Activés':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
+  '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
 }
 function chooseLanguage(c){
  languageColumn=c;
@@ -851,7 +852,9 @@ function navigate(a){
 function back(){
  if(mode==='profiles'&&!user)return;
  if(mode==='language'){preferencePanel(languageColumn);return}
- if(mode==='sources'||mode==='tmdb'&&tmdbFrom||(mode==='hidden'&&hiddenFromPrefs)){
+ if(mode==='tmdb'&&tmdbFrom){settings();return}
+ if(mode==='settings'){profiles();focusOn($('#overlay [data-a="settings"]'));return}
+ if(mode==='hidden'&&hiddenFromPrefs){
   const origin=mode;preferencePanel(0);focusOn($('.tastePanel [data-a="'+origin+'"]'));return
  }
  if(mode==='person'){returnToFilm();return}
@@ -894,7 +897,7 @@ document.addEventListener('click',e=>{
  case 'hidden':hiddenFromPrefs=mode==='prefs';hiddenFilms();break;
  case 'restore':restoreTitles(i,b);break;
  case 'unhide':restoreTitles(null,b);break;
- case 'sources':sources();break;
+ case 'settings':settings();break;
  case 'tmdb':tmdbFrom=mode;tmdbPanel();break;
  case 'tmdbsave':saveTmdbKey();break;
  case 'tmdbforget':forgetTmdbKey();break;
@@ -925,7 +928,7 @@ document.addEventListener('keydown',e=>{
  if(k===13&&field){e.preventDefault();focusOn(mode==='tmdb'?$('[data-a="tmdbsave"]'):mode?$('#overlay .chip'):$('.grid button'));return}
  if((k<37||k>40)&&k!==9&&k!==13)return;
  document.body.classList.add('keys');
- if(mode==='hidden'||mode==='sources'){
+ if(mode==='hidden'){
   const controls=$$('.manageHead button,.manageRows > *'),j=controls.indexOf(el);
   if(k===13)return;
   e.preventDefault();

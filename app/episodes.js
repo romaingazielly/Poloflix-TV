@@ -201,7 +201,7 @@ const needsFrenchKey=()=>!tmdbKey()&&shownEpisodes().some(f=>(previewOf(f)||{}).
 // Clé TMDB personnelle : elle reste dans la TV et n'est envoyée qu'à TMDB.
 function tmdbPanel(message=''){
  const saved=tmdbKey();
- modal('tmdb','<h1>Résumés en français</h1><p>Crée un compte gratuit sur themoviedb.org depuis un téléphone ou un ordinateur. Dans les paramètres du compte, ouvre « API » et copie la « clé d’API » de 32 caractères.</p>'+
+ modal('tmdb','<h1>Résumés en français</h1><p class="muted">Une seule clé pour tous les profils.</p><p>Crée un compte gratuit sur themoviedb.org depuis un téléphone ou un ordinateur. Dans les paramètres du compte, ouvre « API » et copie la « clé d’API » de 32 caractères.</p>'+
   '<input class="field" id="tmdb" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Clé TMDB" placeholder="Clé TMDB">'+
   '<p class="muted" id="tmdbState" role="status">'+esc(message||(saved?'Une clé est enregistrée, elle finit par '+saved.slice(-4)+'.':'Sans clé, les résumés restent en anglais.'))+'</p>'+
   '<div class="actions" data-row>'+btn('tmdbsave','Enregistrer','btn primary')+(saved?btn('tmdbforget','Retirer la clé'):'')+'</div>','tmdbBox','#tmdb')

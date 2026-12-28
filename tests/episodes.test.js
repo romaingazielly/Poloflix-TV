@@ -84,14 +84,16 @@ const tmdb=(saison,appels=[])=>async page=>{
 };
 const fr=(n,extra)=>({episode_number:n,name:'Titre français '+n,overview:'Résumé français '+n,air_date:'2020-02-0'+n,vote_average:7.456,still_path:'/abc'+n+'.jpg',...extra});
 const saisirCle=async(page,valeur)=>{
- await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');await page.click('#overlay [data-a="tmdb"]');
+ await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="settings"]');await page.click('#overlay [data-a="tmdb"]');
  await page.keyboard.type(valeur);await page.keyboard.press('Enter');await page.keyboard.press('Enter')
 };
 cas('clé TMDB saisie à la télécommande : les fiches anglaises passent en français',{avant:tmdb([fr(1),fr(2,{overview:'',name:'Épisode 2'}),fr(3,{overview:'',air_date:'2021-06-01'})])},async page=>{
  await ouvrirEpisodes(page);await page.waitForSelector('.still');
  assert.match(await texte(page,0),/Titre 1/);
  await saisirCle(page,cle);
- await page.waitForSelector('.tastePanel');await page.keyboard.press('Escape');
+ await page.waitForSelector('.settingsPanel');
+ assert.match(await page.innerText('.settingsPanel .languageBtn'),/Activés/);
+ await page.keyboard.press('Escape');await page.keyboard.press('Escape');
  await page.waitForFunction(()=>/Résumé français 1/.test(document.querySelector('.epPlay').innerText));
  assert.match(await texte(page,0),/Titre français 1[\s\S]*★ 7,5/);
  assert.match(await texte(page,1),/Titre 2[\s\S]*Résumé 2/,'l’anglais complète un résumé absent');
@@ -172,7 +174,7 @@ cas('fiche sans résumé ni acteurs : complétée en français, sans clé',{vide
  await ouvrir(page);
  await page.waitForFunction(()=>/Oswald/.test(document.querySelector('.epPlot').textContent));
  assert.equal(await page.innerText('.epPlot'),'Oswald Cobb monte en puissance dans le monde criminel de Gotham City, une semaine après le drame.');
- assert.match(await page.innerText('.epAbout'),/États-Unis[\s\S]*2024[\s\S]*8,6[\s\S]*Wikipédia/);
+ assert.match(await page.innerText('.epAbout'),/États-Unis[\s\S]*2024[\s\S]*8,6/);
  assert.equal(await page.innerText('.epIntro .personTile strong'),'Colin Farrell');
  assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('epResume')),true);
  const ecart=await page.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return r('.epResume').top-r('.epIntro .filmMeta').bottom});
@@ -193,4 +195,25 @@ cas('épisodes : quatre lignes entières et l’invitation à passer en françai
  assert.equal(await page.isVisible('#tmdb'),true);
  await page.keyboard.press('Escape');
  assert.equal(await page.isVisible('.epScroll'),true)
+});
+
+cas('la clé saisie par un profil sert à tous, et reste après un redémarrage',{avant:tmdb([fr(1),fr(2),fr(3)])},async page=>{
+ await saisirCle(page,cle);await page.waitForSelector('.settingsPanel');
+ await page.reload();await page.waitForSelector('[data-a="profiles"]');
+ for(const n of [1,2,3]){
+  await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="user-'+n+'"]');
+  await ouvrirEpisodes(page);
+  await page.waitForFunction(()=>/Résumé français 1/.test(document.querySelector('.epPlay').innerText));
+  assert.equal(await page.isVisible('.epFrench'),false)
+ }
+});
+cas('Réglages PoloFlix à la télécommande ; plus de bouton Sources',{},async page=>{
+ await page.click('[data-a="profiles"]');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+ assert.equal(await actif(page),'settings');
+ await page.keyboard.press('Enter');
+ assert.equal(await actif(page),'tmdb');
+ await page.keyboard.press('Enter');await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+ assert.equal(await actif(page),'settings');
+ await page.click('#overlay [data-a="prefs"]');
+ assert.equal(await page.locator('[data-a="sources"],.tastePanel [data-a="tmdb"]').count(),0)
 });
