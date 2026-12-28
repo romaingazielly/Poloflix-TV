@@ -2,6 +2,17 @@
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
+## Icône sur l’accueil de la TV
+
+L’app « Poloflix » du dossier `accueil` ajoute une icône sur l’accueil de la TV. Elle ouvre TizenBrew, qui lance Poloflix sans passer par son menu. Profils, « J’aime », clé TMDB, service Freebox et mises à jour restent où ils sont : TizenBrew doit rester installé.
+
+1. Dans TizenBrew, ouvre les paramètres, puis « Paramètres AutoLaunch », choisis Poloflix et confirme. Pour revenir un jour au menu de TizenBrew, appuie sur la flèche haut pendant son ouverture.
+2. Si TizenBrew Installer est sur la TV, ouvre-le, choisis « Installer depuis GitHub » et saisis `romaingazielly/Poloflix-TV`.
+3. Sinon, utilise [TizenBrew Installer Desktop](https://github.com/reisxd/TizenBrewInstaller/releases/latest) sur un ordinateur du même réseau. Dans le mode développeur de la TV, indique l’adresse IP de l’ordinateur, redémarre la TV et fais la même installation. Remets ensuite `127.0.0.1` et redémarre, sinon TizenBrew ne démarre plus.
+4. Dans les applications de la TV, ajoute Poloflix à l’accueil.
+
+Cette icône ne change pas avec les versions de Poloflix. Si une nouvelle version de l’icône est publiée, désinstalle l’ancienne avant : chaque paquet est signé avec un nouveau certificat d’auteur. Cela n’efface aucun profil. À partir de Tizen 7, l’installateur demande un compte Samsung pour signer le paquet.
+
 ## Mises à jour automatiques
 
 Garde la tuile existante dans TizenBrew. Au démarrage, Poloflix consulte la branche principale du dépôt public sur GitHub puis ouvre les fichiers de la même révision avec TizenBrew. Si la vérification échoue, l’application essaie la dernière révision utilisée puis les fichiers disponibles sur le canal installé. L’accès à Internet reste nécessaire pour télécharger le module. Les recherches de version ne transmettent ni catalogue ni adresse de la Freebox.
