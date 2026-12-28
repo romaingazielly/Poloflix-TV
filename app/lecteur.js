@@ -411,8 +411,20 @@ window.lecteur=(()=>{
    $('.playKey').textContent=s.paused?'Lecture':'Pause';
    $('.timeNow').textContent=clock(s.currentTime);$('.timeEnd').textContent=clock(s.duration);
    $('.timeline i').style.width=(s.duration>0?Math.min(100,s.currentTime*100/s.duration):0)+'%';
+   offer(s);
    if(!s.paused&&!s.seeking&&Date.now()-s.saved>5000){remember(s);s.saved=Date.now()}
   }catch(e){}
+ }
+ // Dans les 40 dernières secondes, OK lance directement l'épisode suivant.
+ function offer(s){
+  const left=s.duration-s.currentTime;
+  const near=!!s.next&&!s.swap&&s.duration>300&&left<=40&&!s.paused&&$('.tracks').hidden;
+  $('.nextHint').hidden=!near;
+  return near
+ }
+ function skip(s){
+  s.ended=true;remember(s,true);
+  const next=s.next;stop();playNext(next)
  }
  function jump(s,t){
   if(!s.ready||s.swap||!Number.isFinite(s.duration)||s.duration<=1)return;
@@ -469,18 +481,18 @@ window.lecteur=(()=>{
   const sdk=document.getElementById('samsungAPI');
   let av=nativePlayer();
   const reason=!sdk||sdk.dataset.state==='error'?'API Samsung non chargée':sdk.dataset.state==='ok'?'AVPlay indisponible':'API Samsung en attente';
-  const s=session={f,av,reason,checks:[],key:(av?'tv:':'web:')+f.url,paused:true,currentTime:0,saved:Date.now()};
+  const s=session={f,av,reason,next:nextEpisode(f),checks:[],key:(av?'tv:':'web:')+f.url,paused:true,currentTime:0,saved:Date.now()};
   const src=new URL(api(f.url),location.href).href;
   document.body.classList.add('projection');
   modal('video',(av?'<object type="application/avplayer" id="av"></object>':'<video playsinline></video>')+
-   '<div class="subtitles" hidden dir="auto"></div><div class="playStatus" role="status">Ouverture de la vidéo…</div><div class="transport"><strong>'+esc(f.title)+'</strong>'+
+   '<button class="btn nextHint" data-a="suivant" hidden>'+icon('play')+'OK · Épisode suivant</button><div class="subtitles" hidden dir="auto"></div><div class="playStatus" role="status">Ouverture de la vidéo…</div><div class="transport"><strong>'+esc(f.title)+'</strong>'+
    '<div class="scrub"><span class="timeNow">00:00</span><div class="timeline"><i></i></div><span class="timeEnd">00:00</span></div>'+
    '<div class="playerBtns">'+btn('moins','−10 s')+btn('marche','Lecture','btn primary playKey')+btn('plusdix','+10 s')+
    btn('langues','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v14h-6l-3 3-3-3H3zM6 10h5m2 0h5M6 14h12"/></svg>Audio et sous-titres','btn languages')+
    (av?'':btn('plein','Plein écran'))+'</div></div><div class="tracks" hidden></div>','player','.playKey');
   s.caption=$('.player .subtitles');
   $('.languages').disabled=true;
-  const end=()=>{if(s===session){s.ended=true;remember(s,true);back()}};
+  const end=()=>{if(s===session){s.ended=true;remember(s,true);if(s.next){stop();offerNext(s.next)}else back()}};
   function failed(){
    if(s!==session)return;
    clearTimeout(s.limit);
@@ -574,6 +586,7 @@ window.lecteur=(()=>{
   }
   switch(b.dataset.a){
    case 'close':back();break;
+   case 'suivant':skip(s);break;
    case 'piste':choose(s,+b.dataset.col,+b.dataset.index);break;
    case 'langues':openSheet(s);break;
    case 'marche':togglePlay(s);break;
@@ -590,6 +603,8 @@ window.lecteur=(()=>{
   if(k===413){back();return}
   if([32,19,415,10252].includes(k)){togglePlay(s,k===19?false:k===415?true:undefined);return}
   if(k===13&&menu&&s.cursor){if(!e.repeat)s.cursor.click();return}
+  if(k===13&&!menu&&s.ready&&offer(s)){if(!e.repeat)skip(s);return}
+  if(k===13&&e.repeat)return;
   if(k===13){if(el&&el.closest('.player')&&el.tagName==='BUTTON')el.click();else togglePlay(s);return}
   if(menu){
    if(s.cursor&&k>=37&&k<=40)menuKey(s,k);
