@@ -1,6 +1,12 @@
-# Poloflix TV 0.9
+# Poloflix TV 0.9.1
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
+
+## Détection de la Freebox
+
+La version 0.9.1 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+
+La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. Un échec de détection ne permet pas de conclure que celui-ci est désactivé.
 
 ## Premier lancement
 
@@ -19,4 +25,4 @@ L’actualisation ne crée pas de fiches TMDB. Pour ajouter des fiches préparé
 
 La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adresses accessibles depuis la TV. Le service de ce module fonctionne en mémoire dans TizenBrew, écoute uniquement sur la boucle locale et contacte la Freebox en HTTP sur le réseau privé. N’ouvre aucun port sur Internet. Utilise uniquement un réseau de confiance et des modules TizenBrew de confiance, car ils partagent un environnement commun. L’application n’écrit aucun fichier sur le disque Freebox. Le jeton d’accès reste en mémoire pendant l’import, puis est oublié après succès ou expiration du délai d’inactivité. Les autorisations accordées peuvent être révoquées dans Freebox OS.
 
-En cas d’erreur de service, vérifie que TizenBrew a chargé le module 0.9 et son service, puis redémarre TizenBrew. La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
+En cas d’erreur de service, vérifie que TizenBrew a chargé le module 0.9.1 et son service, puis redémarre TizenBrew. La capacité du stockage et la compatibilité des formats dépendent du téléviseur.

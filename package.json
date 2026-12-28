@@ -1,10 +1,10 @@
 {
   "name": "poloflix-tv",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Accès direct au catalogue et aux vidéos de la Freebox",
   "packageType": "app",
   "appName": "Poloflix",
-  "appPath": "app/tv09.html",
+  "appPath": "app/tv091.html",
   "keys": [
     "MediaPlay",
     "MediaPause",
@@ -14,5 +14,5 @@
     "MediaStop"
   ],
   "private": true,
-  "serviceFile": "service.js"
+  "serviceFile": "service091.js"
 }

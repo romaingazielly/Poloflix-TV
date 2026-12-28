@@ -1,0 +1,263 @@
+// Service Poloflix 0.9.1 pour TizenBrew. Aucun serveur sur le réseau de la maison.
+// L’autorisation et la session Freebox ne sortent jamais de ce processus.
+'use strict';
+(function(){
+const http=require('http'), crypto=require('crypto'), urls=require('url');
+const origin='http://127.0.0.1:8081', port=18550, prefix='/api/v4/';
+const picture=/^[a-f0-9]{64}\.(jpg|webp|png)$/;
+const identity={app_id:'fr.poloflix.tv',app_name:'Poloflix TV',app_version:'0.9.1',device_name:'TV Samsung'};
+let box='', root='', token='', session='', ticket=null, refs=new Set(), control=null, idle, lock=false;
+function error(code){const e=new Error(code);e.reason=code;return e}
+function privateIP(ip){
+ if(typeof ip!=='string')return false;
+ const n=ip.split('.');
+ return n.length===4&&n.every(x=>/^(0|[1-9]\d{0,2})$/.test(x)&&+x<=255)&&(+n[0]===10||(+n[0]===192&&+n[1]===168)||(+n[0]===172&&+n[1]>=16&&+n[1]<=31));
+}
+function read(options,body,max,timeout){
+ return new Promise((ok,fail)=>{
+  let alarm;
+  const req=http.request(options,res=>{
+   const parts=[];let size=0;
+   res.on('data',part=>{
+    size+=part.length;
+    if(size>max){fail(error('volume'));res.destroy();return}
+    parts.push(part);
+   });
+   res.on('aborted',()=>fail(error('reseau')));
+   res.on('error',()=>fail(error('reseau')));
+   res.on('end',()=>{clearTimeout(alarm);ok({status:res.statusCode,data:Buffer.concat(parts)})});
+  });
+  req.on('error',()=>{clearTimeout(alarm);fail(error('reseau'))});
+  req.on('close',()=>clearTimeout(alarm));
+  alarm=setTimeout(()=>{fail(error('delai'));req.abort()},timeout||12000);
+  req.end(body);
+ })
+}
+function parse(b){try{return JSON.parse(b.toString('utf8'))}catch(e){throw error('format')}}
+async function api(path,body,max){
+ const data=body?JSON.stringify(body):null;
+ const headers={Host:'mafreebox.freebox.fr'};
+ if(data){headers['Content-Type']='application/json';headers['Content-Length']=Buffer.byteLength(data)}
+ if(session)headers['X-Fbx-App-Auth']=session;
+ const r=await read({host:box,port:80,path:prefix+path,method:data?'POST':'GET',headers},data,max||6000000);
+ if(max&&r.status===200)return r.data;
+ let doc;
+ try{doc=parse(r.data)}catch(e){throw error(r.status===403?'droits':'lecture')}
+ if(!doc.success||r.status!==200){
+  const code=doc.error_code;
+  if(['insufficient_rights','access_denied','eacces','permission_denied'].indexOf(code)>=0)throw error('droits');
+  if(['auth_required','invalid_token'].indexOf(code)>=0)throw error('expire');
+  if(['new_apps_denied','apps_denied'].indexOf(code)>=0)throw error('applications');
+  if(r.status===403)throw error('droits');
+  throw error('lecture');
+ }
+ return doc.result;
+}
+function close(){
+ if(session)api('login/logout/',{}).catch(()=>{});
+ session='';ticket=null;root='';refs.clear();
+}
+function forget(){close();token='';box='';control=null}
+function touch(){clearTimeout(idle);idle=setTimeout(forget,180000)}
+function discover(known){
+ return new Promise((ok,fail)=>{
+  const socket=require('dgram').createSocket('udp4');
+  const queries=['urn:schemas-upnp-org:device:MediaServer:1','urn:schemas-upnp-org:service:ContentDirectory:1'].map(st=>Buffer.from(['M-SEARCH * HTTP/1.1','HOST: 239.255.255.250:1900','MAN: "ssdp:discover"','MX: 2','ST: '+st,'',''].join('\r\n')));
+  let done=false;
+  function end(val){if(done)return;done=true;clearTimeout(timer);try{socket.close()}catch(e){}if(val)ok(val);else fail(error('upnp'))}
+  const timer=setTimeout(()=>end(),5000);
+  socket.on('error',()=>end());
+  socket.on('message',(data,peer)=>{
+   const raw=data.toString('latin1'),m=raw.match(/^location:\s*(http:\/\/[^\s]+)/im);
+   if(!m||!privateIP(peer.address)||(!/freebox/i.test(raw)&&!known.has(peer.address)))return;
+   let u;try{u=urls.parse(m[1])}catch(e){return}
+   if(u.hostname===peer.address&&!u.auth)end(u);
+  });
+  socket.bind(0,()=>{if(!done)try{socket.setMulticastTTL(1);for(const query of queries)if(!done)socket.send(query,0,query.length,1900,'239.255.255.250')}catch(e){end()}});
+ });
+}
+// Ne jamais envoyer de jeton ou de demande d’association avant d’avoir
+// vérifié Freebox OS. Seules les adresses IPv4 privées sont acceptées.
+function lookup(){
+ return new Promise(ok=>{
+  const timer=setTimeout(()=>ok(''),1400);
+  try{require('dns').lookup('mafreebox.freebox.fr',4,(err,ip)=>{
+   clearTimeout(timer);ok(!err&&privateIP(ip)?ip:'');
+  })}catch(e){clearTimeout(timer);ok('')}
+ })
+}
+function gateway(type){
+ return new Promise(ok=>{
+  const timer=setTimeout(()=>ok(''),900);
+  function finish(info){clearTimeout(timer);ok(info&&privateIP(info.gateway)?info.gateway:'')}
+  try{tizen.systeminfo.getPropertyValue(type,finish,()=>finish())}catch(e){finish()}
+ })
+}
+async function identify(host){
+ if(!privateIP(host))throw error('adresse');
+ let r;
+ try{r=await read({host,port:80,path:'/api_version',headers:{Host:'mafreebox.freebox.fr'}},null,50000,3200)}
+ catch(e){throw error('injoignable')}
+ let v;
+ try{v=parse(r.data)}catch(e){throw error('autre')}
+ if(r.status!==200||!v||v.api_base_url!=='/api/'||!(parseInt(v.api_version,10)>=4))throw error('autre');
+ return host;
+}
+async function locate(manual,hint){
+ if(manual){
+  if(!privateIP(hint))throw error('adresse');
+  if(hint!==box)forget();
+  box=await identify(hint);return
+ }
+ const addresses=new Set([box,hint]);
+ const extra=await Promise.all([gateway('WIFI_NETWORK'),gateway('ETHERNET_NETWORK'),lookup()]);
+ extra.forEach(ip=>addresses.add(ip));
+ let reason='box';
+ for(const ip of addresses){
+  if(!privateIP(ip))continue;
+  try{
+   await identify(ip);
+   if(ip!==box)forget();
+   box=ip;return
+  }catch(e){reason=e.reason||'box'}
+ }
+ throw error(reason)
+}
+async function login(){
+ const c=await api('login/');
+ const password=crypto.createHmac('sha1',token).update(c.challenge).digest('hex');
+ const s=await api('login/session/',{app_id:identity.app_id,app_version:identity.app_version,password});
+ if(!s.session_token)throw error('expire');
+ session=s.session_token;
+ if(s.permissions&&s.permissions.explorer===false)throw error('droits');
+ return {ok:true,ip:box};
+}
+async function pair(manual,hint){
+ close();await locate(manual,hint);
+ if(token){
+  try{return await login()}catch(e){if(e.reason!=='expire')throw e;token=''}
+ }
+ const t=await api('login/authorize/',identity);
+ if(!t.app_token||!Number.isInteger(t.track_id))throw error('refus');
+ ticket=t;return {pending:true};
+}
+async function poll(){
+ if(!ticket)throw error('expire');
+ const t=await api('login/authorize/'+ticket.track_id);
+ if(t.status==='pending')return {pending:true};
+ if(t.status!=='granted'){ticket=null;throw error(t.status==='denied'?'refus':'expire')}
+ token=ticket.app_token;ticket=null;return login();
+}
+function encoded(path){return Buffer.from(path,'utf8').toString('base64')}
+async function catalogue(){
+ if(!session)throw error('expire');
+ const disks=await api('fs/ls/'+encoded('/'));
+ if(!Array.isArray(disks))throw error('disque');
+ let doc;
+ for(const disk of disks){
+  if(disk.type!=='dir'||disk.link||!disk.path)continue;
+  const dir=Buffer.from(disk.path,'base64').toString('utf8');
+  if(!/^\/[^/\0]+$/.test(dir)||/^\/\.{1,2}$/.test(dir))continue;
+  const folder=dir+'/Poloflix/';
+  for(const name of ['catalogue-tv.json','catalogue.json']){
+   let raw;
+   try{raw=await api('dl/'+encoded(folder+name),null,32000000)}
+   catch(e){if(e.reason==='lecture')continue;throw e}
+   doc=parse(raw);
+   if(doc.format!==4||!Array.isArray(doc.videos)||!doc.videos.length||!privateIP(doc.freebox))throw error('format');
+   root=folder;break;
+  }
+  if(doc)break;
+ }
+ if(!doc)throw error('disque');
+ // Un catalogue ne peut référencer que des liens locaux de sa Freebox.
+ refs.clear();
+ function allow(key){if(typeof key==='string'&&picture.test(key))refs.add(key)}
+ allow(doc.logo);
+ for(const x of doc.videos){
+  const u=urls.parse(x.url);
+  if(u.protocol!=='http:'||u.hostname!==doc.freebox||u.auth)throw error('format');
+  allow(x.art);allow(x.backdrop);(x.people||[]).forEach(p=>allow(p.photo));
+ }
+ delete doc.imageKeys;return doc;
+}
+async function image(name){
+ if(!session||!root||!refs.has(name))throw error('lecture');
+ const b=await api('dl/'+encoded(root+'Images/'+name),null,6000000);
+ if(!(b[0]===255&&b[1]===216||b.slice(1,4).toString()==='PNG'||b.slice(8,12).toString()==='WEBP'))throw error('lecture');
+ return b;
+}
+function xmlField(xml,tag){
+ const m=xml.match(new RegExp('<(?:[\\w.-]+:)?'+tag+'(?:\\s[^>]*)?>([^<]*)<\\/','i'));
+ return m?m[1].trim().replace(/&amp;/g,'&'):'';
+}
+async function mediaServer(){
+ control=null;
+ const known=new Set([box,await lookup(),await gateway('WIFI_NETWORK'),await gateway('ETHERNET_NETWORK')]);
+ const u=await discover(known);
+ const r=await read({host:u.hostname,port:u.port||80,path:u.path},null,1000000);
+ const desc=r.data.toString();
+ if(r.status!==200||!/freebox/i.test(desc))throw error('upnp');
+ const services=desc.match(/<(?:[\w.-]+:)?service\b[^>]*>[\s\S]*?<\/(?:[\w.-]+:)?service>/ig)||[];
+ for(const service of services){
+  const urn=xmlField(service,'serviceType'),url=xmlField(service,'controlURL');
+  if(!/^urn:schemas-upnp-org:service:ContentDirectory:\d+$/.test(urn)||!url)continue;
+  const target=urls.parse(urls.resolve(xmlField(desc,'URLBase')||u.href,url));
+  if(target.protocol!=='http:'||target.hostname!==u.hostname||target.auth)continue;
+  control={host:u.hostname,port:target.port||80,path:target.path,urn};
+  return {ip:u.hostname};
+ }
+ throw error('upnp');
+}
+async function browse(id,start){
+ if(!control||!id||id.length>1024||/[\x00-\x1f]/.test(id)||!Number.isInteger(start)||start<0||start>100000)throw error('upnp');
+ const oid=id.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ const {host,port,path,urn}=control;
+ const msg='<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:Browse xmlns:u="'+urn+'"><ObjectID>'+oid+'</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag><Filter>*</Filter><StartingIndex>'+start+'</StartingIndex><RequestedCount>128</RequestedCount><SortCriteria></SortCriteria></u:Browse></s:Body></s:Envelope>';
+ const res=await read({host,port,path,method:'POST',headers:{'Content-Type':'text/xml; charset="utf-8"',SOAPAction:'"'+urn+'#Browse"','Content-Length':Buffer.byteLength(msg)}},msg,12000000,22000);
+ if(res.status!==200)throw error('dossier');
+ return {xml:res.data.toString()};
+}
+async function route(path){
+ if(path==='/etat')return {version:'0.9.1'};
+ if(path==='/autoriser')return pair(false,'');
+ const addr=path.match(/^\/autoriser\/(auto|manuel)\/([0-9.]{7,15})$/);
+ if(addr){if(!privateIP(addr[2]))throw error('adresse');return pair(addr[1]==='manuel',addr[2])}
+ if(path==='/attendre')return poll();
+ if(path==='/catalogue')return catalogue();
+ if(path==='/fermer'){if(root)token='';close();return {ok:true}}
+ if(path==='/serveur')return mediaServer();
+ const m=path.match(/^\/dossier\/(\d{1,6})\/([^/]+)$/);
+ if(m)return browse(decodeURIComponent(m[2]),Number(m[1]));
+ throw error('inconnu');
+}
+const service=http.createServer(async(req,res)=>{
+ if(req.headers.host!=='127.0.0.1:'+port||req.headers.origin!==origin){res.writeHead(403);res.end();return}
+ res.setHeader('Access-Control-Allow-Origin',origin);
+ res.setHeader('Cache-Control','no-store');
+ res.setHeader('X-Content-Type-Options','nosniff');
+ if(req.method!=='POST'||req.url.length>4096){res.writeHead(405);res.end();return}
+ req.resume();
+ const name=req.url.slice(7),art=req.url.indexOf('/image/')===0&&picture.test(name);
+ const exclusive=!art&&req.url!=='/etat';
+ if(exclusive&&lock){res.writeHead(409);res.end('{"erreur":"occupe"}');return}
+ if(exclusive)lock=true;
+ touch();
+ try{
+  if(art){
+   const b=await image(name);
+   res.setHeader('Content-Type','image/'+(name.endsWith('.jpg')?'jpeg':name.split('.')[1]));
+   res.end(b);
+  }else{
+   const value=await route(req.url);
+   res.setHeader('Content-Type','application/json; charset=utf-8');
+   res.end(JSON.stringify(value));
+  }
+ }catch(e){
+  res.writeHead(400,{'Content-Type':'application/json'});
+  res.end(JSON.stringify({erreur:e.reason||'reseau'}));
+ }finally{if(exclusive)lock=false}
+});
+service.on('error',()=>forget());
+service.listen(port,'127.0.0.1');
+})();
