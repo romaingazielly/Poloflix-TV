@@ -172,7 +172,7 @@ function openSeries(f,button){
  const items=visible().filter(x=>x.serial===show).sort(episodeOrder);
  const target=(showSource.page==='search'||showSource.page==='list')?f:(upNext(items)||f);
  seriesTarget=target.id;
- season=target.sn;render(true);loadPreviews(show);
+ season=target.sn;browsing=false;render(true);loadPreviews(show);
  focusOn($('.epResume')||$('.goBack'))
 }
 function leaveSeries(){
@@ -227,15 +227,39 @@ function upNext(items){
  const next=continueSeries(items),regular=items.filter(f=>f.sn>0);
  return next&&next.f||regular.find(f=>!user.seen[f.id])||regular[0]||items[0]
 }
+// La fiche la plus complète de la série : tous les épisodes ne sont pas toujours renseignés.
+const seriesSheet=items=>items.find(x=>x.story&&x.story!==x.file&&credits(x).length)||items.find(x=>credits(x).length)||items.find(x=>x.story&&x.story!==x.file)||items[0];
+function seasonSpan(items){
+ const n=Array.from(new Set(items.map(x=>x.sn).filter(Boolean)));
+ return !n.length?'Hors-série':n.length===1?'Saison '+n[0]:n[n.length-1]-n[0]===n.length-1?'Saisons '+n[0]+' à '+n[n.length-1]:countLabel(n.length,'saison')
+}
 function seriesIntro(items){
- const f=upNext(items),sheet=items.find(x=>x.story&&x.story!==x.file)||items[0];
- const wide=items.find(x=>x.backdrop),rating=Number(sheet.rating);
- const verb=user.resume[f.id]?'Reprendre':user.seen[f.id]?'Revoir':items.some(x=>user.seen[x.id])?'Continuer':'Lecture';
- return (wide?'<div class="epCover"><img '+pictureAttr(wide.backdrop)+' alt=""></div>':'')+
-  '<div class="epIntro"><div class="filmMeta">'+(rating>0?'<span class="score">★ '+esc(String(rating).replace('.',','))+' / 10</span>':'')+
-  [sheet.year,...sheet.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>'+
-  (synopsisOf(sheet)?'<p>'+esc(synopsisOf(sheet))+'</p>':'')+
-  btn('start-'+f.id,icon('play')+verb+' S'+Number(f.sn)+' E'+Number(f.en),'btn primary epResume')+'</div>'
+ const f=upNext(items),sheet=seriesSheet(items),team=credits(sheet),online=sheetOf(sheet),rating=Number(sheet.rating)||Number(online.rating);
+ const wide=(items.find(x=>x.backdrop)||online).backdrop,story=synopsisOf(sheet);
+ const verb=user.resume[f.id]?'Reprendre':user.seen[f.id]?'Revoir':items.some(x=>user.seen[x.id])?'Continuer':'Voir';
+ const has=field=>items.some(x=>user[field].includes(x.id));
+ const makers=team.filter(p=>p.category!=='cast').map(p=>p.name);
+ const cast=team.map((p,i)=>p.category==='cast'?personButton(p,i):'').join('');
+ const facts=[['De',Array.from(new Set(makers)).slice(0,4).join(', ')],['Pays',sheet.country||online.country],['Année',sheet.year||online.year]].filter(x=>x[1]);
+ return (wide?'<div class="epCover"><img '+pictureAttr(wide)+' alt=""></div>':'')+
+  '<div class="epIntro"><div class="epSheet"><div><h1>'+esc(seriesName(items[0]))+'</h1>'+
+  '<div class="filmMeta">'+['Série',...sheet.genres.slice(0,2),seasonSpan(items)].map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>'+
+  '<div class="epActions">'+btn('start-'+f.id,icon('play')+verb+' épisode '+Number(f.en)+' · '+(f.sn?'saison '+Number(f.sn):'hors-série'),'btn epResume')+
+  btn('serieslist',icon(has('list')?'check':'plus'),'btn round',has('list')?'Retirer de ma liste':'Ajouter à ma liste')+
+  btn('serieslike',icon('heart'),'btn round'+(has('like')?' on':''),has('like')?'Retirer la mention J’aime':'J’aime')+'</div></div>'+
+  '<div class="epAbout">'+'<p class="epPlot">'+esc(story||'Résumé indisponible en français.')+'</p>'+
+  facts.map(([k,v])=>'<p><span>'+k+' :</span> '+esc(v)+'</p>').join('')+
+  (rating>0?'<p class="score">★ '+esc(String(rating).replace('.',','))+' / 10</p>':'')+(online.wiki&&story===online.story?'<p class="epSource">Résumé : Wikipédia, CC BY-SA</p>':'')+'</div></div>'+
+  (cast?'<h2>Avec</h2><div class="team">'+cast+'</div>':'')+
+  btn('showepisodes',countLabel(items.length,'épisode')+icon('down'),'epMore','Voir les épisodes')+'</div>'
+}
+// La série entière entre ou sort, quel que soit l'épisode ajouté au départ.
+function toggleSeries(field,button){
+ const ids=films.filter(f=>f.serial===show).map(f=>f.id),on=user[field].some(id=>ids.includes(id));
+ user[field]=user[field].filter(id=>!ids.includes(id));
+ if(!on)user[field].push(seriesSheet(shownEpisodes()).id);
+ save();render();focusOn($('[data-a="'+button+'"]'));
+ notify(field==='like'?'Recommandations mises à jour':on?'Retiré de ma liste':'Ajouté à ma liste')
 }
 function episodeBrowser(items){
  const groups=new Map();
@@ -245,31 +269,29 @@ function episodeBrowser(items){
  const choices=Array.from(groups,([n,list])=>'<button class="seasonChoice" data-a="season-'+Number(n)+'" aria-pressed="'+(n===season)+'">'+
   seasonLabel(n)+'<span>'+list.length+'</span></button>').join('');
  return '<div class="epBrowser"><div class="epSeasons"><h2>Saisons</h2><div class="seasonScroll" role="group" aria-label="Saisons">'+choices+
-  '</div></div><div class="epList"><h2>'+seasonLabel(season)+'<span>'+countLabel(rows.length,'épisode')+'</span></h2>'+
+  '</div></div><div class="epList"><h2>'+seasonLabel(season)+'<button class="epFrench" data-a="tmdb"'+(needsFrenchKey()?'':' hidden')+'>Résumés en anglais · Passer en français</button><span>'+countLabel(rows.length,'épisode')+'</span></h2>'+
   '<ol class="epScroll" aria-label="Épisodes">'+rows.map(episodeRow).join('')+'</ol></div></div>'
 }
 const shownEpisodes=()=>visible().filter(f=>f.serial===show).sort(episodeOrder);
 function seriesPage(){
  const items=shownEpisodes(),seasons=new Set(items.map(x=>x.sn)).size;
- return '<div class="episodePage"><div class="epHeading">'+btn('returnshows',icon('prev')+'Retour','goBack')+
+ return '<div class="episodePage'+(browsing||!items.length?' browsing':'')+'"><div class="epHeading">'+btn('returnshows',icon('prev')+'Retour','goBack')+
   '<h1>'+esc(items.length?seriesName(items[0]):show)+'</h1><span>'+countLabel(seasons,'saison')+' · '+countLabel(items.length,'épisode')+'</span></div>'+
   (items.length?seriesIntro(items)+episodeBrowser(items):'<p class="empty">Aucun épisode visible pour ce profil.</p>')+'</div>'
 }
-// La présentation se replie dès que la sélection entre dans les épisodes ou les saisons.
-// Rien ne bouge sous un pointeur : le clic tomberait à côté du bouton.
-document.addEventListener('focusin',e=>{
- const page=e.target.closest('.episodePage');
- if(page&&document.body.classList.contains('keys'))page.classList.toggle('browsing',!!e.target.closest('.epBrowser'))
-});
+// Deux vues : la présentation de la série, puis les épisodes. focusOn passe de
+// l'une à l'autre, car un bouton caché ne peut pas recevoir la sélection.
+let browsing=false;
+function browseEpisodes(on){
+ const page=$('.episodePage');
+ browsing=on;if(page)page.classList.toggle('browsing',on)
+}
+function focusEpisode(){focusOn($('[data-a="episode-'+seriesTarget+'"]')||$('.epPlay'))}
 function selectSeason(n,enter){
  if(n!==season){season=n;$('.epBrowser').outerHTML=episodeBrowser(shownEpisodes())}
  const selected=$('.seasonChoice[aria-pressed="true"]');
  focusOn(selected);
  if(enter)focusOn($('.epPlay'))
-}
-// Un bouton replié ne peut pas recevoir la sélection : le déplier d'abord.
-function focusIntro(){
- $('.episodePage').classList.remove('browsing');focusOn($('.epResume'))
 }
 function episodeKeys(el,key){
  if(!el.closest('.episodePage')||key<37||key>40)return false;
@@ -280,12 +302,21 @@ function episodeKeys(el,key){
   else if(down||key===39)focusOn($('.epResume')||selected);
  }else if(el.classList.contains('epResume')){
   if(up)focusOn($('.goBack'));
-  else if(left)focusOn(selected);
-  else focusOn($('[data-a="episode-'+seriesTarget+'"]')||$('.epPlay'))
+  else if(down)$('.epIntro .personTile')?focusOn($('.epIntro .personTile')):focusEpisode();
+  else if(key===39)focusOn(el.nextElementSibling)
+ }else if(el.closest('.epIntro')){
+  const tile=el.classList.contains('personTile'),more=el.classList.contains('epMore');
+  if(up)focusOn(more&&$('.epIntro .personTile')||(tile||more?$('.epResume'):$('.goBack')));
+  else if(down)tile||more||!$('.epIntro .personTile')?focusEpisode():focusOn($('.epIntro .personTile'));
+  else if(!more)focusOn(left?el.previousElementSibling:el.nextElementSibling)
+ }else if(el.classList.contains('epFrench')){
+  if(up)focusOn($('.epResume'));
+  else if(down)focusOn($('.epPlay'));
+  else if(left)focusOn(selected)
  }else if(el.classList.contains('seasonChoice')){
   if(window.innerWidth<=800){
    const next=left?el.previousElementSibling:el.nextElementSibling;
-   if(up)focusIntro();
+   if(up)focusOn($('.epResume'));
    else if(down)focusOn($('.epPlay'));
    else if(next)selectSeason(Number(next.dataset.a.split('-')[1]),false)
   }else if(key===39)selectSeason(Number(el.dataset.a.split('-')[1]),true);
@@ -293,7 +324,7 @@ function episodeKeys(el,key){
   else{
    const next=up?el.previousElementSibling:el.nextElementSibling;
    if(next)selectSeason(Number(next.dataset.a.split('-')[1]),false);
-   else if(up)focusIntro()
+   else if(up)focusOn($('.epResume'))
   }
  }else{
   const row=el.closest('li'),info=el.classList.contains('epInfo');
@@ -302,7 +333,7 @@ function episodeKeys(el,key){
   else{
    const next=down?row.nextElementSibling:row.previousElementSibling;
    if(next)focusOn(info?next.lastElementChild:next.firstElementChild);
-   else if(up)focusIntro()
+   else if(up)focusOn($('.epFrench:not([hidden])')||$('.epResume'))
   }
  }
  return true
@@ -659,10 +690,10 @@ function render(reset=false){
  $$('.seasonScroll,.epScroll').forEach((el,i)=>el.scrollTop=offsetsEp[i]||0);
  window.scrollTo(0,reset?0:y);shade()
 }
-function focusOn(el){if(!el)return;el.focus({preventScroll:true});if(el.closest('header'))return;
+function focusOn(el){if(!el)return;if(el.closest('.epBrowser'))browseEpisodes(true);else if(el.closest('.epIntro'))browseEpisodes(false);el.focus({preventScroll:true});if(el.closest('header'))return;
  if(el.closest('.filmPanel')){focusFilmControl(el);return}
  const rec=el.getBoundingClientRect();
- const area=el.closest('.epScroll,.seasonScroll,.languageList,.tastePanel .chips,.manageRows');
+ const area=el.closest('.epScroll,.seasonScroll,.epIntro .team,.languageList,.tastePanel .chips,.manageRows');
  if(area){
   const box=area.getBoundingClientRect(),margin=10;
   if(rec.top<box.top+margin)area.scrollTop+=rec.top-box.top-margin;
@@ -729,7 +760,7 @@ function originNote(){
  const items=uniqueShows(films),missing=items.filter(f=>!originCodes(f.country).length&&!originCodes(f.language).length).length;
  return missing?'<p class="muted originNote">Pays et langue d’origine absents pour '+missing+' titre'+(missing>1?'s':'')+' sur '+items.length+' : impossible de les classer en Français ou Coréen.</p>':''
 }
-let hiddenFromPrefs=false;
+let hiddenFromPrefs=false,tmdbFrom='';
 function manualTitles(){return Array.from(new Set(user.hide)).reverse().map(by).filter(Boolean)}
 function hiddenButton(){return btn('hidden',icon('hide')+'Films masqués ('+manualTitles().length+')')}
 function listView(kind,title,sub,rows,empty,extra,index){
@@ -820,7 +851,7 @@ function navigate(a){
 function back(){
  if(mode==='profiles'&&!user)return;
  if(mode==='language'){preferencePanel(languageColumn);return}
- if(mode==='sources'||mode==='tmdb'||(mode==='hidden'&&hiddenFromPrefs)){
+ if(mode==='sources'||mode==='tmdb'&&tmdbFrom||(mode==='hidden'&&hiddenFromPrefs)){
   const origin=mode;preferencePanel(0);focusOn($('.tastePanel [data-a="'+origin+'"]'));return
  }
  if(mode==='person'){returnToFilm();return}
@@ -838,7 +869,7 @@ document.addEventListener('click',e=>{
  if(['home','films','series','list','search'].includes(a)){navigate(a);return}
  if(b.dataset.a==='next-episode'){playNext(active);return}
  switch(a){
- case 'person':personView(i);break;
+ case 'person':if(mode!=='person')personFrom=mode;if(!mode)active=seriesSheet(shownEpisodes());personView(i);break;
 
  case 'likeperson':{const p=credits(active)[currentPerson];if(!p)break;togglePerson(p.name);save();render();personView(currentPerson,'[data-a="likeperson"]');notify('Recommandations mises à jour');break}
  case 'returnfilm':returnToFilm();break;
@@ -846,6 +877,9 @@ document.addEventListener('click',e=>{
  case 'copie':window.PoloSync();break;
  case 'show':openSeries(by(i),b);break;
  case 'returnshows':leaveSeries();break;
+ case 'serieslist':toggleSeries('list',a);break;
+ case 'serieslike':toggleSeries('like',a);break;
+ case 'showepisodes':focusEpisode();break;
  case 'season':selectSeason(i,true);break;
  case 'episode':play(by(i));break;
  case 'exit':window.tizen.application.getCurrentApplication().exit();break;
@@ -861,7 +895,7 @@ document.addEventListener('click',e=>{
  case 'restore':restoreTitles(i,b);break;
  case 'unhide':restoreTitles(null,b);break;
  case 'sources':sources();break;
- case 'tmdb':tmdbPanel();break;
+ case 'tmdb':tmdbFrom=mode;tmdbPanel();break;
  case 'tmdbsave':saveTmdbKey();break;
  case 'tmdbforget':forgetTmdbKey();break;
  case 'language':chooseLanguage(i);break;
