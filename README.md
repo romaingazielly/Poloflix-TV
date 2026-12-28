@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.10
+# Poloflix TV 0.9.11
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
@@ -22,11 +22,15 @@ Avec les flèches, sélectionne un profil puis valide avec OK. La TV mémorise l
 
 En l’absence de mesure ou de durée fournie par le serveur, la TV peut utiliser la reprise de lecture. Elle écarte les moyennes des séries et les durées de moins d’une heure provenant uniquement des anciennes fiches. Ces durées apparaissent dès que la TV peut les vérifier. Un fichier incomplet ou dont les métadonnées sont fausses peut toujours donner une durée incorrecte.
 
+## Commandes du lecteur
+
+Barre masquée, OK met en pause et les flèches gauche et droite déplacent la lecture de 10 secondes. Haut ou bas affiche la barre. Quand elle est visible, gauche et droite passent d’un bouton à l’autre. Haut mène à la barre de temps, où gauche et droite déplacent la lecture, puis à « Fermer ». La sélection apparaît en blanc.
+
 ## Fin de lecture et épisode suivant
 
 Un film ou un épisode est considéré comme vu à partir de 95 % de sa durée. Il quitte alors « Reprendre la lecture ». Les titres quittés au générique avec une version précédente sont corrigés au lancement.
 
-À la fin d’un épisode, la TV propose le suivant et le lance après 10 secondes. Retour ou « Arrêter » ramène aux épisodes. Pendant les 40 dernières secondes, OK passe directement à la suite. Après trois enchaînements sans utiliser la télécommande, la TV attend une confirmation. Un épisode hors-série n’enchaîne pas sur la saison 1.
+À la fin d’un épisode, la TV propose le suivant et le lance après 10 secondes. Retour ou « Arrêter » ramène aux épisodes. Pendant les 40 dernières secondes, OK passe directement à la suite si la barre du lecteur est masquée. Après trois enchaînements sans utiliser la télécommande, la TV attend une confirmation. Un épisode hors-série n’enchaîne pas sur la saison 1.
 
 « Reprendre la lecture » affiche l’épisode en cours d’une série ou celui qui suit le dernier épisode vu.
 
@@ -42,7 +46,7 @@ La rubrique « Sources » des préférences regroupe les références des extrai
 
 Dans « Qui regarde ? », ouvre les préférences du profil actif. Sélectionne les langues audio et de sous-titres, les genres puis « Enregistrer ». Les réglages initiaux sont « Automatique » pour le son et « Désactivés » pour les sous-titres. Le choix « Version originale » dépend de la langue indiquée dans la fiche. Si la langue souhaitée est absente ou non identifiée, la TV conserve son audio ou laisse les sous-titres désactivés.
 
-Pendant la lecture, appuie sur la flèche haut ou bas, passe à la colonne « Sous-titres » avec la flèche droite, puis valide la piste avec OK. Le choix s’applique immédiatement et le menu se ferme. Retour ferme le menu sans changement. Le choix manuel est mémorisé par vidéo et par profil. Modifier une langue par défaut réinitialise uniquement les choix manuels de cette catégorie pour le profil actif.
+Pendant la lecture, appuie sur la flèche bas pour afficher la barre, sélectionne « Audio et sous-titres » avec la flèche droite et valide avec OK. Dans le menu, passe à la colonne « Sous-titres » avec la flèche droite, puis valide la piste avec OK. Le choix s’applique immédiatement et le menu se ferme. Retour ferme le menu sans changement. Le choix manuel est mémorisé par vidéo et par profil. Modifier une langue par défaut réinitialise uniquement les choix manuels de cette catégorie pour le profil actif.
 
 La TV essaie le lecteur Samsung AVPlay. Si celui-ci est indisponible, Poloflix peut lire les pistes d’un MKV directement dans TizenBrew. Le traitement local ne modifie aucun fichier. La mention « MKV » et le nombre de pistes apparaissent au bas du menu si le service a reconnu le fichier. Le changement audio peut nécessiter un bref rechargement à la même position. Si la TV ne lit pas la nouvelle piste (DTS ou TrueHD par exemple), Poloflix revient à la précédente après 12 secondes et l’indique au bas du menu. Il ne convertit pas les codecs audio et vidéo.
 
@@ -52,7 +56,7 @@ Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » 
 
 ## Détection de la Freebox
 
-La version 0.9.10 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+La version 0.9.11 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
 La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. Un échec de détection ne permet pas de conclure que celui-ci est désactivé.
 
@@ -75,7 +79,7 @@ La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adres
 
 ## Démarrage du service
 
-La version 0.9.10 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+La version 0.9.11 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
 
 ## Tests

@@ -395,10 +395,38 @@ window.lecteur=(()=>{
    if(c!==col)point(s,list.find(b=>b.getAttribute('aria-checked')==='true')||list[0])
   }
  }
- function dismiss(s){s.cursor=null;$('.tracks').hidden=true;$('.player').classList.remove('menuOpen');$('.playKey').focus();show(s)}
+ function dismiss(s){s.cursor=null;$('.tracks').hidden=true;$('.player').classList.remove('menuOpen');aim(s,$('.languages'));show(s)}
  function show(s){
   clearTimeout(s.timer);$('.player').classList.remove('sleep');
-  if(!s.paused&&$('.tracks').hidden&&s.ready)s.timer=setTimeout(()=>{if(s===session){$('.player').classList.add('sleep');$('.playKey').focus()}},4500)
+  if(!s.paused&&$('.tracks').hidden&&s.ready)s.timer=setTimeout(()=>{if(s===session){$('.player').classList.add('sleep');aim(s,$('.nextHint').hidden?$('.playKey'):$('.nextHint'))}},4500)
+ }
+ // Comme dans le menu des pistes, la sélection de la barre ne dépend pas du focus.
+ function aim(s,el){
+  if(!el)return;
+  if(s.spot)s.spot.classList.remove('sel');
+  s.spot=el;el.classList.add('sel');el.focus({preventScroll:true})
+ }
+ // Barre masquée : OK met en pause, gauche et droite déplacent la lecture.
+ // Barre visible : les flèches parcourent les boutons, la barre de temps et Fermer.
+ function barKey(s,k,asleep){
+  const hint=$('.nextHint'),line=$('.timeline'),play=$('.playKey'),close=$('.player .close');
+  const step=k===37?-10:10;
+  if(asleep){
+   if(k===13){if(s.spot===hint&&!hint.hidden)skip(s);else{aim(s,play);togglePlay(s)}}
+   else if(k===37||k===39){aim(s,line);jump(s,s.currentTime+step)}
+   else aim(s,play);
+   return
+  }
+  const buttons=$$('.playerBtns button:not(:disabled)'),i=buttons.indexOf(s.spot);
+  if(k===13){if(s.spot===line)togglePlay(s);else s.spot.click()}
+  else if(k===9)aim(s,buttons[(i+1)%buttons.length]);
+  else if(k===37||k===39){
+   if(s.spot===line)jump(s,s.currentTime+step);
+   else if(i>=0)aim(s,buttons[i+(k===37?-1:1)])
+  }else{
+   const levels=[close,hint,line,i>=0?s.spot:play].filter(x=>!x.hidden);
+   aim(s,levels[levels.indexOf(s.spot)+(k===38?-1:1)])
+  }
  }
  function update(s){
   if(session!==s||!s.ready||s.swap)return;
@@ -415,12 +443,13 @@ window.lecteur=(()=>{
    if(!s.paused&&!s.seeking&&Date.now()-s.saved>5000){remember(s);s.saved=Date.now()}
   }catch(e){}
  }
- // Dans les 40 dernières secondes, OK lance directement l'épisode suivant.
+ // Dans les 40 dernières secondes, OK lance l'épisode suivant si la barre est masquée.
  function offer(s){
   const left=s.duration-s.currentTime;
   const near=!!s.next&&!s.swap&&s.duration>300&&left<=40&&!s.paused&&$('.tracks').hidden;
   $('.nextHint').hidden=!near;
-  return near
+  if(near&&$('.player').classList.contains('sleep')&&s.spot!==$('.nextHint'))aim(s,$('.nextHint'));
+  if(!near&&s.spot===$('.nextHint'))aim(s,$('.playKey'))
  }
  function skip(s){
   s.ended=true;remember(s,true);
@@ -485,13 +514,12 @@ window.lecteur=(()=>{
   const src=new URL(api(f.url),location.href).href;
   document.body.classList.add('projection');
   modal('video',(av?'<object type="application/avplayer" id="av"></object>':'<video playsinline></video>')+
-   '<button class="btn nextHint" data-a="suivant" hidden>'+icon('play')+'OK · Épisode suivant</button><div class="subtitles" hidden dir="auto"></div><div class="playStatus" role="status">Ouverture de la vidéo…</div><div class="transport"><strong>'+esc(f.title)+'</strong>'+
-   '<div class="scrub"><span class="timeNow">00:00</span><div class="timeline"><i></i></div><span class="timeEnd">00:00</span></div>'+
+   '<button class="btn nextHint" data-a="suivant" hidden>'+icon('play')+'Épisode suivant</button><div class="subtitles" hidden dir="auto"></div><div class="playStatus" role="status">Ouverture de la vidéo…</div><div class="transport"><strong>'+esc(f.title)+'</strong>'+
+   '<div class="scrub"><span class="timeNow">00:00</span><div class="timeline" tabindex="-1" role="slider" aria-label="Position"><i></i></div><span class="timeEnd">00:00</span></div>'+
    '<div class="playerBtns">'+btn('moins','−10 s')+btn('marche','Lecture','btn primary playKey')+btn('plusdix','+10 s')+
-   btn('langues','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v14h-6l-3 3-3-3H3zM6 10h5m2 0h5M6 14h12"/></svg>Audio et sous-titres','btn languages')+
-   (av?'':btn('plein','Plein écran'))+'</div></div><div class="tracks" hidden></div>','player','.playKey');
+   btn('langues','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v14h-6l-3 3-3-3H3zM6 10h5m2 0h5M6 14h12"/></svg>Audio et sous-titres','btn languages')+'</div></div><div class="tracks" hidden></div>','player','.playKey');
   s.caption=$('.player .subtitles');
-  $('.languages').disabled=true;
+  $('.languages').disabled=true;aim(s,$('.playKey'));
   const end=()=>{if(s===session){s.ended=true;remember(s,true);if(s.next){stop();offerNext(s.next)}else back()}};
   function failed(){
    if(s!==session)return;
@@ -548,8 +576,7 @@ window.lecteur=(()=>{
    }
    s.av=av;s.key='tv:'+f.url;
    if(!$('#av')){
-    $('.player video').outerHTML='<object type="application/avplayer" id="av"></object>';
-    const full=$('.player [data-a="plein"]');if(full)full.remove()
+    $('.player video').outerHTML='<object type="application/avplayer" id="av"></object>'
    }
    startSamsung()
   }
@@ -590,29 +617,25 @@ window.lecteur=(()=>{
    case 'piste':choose(s,+b.dataset.col,+b.dataset.index);break;
    case 'langues':openSheet(s);break;
    case 'marche':togglePlay(s);break;
-   case 'moins':case 'plusdix':jump(s,s.currentTime+(b.dataset.a==='moins'?-10:10));break;
-   case 'plein':if(document.fullscreenElement)document.exitFullscreen();else if($('.player').requestFullscreen)$('.player').requestFullscreen().catch(()=>{});break
+   case 'moins':case 'plusdix':jump(s,s.currentTime+(b.dataset.a==='moins'?-10:10));break
   }
  },true);
  document.addEventListener('keydown',e=>{
   const s=session,k=e.keyCode;if(!s||![8,9,13,19,27,32,37,38,39,40,412,413,415,417,10009,10252].includes(k))return;
   e.preventDefault();e.stopImmediatePropagation();document.body.classList.add('keys');
-  const el=document.activeElement,menu=!$('.tracks').hidden;
+  const menu=!$('.tracks').hidden,asleep=$('.player').classList.contains('sleep');
   show(s);
   if([8,27,10009].includes(k)){if(menu)dismiss(s);else back();return}
   if(k===413){back();return}
-  if([32,19,415,10252].includes(k)){togglePlay(s,k===19?false:k===415?true:undefined);return}
-  if(k===13&&menu&&s.cursor){if(!e.repeat)s.cursor.click();return}
-  if(k===13&&!menu&&s.ready&&offer(s)){if(!e.repeat)skip(s);return}
+  if([32,19,415,10252].includes(k)){if(!e.repeat)togglePlay(s,k===19?false:k===415?true:undefined);return}
   if(k===13&&e.repeat)return;
-  if(k===13){if(el&&el.closest('.player')&&el.tagName==='BUTTON')el.click();else togglePlay(s);return}
   if(menu){
-   if(s.cursor&&k>=37&&k<=40)menuKey(s,k);
+   if(k===13&&s.cursor)s.cursor.click();
+   else if(s.cursor&&k>=37&&k<=40)menuKey(s,k);
    return
   }
-  if(k===38||k===40){openSheet(s);return}
-  if(k===9){const buttons=$$('.playerBtns button:not(:disabled)');buttons[(buttons.indexOf(el)+1)%buttons.length].focus();return}
-  jump(s,s.currentTime+([37,412].includes(k)?-10:10))
+  if(k===412||k===417){aim(s,$('.timeline'));jump(s,s.currentTime+(k===412?-10:10));return}
+  barKey(s,k,asleep)
  },true);
  document.addEventListener('mousemove',()=>{if(session)show(session)});
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&session&&session.ready){togglePlay(session,false);remember(session)}});
