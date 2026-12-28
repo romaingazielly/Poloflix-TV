@@ -26,13 +26,14 @@ window.lecteur=(()=>{
  function releaseMKV(s){
   if(!s.mkv)return;
   mkRequest('fermer/'+s.mkv.key).catch(()=>{});
-  clearInterval(s.sync);clearInterval(s.display);clearTimeout(s.loadLimit);
+  clearInterval(s.sync);clearInterval(s.display);clearTimeout(s.loadLimit);clearTimeout(s.restart);
+  s.video.ontimeupdate=null;s.video.muted=false;
   clearCaption(s);s.mkv=null
  }
  function mkRows(s){
   const build=(t,i)=>{
    const row=track(t.number,{language:t.lang,label:t.name},i);
-   row.extra=[t.forced?'Forcés':'',t.name||t.codec.replace(/^(A_|S_TEXT\/)/,'')].filter(Boolean).join(' · ');
+   row.extra=[t.forced?'Forcés':'',t.name,codecName(t.codec)].filter(Boolean).join(' · ');
    return row
   };
   s.rows=[s.mkv.audio.map(build),[{index:-1,title:'Désactivés'},...s.mkv.subs.map(build)]];
@@ -56,34 +57,68 @@ window.lecteur=(()=>{
    if(s===session&&s.mkv&&s.fetching===id&&s.pick[1]===index){s.lines=rows;paintMKV(s)}
   }catch(e){}finally{if(s.fetching===id)s.fetching=null}
  }
+ const audioCodecs={A_DTS:'DTS',A_TRUEHD:'TrueHD',A_AC3:'Dolby Digital',A_EAC3:'Dolby Digital+',A_AAC:'AAC',A_FLAC:'FLAC',A_OPUS:'Opus',A_VORBIS:'Vorbis','A_MPEG/L3':'MP3'};
+ const codecName=codec=>audioCodecs[codec]||audioCodecs[String(codec).split('/')[0]]||String(codec).replace(/^(A_|S_TEXT\/)/,'');
+ function hideNativeText(v){
+  // Les anciennes pistes natives ne doivent pas doubler notre texte.
+  Array.from(v.textTracks||[]).forEach(t=>{if(['subtitles','captions'].includes(t.kind))t.mode='disabled'})
+ }
  function playMKV(s,index,position,paused){
-  const v=s.video;
+  const v=s.video,turn=s.turn=(s.turn||0)+1;
   const target=bridge+'/film/'+s.mkv.key+'/'+index+'.mkv';
-  const swap=s.ready;
+  const current=()=>s===session&&s.mkv&&s.turn===turn;
   s.audioNo=index;
-  if(swap){
-   s.swap={position,paused};clearCaption(s);
-   $('.playStatus').textContent='Changement de piste audio…'
+  clearTimeout(s.loadLimit);clearTimeout(s.restart);
+  if(!s.ready){
+   s.loadLimit=setTimeout(()=>{if(current())s.direct()},15000);
+   v.onloadedmetadata=()=>{
+    if(!current())return;
+    clearTimeout(s.loadLimit);s.goodAudio=index;hideNativeText(v);ready(s)
+   };
+   v.onerror=()=>{if(current())s.direct()};
+   v.src=target;v.play().catch(()=>{});
+   return
   }
-  clearTimeout(s.loadLimit);
-  s.loadLimit=setTimeout(()=>{if(s===session&&s.mkv)s.direct()},15000);
-  v.onloadedmetadata=()=>{
-   if(session!==s||!s.mkv||s.audioNo!==index)return;
-   clearTimeout(s.loadLimit);
-   // Les anciennes pistes natives ne doivent pas doubler notre texte.
-   Array.from(v.textTracks||[]).forEach(t=>{if(['subtitles','captions'].includes(t.kind))t.mode='disabled'});
-   if(swap){
+  // Libérer le décodeur, relancer la vidéo comme à l'ouverture, puis revenir
+  // à la position une fois les images en route.
+  s.swap={position,paused};clearCaption(s);
+  $('.playStatus').textContent='Changement de piste audio…';
+  function failed(){
+   if(!current())return;
+   const swap=s.swap;
+   if(index===s.goodAudio){s.direct();return}
+   const row=s.rows[0].find(t=>t.index===index),pair=user.pistes[s.key];
+   if(pair&&pair[0]===index){pair[0]=null;save()}
+   s.pick[0]=s.goodAudio;markSelected(s);
+   s.failure='Piste refusée : '+(row?[row.title,row.extra].filter(Boolean).join(' · '):index);
+   notify('La TV ne lit pas cette piste audio. Retour à la précédente.');
+   playMKV(s,s.goodAudio,swap.position,swap.paused)
+  }
+  s.loadLimit=setTimeout(failed,12000);
+  v.onerror=v.onloadedmetadata=v.ontimeupdate=null;
+  v.pause();v.removeAttribute('src');v.load();
+  s.restart=setTimeout(()=>{
+   if(!current())return;
+   let from=-1;
+   v.muted=true;
+   v.onerror=failed;
+   v.onloadedmetadata=()=>hideNativeText(v);
+   v.ontimeupdate=()=>{
+    if(!current()||v.seeking||v.currentTime<=0)return;
+    if(from<0){
+     from=position>1?Math.max(0,Math.min(position,v.duration-3)):0;
+     if(from){v.currentTime=from;return}
+    }
+    if(v.currentTime<=from+.1||!v.videoWidth)return;
+    clearTimeout(s.loadLimit);v.ontimeupdate=null;v.muted=false;
+    const pause=s.swap.paused;
+    s.goodAudio=index;s.swap=null;
+    if(pause)v.pause();
     $('.playStatus').textContent='';
-    if(position>0&&position<v.duration)v.currentTime=position;
-    s.swap=null;
-    if(!paused)v.play().catch(()=>{});
     update(s);syncMKV(s);show(s)
-   }else ready(s)
-  };
-  v.onerror=()=>{if(s===session&&s.mkv&&s.audioNo===index)s.direct()};
-  v.src=target;
-  if(swap||paused)v.load();
-  else v.play().catch(()=>{})
+   };
+   v.src=target;v.play().catch(()=>{})
+  },250)
  }
  async function tryMKV(s,src){
   if(!window.poloMKV||!(/\.(mkv|webm)(?:$|[?#])/i.test(s.f.file||'')||/\.(mkv|webm)(?:$|[?#])/i.test(src)||!/[.](mp4|mov|avi|m4v|ts|m2ts|flv|wmv|mpg|mpeg)$/i.test(s.f.file||'')))return false;
@@ -114,7 +149,7 @@ window.lecteur=(()=>{
  }
  function playerStatus(s){
   const audio=s.rows[0].length,subs=s.rows[1].length-1;
-  if(s.mkv)return 'MKV · '+audio+' audio · '+subs+' sous-titre'+(subs>1?'s':'')+(s.mkv.images?' · '+s.mkv.images+' non pris en charge':'');
+  if(s.mkv)return 'MKV · '+audio+' audio · '+subs+' sous-titre'+(subs>1?'s':'')+(s.mkv.images?' · '+s.mkv.images+' non pris en charge':'')+(s.failure?' · '+s.failure:'');
   const name=s.av?'Samsung AVPlay':'Navigateur · '+s.reason;
   return name+' · '+audio+' audio · '+subs+' sous-titre'+(subs>1?'s':'')
  }
@@ -170,7 +205,10 @@ window.lecteur=(()=>{
   const value=user.languages[c];
   const wanted=value==='Version originale'?originalLanguage(s.f):value;
   if(!wanted||value===languageOptions[c][0])return null;
-  const row=s.rows[c].find(t=>t.title===wanted);
+  const rows=s.rows[c].filter(t=>t.title===wanted);
+  // À langue égale, éviter les formats que beaucoup de TV Samsung ne décodent pas.
+  const heavy=t=>s.mkv&&!c&&s.mkv.audio.some(a=>a.number===t.index&&/^A_(DTS|TRUEHD)/.test(a.codec));
+  const row=rows.find(t=>!heavy(t))||rows[0];
   return row?row.index:null
  }
  function restoreTrack(s,c){
@@ -282,7 +320,7 @@ window.lecteur=(()=>{
    if(s.rows[c].some(t=>t.index===before[c]))s.pick[c]=before[c];
    if(s.pendingTrack[c]&&JSON.stringify(old[c])!==JSON.stringify(s.rows[c]))restoreTrack(s,c)
   }
-  if(!$('.tracks').hidden&&JSON.stringify(old)!==JSON.stringify(s.rows))renderSheet(s,document.activeElement)
+  if(!$('.tracks').hidden&&JSON.stringify(old)!==JSON.stringify(s.rows))renderSheet(s,s.cursor)
  }
  function apply(s,col,index,retry=false){
   if(!s.rows[col].some(t=>t.index===index))return false;
@@ -338,9 +376,26 @@ window.lecteur=(()=>{
    '<div class="trackFoot"><span>'+esc(playerStatus(s))+'</span></div>';
   panel.hidden=false;$('.player').classList.add('menuOpen');show(s);
   const same=previous&&Array.from(panel.querySelectorAll('button')).find(b=>b.dataset.a===previous.dataset.a&&b.dataset.col===previous.dataset.col&&b.dataset.index===previous.dataset.index);
-  (same||$('.tracks [aria-checked="true"]')||panel.querySelector('button')).focus()
+  point(s,same||$('.tracks [aria-checked="true"]')||panel.querySelector('button'))
  }
- function dismiss(s){$('.tracks').hidden=true;$('.player').classList.remove('menuOpen');$('.playKey').focus();show(s)}
+ // La sélection du menu ne dépend pas du focus, que la TV peut perdre.
+ function point(s,b){
+  if(!b)return;
+  if(s.cursor)s.cursor.classList.remove('sel');
+  s.cursor=b;b.classList.add('sel');b.focus({preventScroll:true});
+  const area=b.closest('section'),box=area.getBoundingClientRect(),r=b.getBoundingClientRect();
+  if(r.top<box.top+8)area.scrollTop+=r.top-box.top-8;
+  else if(r.bottom>box.bottom-8)area.scrollTop+=r.bottom-box.bottom+8
+ }
+ function menuKey(s,k){
+  const col=Number(s.cursor.dataset.col),rows=c=>$$('.tracks [data-col="'+c+'"]'),here=rows(col);
+  if(k===38||k===40)point(s,here[here.indexOf(s.cursor)+(k===38?-1:1)]);
+  else{
+   const c=k===37?0:1,list=rows(c);
+   if(c!==col)point(s,list.find(b=>b.getAttribute('aria-checked')==='true')||list[0])
+  }
+ }
+ function dismiss(s){s.cursor=null;$('.tracks').hidden=true;$('.player').classList.remove('menuOpen');$('.playKey').focus();show(s)}
  function show(s){
   clearTimeout(s.timer);$('.player').classList.remove('sleep');
   if(!s.paused&&$('.tracks').hidden&&s.ready)s.timer=setTimeout(()=>{if(s===session){$('.player').classList.add('sleep');$('.playKey').focus()}},4500)
@@ -360,7 +415,7 @@ window.lecteur=(()=>{
   }catch(e){}
  }
  function jump(s,t){
-  if(!s.ready||!Number.isFinite(s.duration)||s.duration<=1)return;
+  if(!s.ready||s.swap||!Number.isFinite(s.duration)||s.duration<=1)return;
   t=Math.min(s.duration-.6,Math.max(.1,t));
   try{
    if(s.av){
@@ -375,6 +430,7 @@ window.lecteur=(()=>{
  function togglePlay(s,play){
   if(!s.ready)return;
   try{
+   if(s.swap){s.swap.paused=play===undefined?!s.swap.paused:!play;return}
    if(play===undefined)play=s.paused;
    if(s.av){if(play)s.av.play();else s.av.pause()}
    else if(play)s.video.play().catch(()=>{});else s.video.pause();
@@ -442,6 +498,7 @@ window.lecteur=(()=>{
   async function html(){
    const v=s.video=$('.player video');s.key='web:'+f.url;
    v.onplay=v.onpause=()=>{if(session===s){update(s);show(s)}};
+   v.onended=()=>{if(!s.swap)end()};
    s.direct=()=>{
     if(s!==session)return;
     const pos=s.swap?s.swap.position:s.currentTime;
@@ -532,14 +589,11 @@ window.lecteur=(()=>{
   if([8,27,10009].includes(k)){if(menu)dismiss(s);else back();return}
   if(k===413){back();return}
   if([32,19,415,10252].includes(k)){togglePlay(s,k===19?false:k===415?true:undefined);return}
+  if(k===13&&menu&&s.cursor){if(!e.repeat)s.cursor.click();return}
   if(k===13){if(el&&el.closest('.player')&&el.tagName==='BUTTON')el.click();else togglePlay(s);return}
   if(menu){
-   const col=Number(el.dataset.col),rows=c=>$$('.tracks [data-col="'+c+'"]'),here=rows(col);
-   let next;
-   if(k===37||k===39)next=rows(k===37?0:1).find(b=>b.getAttribute('aria-checked')==='true');
-   else if(k===38)next=here.length?here[Math.max(here.indexOf(el)-1,0)]:$('.tracks [aria-checked="true"]');
-   else next=here[here.indexOf(el)+1];
-   if(next){next.focus();next.scrollIntoView({block:'nearest'})}return
+   if(s.cursor&&k>=37&&k<=40)menuKey(s,k);
+   return
   }
   if(k===38||k===40){openSheet(s);return}
   if(k===9){const buttons=$$('.playerBtns button:not(:disabled)');buttons[(buttons.indexOf(el)+1)%buttons.length].focus();return}
