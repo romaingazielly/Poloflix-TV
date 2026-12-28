@@ -6,23 +6,62 @@ on:
       - 'package.json'
       - 'app/**'
       - 'service*.js'
+      - 'mkv*.js'
       - '.github/workflows/actualiser.yml'
   workflow_dispatch:
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: diffusion-poloflix-tv
   cancel-in-progress: false
 jobs:
   cache:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
-      - name: Rafraîchir les deux noms de module TizenBrew
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Vérifier les fichiers de la révision ouverte par la TV
         shell: bash
         run: |
           set -euo pipefail
-          for suffix in '@main' ''; do
-            path="gh/romaingazielly/Poloflix-TV${suffix}/package.json"
-            curl --fail --silent --show-error --retry 2 --max-time 25 "https://purge.jsdelivr.net/$path" |
-              jq -e --arg key "/$path" '.status == "finished" and (.paths[$key].providers | length > 0 and all(. == true))'
+          version=$(jq -er '.version' package.json)
+          grep -Fq "<title>Poloflix $version</title>" app/run.html
+          grep -Fq "window.POLO_VERSION='$version'" app/collection.js
+          base="https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@$GITHUB_SHA"
+          for file in package.json app/{start.html,demarrage.js,run.html,collection.js,app.js,cinema.js,lecteur.js,style.css,cinema.css,lecteur.css,sync.css} service091.js mkv098.js; do
+            echo "Vérification de $file"
+            curl -fsS --retry 3 --retry-all-errors --max-time 25 "$base/$file" -o "$RUNNER_TEMP/copie"
+            cmp "$file" "$RUNNER_TEMP/copie"
           done
+          echo "Poloflix $version · fichiers vérifiés pour $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Actualiser la version affichée par la tuile TizenBrew
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          for suffix in '@main' ''; do
+            path="/gh/$GITHUB_REPOSITORY$suffix/package.json"
+            if curl -fsS --max-time 20 "https://cdn.jsdelivr.net$path" -o "$RUNNER_TEMP/tuile" && cmp -s package.json "$RUNNER_TEMP/tuile"; then
+              echo "Déjà à jour · $path" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            result="$RUNNER_TEMP/purge.json"
+            if ! code=$(curl -sS --max-time 25 -o "$result" -w '%{http_code}' "https://purge.jsdelivr.net$path"); then
+              echo "::error::Impossible de contacter jsDelivr pour $path"
+              failed=1
+              continue
+            fi
+            if [[ "$code" == 429 ]] || { [[ "$code" == 200 ]] && jq -e --arg key "$path" '.paths[$key].throttled == true' "$result" >/dev/null; }; then
+              message="Limite temporaire de jsDelivr pour $path. La tuile peut afficher une ancienne version. La révision de la TV a été vérifiée."
+              echo "::warning::$message"
+              echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            elif [[ "$code" == 200 ]] && jq -e --arg key "$path" '.status == "finished" and (.paths[$key].providers | type == "object" and length > 0 and all(. == true))' "$result" >/dev/null; then
+              echo "Rafraîchissement accepté · $path" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Réponse de purge inattendue pour $path (HTTP $code)"
+              failed=1
+            fi
+          done
+          exit "$failed"
