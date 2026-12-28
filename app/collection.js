@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.7';
+ window.POLO_VERSION='0.9.8';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -335,7 +335,7 @@
    return (await r.json()).version||''
   }catch(e){return ''}finally{clearTimeout(timer)}
  }
- function recover(){
+ function recover(release=serviceRelease,fileName='service091.js'){
   const listModules=4,startService=6,getStatuses=7;
   if(location.origin!==localOrigin)return Promise.resolve('origine');
   return new Promise(resolve=>{
@@ -372,11 +372,11 @@
       // Aucun ajout ni suppression dans le gestionnaire. Seul le service
       // publié de Poloflix est lancé, jamais une URL fournie par le réseau.
       send(startService,{appName:'Poloflix',packageType:'app',moduleType:'gh',
-       name:serviceRelease.slice(3),fullName:serviceRelease,serviceFile:'service091.js'});
+       name:release.slice(3),fullName:release,serviceFile:fileName});
       clearTimeout(timer);
       timer=setTimeout(check,1200)
      }else if(msg.type===getStatuses&&asked&&Array.isArray(msg.payload)){
-      const own=msg.payload.find(m=>m&&m.name===serviceRelease);
+      const own=msg.payload.find(m=>m&&m.name===release);
       if(!own){finish('attente');return}
       finish(own.hasCrashed?'echec':'actif')
      }
@@ -384,6 +384,21 @@
    }catch(e){finish('canal')}
   })
  }
+ let startingMKV=null;
+ window.poloMKV=async()=>{
+  if(location.origin!==localOrigin)throw Error('service');
+  if(await health(18551)==='0.9.8')return;
+  if(!startingMKV)startingMKV=(async()=>{
+   const release=serviceRepo+'@ef50f1b0898b4d1497a57acb493638beacc54dc9';
+   const pending=recover(release,'mkv098.js');
+   for(let i=0;i<24;i++){
+    await delay(350);
+    if(await health(18551)==='0.9.8')return
+   }
+   await pending;throw Error('service')
+  })().finally(()=>{startingMKV=null});
+  return startingMKV
+ };
  async function connect(){
   if(await health(18550)===serviceVersion)return;
   await delay(400);

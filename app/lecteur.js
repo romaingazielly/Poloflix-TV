@@ -13,8 +13,108 @@ window.lecteur=(()=>{
   }catch(e){}
   return null
  }
+ const bridge='http://127.0.0.1:18551';
+ async function mkRequest(path,body,ms=3500){
+  const c=new AbortController(),timer=setTimeout(()=>c.abort(),ms);
+  try{
+   const r=await fetch(bridge+'/'+path,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:c.signal,body});
+   const data=await r.json();
+   if(!r.ok)throw Error(data.erreur||'lecture');
+   return data
+  }finally{clearTimeout(timer)}
+ }
+ function releaseMKV(s){
+  if(!s.mkv)return;
+  mkRequest('fermer/'+s.mkv.key).catch(()=>{});
+  clearInterval(s.sync);clearInterval(s.display);clearTimeout(s.loadLimit);
+  clearCaption(s);s.mkv=null
+ }
+ function mkRows(s){
+  const build=(t,i)=>{
+   const row=track(t.number,{language:t.lang,label:t.name},i);
+   row.extra=[t.forced?'Forcés':'',t.name||t.codec.replace(/^(A_|S_TEXT\/)/,'')].filter(Boolean).join(' · ');
+   return row
+  };
+  s.rows=[s.mkv.audio.map(build),[{index:-1,title:'Désactivés'},...s.mkv.subs.map(build)]];
+  for(const rows of s.rows)for(const t of rows)if(rows.some(u=>u!==t&&u.title===t.title&&u.extra===t.extra))t.extra+=' · '+t.index;
+  s.pick=[s.audioNo,-1]
+ }
+ function paintMKV(s){
+  if(s!==session||!s.mkv||s.pick[1]<0||s.video.seeking)return;
+  const time=s.video.currentTime*1000;
+  const line=s.lines.find(t=>t[0]===s.pick[1]&&t[1]<=time&&t[2]>time);
+  const text=line?cleanText(line[3]):'';
+  if(s.caption.textContent!==text)s.caption.textContent=text;
+  s.caption.hidden=!text
+ }
+ async function syncMKV(s){
+  if(s!==session||!s.mkv||s.pick[1]<0||s.fetching)return;
+  const index=s.pick[1],time=Math.floor(s.video.currentTime*1000)||0;
+  const id=s.fetching={};
+  try{
+   const rows=await mkRequest('texte/'+s.mkv.key+'/'+index+'/'+time);
+   if(s===session&&s.mkv&&s.fetching===id&&s.pick[1]===index){s.lines=rows;paintMKV(s)}
+  }catch(e){}finally{if(s.fetching===id)s.fetching=null}
+ }
+ function playMKV(s,index,position,paused){
+  const v=s.video;
+  const target=bridge+'/film/'+s.mkv.key+'/'+index+'.mkv';
+  const swap=s.ready;
+  s.audioNo=index;
+  if(swap){
+   s.swap={position,paused};clearCaption(s);
+   $('.playStatus').textContent='Changement de piste audio…'
+  }
+  clearTimeout(s.loadLimit);
+  s.loadLimit=setTimeout(()=>{if(s===session&&s.mkv)s.direct()},15000);
+  v.onloadedmetadata=()=>{
+   if(session!==s||!s.mkv||s.audioNo!==index)return;
+   clearTimeout(s.loadLimit);
+   // Les anciennes pistes natives ne doivent pas doubler notre texte.
+   Array.from(v.textTracks||[]).forEach(t=>{if(['subtitles','captions'].includes(t.kind))t.mode='disabled'});
+   if(swap){
+    $('.playStatus').textContent='';
+    if(position>0&&position<v.duration)v.currentTime=position;
+    s.swap=null;
+    if(!paused)v.play().catch(()=>{});
+    update(s);syncMKV(s);show(s)
+   }else ready(s)
+  };
+  v.onerror=()=>{if(s===session&&s.mkv&&s.audioNo===index)s.direct()};
+  v.src=target;
+  if(swap||paused)v.load();
+  else v.play().catch(()=>{})
+ }
+ async function tryMKV(s,src){
+  if(!window.poloMKV||!(/\.(mkv|webm)(?:$|[?#])/i.test(s.f.file||'')||/\.(mkv|webm)(?:$|[?#])/i.test(src)||!/[.](mp4|mov|avi|m4v|ts|m2ts|flv|wmv|mpg|mpeg)$/i.test(s.f.file||'')))return false;
+  $('.playStatus').textContent='Lecture des pistes du fichier…';
+  try{
+   await window.poloMKV();
+   if(session!==s)return true;
+   const data=await mkRequest('ouvrir',src,11000);
+   if(session!==s){mkRequest('fermer/'+data.key).catch(()=>{});return true}
+   s.mkv=data;s.key='mkv:'+src;s.lines=[];
+   const first=data.audio.find(t=>t.main)||data.audio[0];
+   s.audioNo=first?first.number:0;
+   mkRows(s);
+   const saved=(user.pistes[s.key]||[])[0];
+   const preferred=data.audio.some(t=>t.number===saved)?saved:defaultTrack(s,0);
+   const v=s.video;
+   v.onseeking=()=>{clearCaption(s);s.lines=[];s.fetching=null};
+   v.onseeked=()=>syncMKV(s);
+   s.sync=setInterval(()=>syncMKV(s),850);
+   s.display=setInterval(()=>paintMKV(s),90);
+   playMKV(s,preferred||s.audioNo,0,false);
+   return true
+  }catch(e){
+   releaseMKV(s);
+   s.reason='MKV · '+({service:'service TV indisponible',plage:'lecture partielle refusée',format:'format non reconnu',entete:'en-tête non lu',adresse:'source incompatible',pistes:'pistes non reconnues'}[e.message]||'lecture directe');
+   return false
+  }
+ }
  function playerStatus(s){
   const audio=s.rows[0].length,subs=s.rows[1].length-1;
+  if(s.mkv)return 'MKV · '+audio+' audio · '+subs+' sous-titre'+(subs>1?'s':'')+(s.mkv.images?' · '+s.mkv.images+' non pris en charge':'');
   const name=s.av?'Samsung AVPlay':'Navigateur · '+s.reason;
   return name+' · '+audio+' audio · '+subs+' sous-titre'+(subs>1?'s':'')
  }
@@ -96,6 +196,7 @@ window.lecteur=(()=>{
   return {index:Number(index),title:title||'Piste '+(n+1),extra:[info.fourCC,channels].filter(Boolean).join(' · ')}
  }
  function list(s){
+  if(s.mkv){mkRows(s);return}
   const audio=[],sub=[{index:-1,title:'Désactivés'}];
   let selected=-1;
   if(s.av){
@@ -124,6 +225,11 @@ window.lecteur=(()=>{
  function expireCaption(s,ms){
   if(session===s&&s.captionEnd&&ms>=s.captionEnd)clearCaption(s)
  }
+ function cleanText(value){
+  return String(value).replace(/<br\s*\/?\s*>|\\[Nn]/gi,'\n')
+   .replace(/<\/?(?:i|b|u|s|font|span|p|c|v|ruby|rt)\b[^>]*>|\{\\[^}]*\}/gi,'')
+   .replace(/&(amp|quot|apos|lt|gt|nbsp|#39);/g,(_,name)=>({amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' ','#39':"'"}[name])).trim();
+ }
  function subtitle(s,duration,value,type){
   if(session!==s||!s.av||!s.overlayText||s.seeking||!s.pick||s.pick[1]<0)return;
   clearCaption(s);
@@ -134,9 +240,7 @@ window.lecteur=(()=>{
    catch(e){notify('Cette piste utilise des images non prises en charge.')}
    return
   }
-  const text=String(value).replace(/<br\s*\/?\s*>|\\[Nn]/gi,'\n')
-   .replace(/<\/?(?:i|b|u|s|font|span|p|c|v|ruby|rt)\b[^>]*>|\{\\[^}]*\}/gi,'')
-   .replace(/&(amp|quot|apos|lt|gt|nbsp|#39);/g,(_,name)=>({amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' ','#39':"'"}[name])).trim();
+  const text=cleanText(value);
   if(!text)return;
   let now=s.currentTime*1000;
   try{const pos=Number(s.av.getCurrentTime());if(Number.isFinite(pos))now=pos}catch(e){}
@@ -168,6 +272,7 @@ window.lecteur=(()=>{
   }
  }
  function refreshTracks(s){
+  if(s.mkv)return;
   if(session!==s||!s.ready)return;
   const before=s.pick,old=s.rows;
   try{list(s)}catch(e){return}
@@ -181,6 +286,15 @@ window.lecteur=(()=>{
  }
  function apply(s,col,index,retry=false){
   if(!s.rows[col].some(t=>t.index===index))return false;
+  if(s.mkv){
+   if(col===0&&s.audioNo!==index){
+    const swap=s.swap||{position:s.video.currentTime,paused:s.video.paused};
+    playMKV(s,index,swap.position,swap.paused)
+   }
+   s.pick[col]=index;
+   if(col===1){clearCaption(s);s.fetching=null;s.lines=[];syncMKV(s)}
+   return true
+  }
   try{
    if(s.av){
     if(col===0){
@@ -209,7 +323,7 @@ window.lecteur=(()=>{
   s.pendingTrack[c]=false;
   const pair=user.pistes[s.key]||[null,null];
   pair[c]=i;user.pistes[s.key]=pair;save();
-  markSelected(s)
+  markSelected(s);dismiss(s)
  }
  function openSheet(s){
   if(!s.ready){s.pendingMenu=true;return}
@@ -221,10 +335,10 @@ window.lecteur=(()=>{
    '<section role="radiogroup" aria-label="'+(c?'Sous-titres':'Audio')+'"><h2>'+(c?'Sous-titres':'Audio')+'</h2>'+
    (rows.length?rows.map(t=>'<button role="radio" data-a="piste" data-col="'+c+'" data-index="'+t.index+'" aria-checked="'+(s.pick[c]===t.index)+'"><span>'+esc(t.title)+(t.extra?'<small>'+esc(t.extra)+'</small>':'')+'</span>'+icon('check')+'</button>').join(''):'<p>Piste par défaut</p>')+
    (c&&rows.length===1?'<p class="noSub">Aucune piste de sous-titres détectée par le lecteur.</p>':'')+'</section>').join('')+'</div>'+
-   '<div class="trackFoot"><span>'+esc(playerStatus(s))+'</span>'+btn('retour','Terminé','btn primary')+'</div>';
+   '<div class="trackFoot"><span>'+esc(playerStatus(s))+'</span></div>';
   panel.hidden=false;$('.player').classList.add('menuOpen');show(s);
   const same=previous&&Array.from(panel.querySelectorAll('button')).find(b=>b.dataset.a===previous.dataset.a&&b.dataset.col===previous.dataset.col&&b.dataset.index===previous.dataset.index);
-  (same||$('.tracks [aria-checked="true"]')||$('.tracks .btn')).focus()
+  (same||$('.tracks [aria-checked="true"]')||panel.querySelector('button')).focus()
  }
  function dismiss(s){$('.tracks').hidden=true;$('.player').classList.remove('menuOpen');$('.playKey').focus();show(s)}
  function show(s){
@@ -232,7 +346,7 @@ window.lecteur=(()=>{
   if(!s.paused&&$('.tracks').hidden&&s.ready)s.timer=setTimeout(()=>{if(s===session){$('.player').classList.add('sleep');$('.playKey').focus()}},4500)
  }
  function update(s){
-  if(session!==s||!s.ready)return;
+  if(session!==s||!s.ready||s.swap)return;
   try{
    if(!s.seeking)s.currentTime=s.av?s.av.getCurrentTime()/1000:s.video.currentTime;
    s.duration=s.av?s.av.getDuration()/1000:s.video.duration;
@@ -275,7 +389,7 @@ window.lecteur=(()=>{
   restoreTrack(s,0);restoreTrack(s,1);
   // Certains fichiers annoncent les pistes après le début de la lecture.
   s.trackTimers=[800,3000,6500].map(ms=>setTimeout(()=>refreshTracks(s),ms));
-  if(s.video)for(const tracks of [s.video.textTracks,s.video.audioTracks])if(tracks)try{tracks.onaddtrack=()=>refreshTracks(s)}catch(e){}
+  if(s.video&&!s.mkv)for(const tracks of [s.video.textTracks,s.video.audioTracks])if(tracks)try{tracks.onaddtrack=()=>refreshTracks(s)}catch(e){}
   update(s);
   const r=user.resume[s.f.id];if(r&&r.t<s.duration)jump(s,r.t);
   s.poll=setInterval(()=>update(s),500);
@@ -286,6 +400,7 @@ window.lecteur=(()=>{
  function stop(){
   const s=session;if(!s)return;
   if(s.ready&&!s.ended&&s.currentTime>.5)remember(s);
+  releaseMKV(s);
   clearCaption(s);session=null;
   for(const id of [...(s.trackTimers||[]),...s.checks])clearTimeout(id);
   if(s.video)for(const tracks of [s.video.textTracks,s.video.audioTracks])if(tracks)try{tracks.onaddtrack=null}catch(e){}
@@ -324,11 +439,30 @@ window.lecteur=(()=>{
    $('.playStatus').textContent='Lecture impossible. Vérifie le format et la connexion à la Freebox. Si elle a redémarré, synchronise à nouveau la TV.';
    show(s)
   }
-  function html(){
+  async function html(){
    const v=s.video=$('.player video');s.key='web:'+f.url;
-   v.onloadedmetadata=()=>ready(s);v.onerror=failed;v.onended=end;
    v.onplay=v.onpause=()=>{if(session===s){update(s);show(s)}};
-   v.src=src;v.play().catch(()=>{if(session===s&&!v.error)show(s)})
+   s.direct=()=>{
+    if(s!==session)return;
+    const pos=s.swap?s.swap.position:s.currentTime;
+    const paused=s.swap?s.swap.paused:false;
+    if(s.mkv)s.reason='MKV · retour à la vidéo originale';
+    releaseMKV(s);s.swap=null;
+    v.onseeking=v.onseeked=null;s.key='web:'+f.url;
+    v.onloadedmetadata=()=>{
+     if(session!==s)return;
+     if(!s.ready)ready(s);
+     else{
+      list(s);restoreTrack(s,0);restoreTrack(s,1);
+      if(pos&&pos<v.duration)v.currentTime=pos;
+      $('.playStatus').textContent='';
+      notify('Retour aux pistes du navigateur')
+     }
+    };
+    v.onerror=failed;v.src=src;
+    if(!paused)v.play().catch(()=>{if(session===s&&!v.error)show(s)})
+   };
+   if(!await tryMKV(s,src))s.direct()
   }
   // Laisser le temps au script Samsung de se charger sans bloquer le catalogue.
   const limit=Date.now()+3500;
@@ -384,7 +518,6 @@ window.lecteur=(()=>{
   switch(b.dataset.a){
    case 'close':back();break;
    case 'piste':choose(s,+b.dataset.col,+b.dataset.index);break;
-   case 'retour':dismiss(s);break;
    case 'langues':openSheet(s);break;
    case 'marche':togglePlay(s);break;
    case 'moins':case 'plusdix':jump(s,s.currentTime+(b.dataset.a==='moins'?-10:10));break;
@@ -405,7 +538,7 @@ window.lecteur=(()=>{
    let next;
    if(k===37||k===39)next=rows(k===37?0:1).find(b=>b.getAttribute('aria-checked')==='true');
    else if(k===38)next=here.length?here[Math.max(here.indexOf(el)-1,0)]:$('.tracks [aria-checked="true"]');
-   else next=here[here.indexOf(el)+1]||$('.tracks .btn');
+   else next=here[here.indexOf(el)+1];
    if(next){next.focus();next.scrollIntoView({block:'nearest'})}return
   }
   if(k===38||k===40){openSheet(s);return}
