@@ -46,9 +46,8 @@ html.nativeTV{background:transparent}
 .player.menuOpen .transport{opacity:0;pointer-events:none}
 .player .subtitles{
  position:absolute;z-index:2;bottom:32vh;left:6%;right:6%;pointer-events:none;
- font:600 4.35vh/1.26 Arial,sans-serif;text-align:center;white-space:pre-line;
- overflow-wrap:break-word;color:white;text-shadow:0 .06em .12em #000,0 0 .25em #000;
- -webkit-text-stroke:.025em #000
+ font:700 4.35vh/1.26 Arial,sans-serif;text-align:center;white-space:pre-line;
+ overflow-wrap:break-word;color:white;text-shadow:.045em 0 #000,-.045em 0 #000,0 .045em #000,0 -.045em #000,.032em .032em #000,-.032em .032em #000,.032em -.032em #000,-.032em -.032em #000,0 .06em .2em #000
 }
 .player.sleep .subtitles{bottom:7.5vh}
 .player.menuOpen .subtitles{bottom:auto;top:5vh}
@@ -60,3 +59,4 @@ html.nativeTV{background:transparent}
 .timeline.sel{height:.55rem;box-shadow:0 0 0 .16rem #fff}
 .box.nextBox{width:min(44rem,90vw);padding:3rem}
 .nextBox h1{font-size:2.2rem;line-height:1.15;margin:0 0 .5rem}.nextBox .muted{margin:1rem 0 1.4rem}
+.player video::cue{font-weight:700}
