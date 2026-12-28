@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.2';
+ window.POLO_VERSION='0.9.3';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -253,7 +253,14 @@
  pad.forEach(b=>b.onclick=()=>tap(b.getAttribute('data-ip')));
  manual.onclick=editIP;
  const messages={
-  service:'Service TV indisponible. Ferme complètement TizenBrew et rouvre Poloflix sans le désinstaller.',
+  origine:'TV01 · Ouvre Poloflix depuis l’accueil de TizenBrew.',
+  canal:'TV02 · TizenBrew ne répond pas à la demande de démarrage du service.',
+  module:'TV03 · Poloflix ne figure pas dans la liste des modules reçue de TizenBrew.',
+  echec:'TV04 · TizenBrew signale un échec au chargement du service Poloflix.',
+  attente:'TV05 · Le service Poloflix ne répond pas encore. Réessaie l’import dans quelques instants.',
+  actif:'TV06 · TizenBrew indique que le service est chargé mais la liaison locale ne répond pas.',
+  ancien:'TV07 · Seul l’ancien service répond sur la TV.',
+  versionService:'TV08 · Le service TV répond avec une version incompatible.',
   box:'Adresse introuvable. Choisis « Saisir l’adresse de la Freebox » et indique son adresse IPv4 locale.',
   adresse:'Adresse locale incorrecte. Vérifie les quatre nombres et les points.',
   injoignable:'Freebox OS ne répond pas. Vérifie le réseau de la TV ou saisis l’adresse locale de la Freebox.',
@@ -298,37 +305,89 @@
    e.preventDefault();order[Math.min(order.length-1,Math.max(0,i+(e.keyCode<=38?-1:1)))].focus()
   }
  },true);
- // Si une ancienne tuile n'a pas démarré le service, demander à TizenBrew
- // de recharger son catalogue et d'activer uniquement le module déjà installé.
- function refreshService(){
-  if(location.origin!=='http://127.0.0.1:8081')return;
-  const paths=['gh/romaingazielly/Poloflix-TV@main','gh/romaingazielly/Poloflix-TV'];
-  const listModules=4,startService=6;
+ // TizenBrew identifie un service par le nom complet du module, même
+ // si son serviceFile change. Le service compatible a donc une référence
+ // de publication fixe, indépendante de la révision de l’interface.
+ const serviceRepo='gh/romaingazielly/Poloflix-TV';
+ const serviceRelease=serviceRepo+'@487ad24a6ba906871fc8db37de21ffad95408867';
+ const serviceVersion='0.9.1';
+ const localOrigin='http://127.0.0.1:8081';
+ async function health(port){
+  const c=new AbortController(),timer=setTimeout(()=>c.abort(),1100);
   try{
-   const ws=new WebSocket('ws://127.0.0.1:8081');
-   const stop=()=>{try{ws.close()}catch(e){}};
-   const timer=setTimeout(stop,6500);
-   ws.onclose=()=>clearTimeout(timer);
-   ws.onerror=stop;
-   ws.onopen=()=>ws.send(JSON.stringify({type:listModules,payload:true}));
-   ws.onmessage=e=>{
-    try{
-     const r=JSON.parse(e.data);
-     if(r.type!==listModules||!Array.isArray(r.payload))return;
-     const own=paths.map(name=>r.payload.find(m=>m.fullName===name&&m.appName==='Poloflix'&&m.packageType==='app'&&m.serviceFile==='service091.js')).find(Boolean);
-     if(own)ws.send(JSON.stringify({type:startService,payload:own}))
-    }catch(err){}
-    stop()
+   const r=await fetch('http://127.0.0.1:'+port+'/etat',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:c.signal});
+   if(!r.ok)return '';
+   return (await r.json()).version||''
+  }catch(e){return ''}finally{clearTimeout(timer)}
+ }
+ function recover(){
+  const listModules=4,startService=6,getStatuses=7;
+  if(location.origin!==localOrigin)return Promise.resolve('origine');
+  return new Promise(resolve=>{
+   let ws,timer,asked=false,refresh=false;
+   const finish=reason=>{
+    clearTimeout(timer);
+    if(ws){ws.onclose=ws.onerror=ws.onmessage=ws.onopen=null;try{ws.close()}catch(e){}}
+    resolve(reason)
+   };
+   function send(type,payload){
+    try{ws.send(JSON.stringify({type,payload}))}catch(e){finish('canal')}
    }
-  }catch(e){}
+   function check(){
+    send(getStatuses,null);
+    clearTimeout(timer);
+    timer=setTimeout(()=>finish('attente'),3000)
+   }
+   try{
+    ws=new WebSocket('ws://127.0.0.1:8081');
+    timer=setTimeout(()=>finish('canal'),5500);
+    ws.onclose=ws.onerror=()=>finish('canal');
+    ws.onopen=()=>send(listModules,false);
+    ws.onmessage=e=>{
+     let msg;
+     try{msg=JSON.parse(e.data)}catch(err){return}
+     if(msg.type===listModules&&!asked){
+      const isOurs=m=>m&&[serviceRepo,serviceRepo+'@main',serviceRelease].includes(m.fullName)&&
+       m.appName==='Poloflix'&&m.packageType==='app'&&m.moduleType==='gh';
+      if(!Array.isArray(msg.payload)||!msg.payload.some(isOurs)){
+       if(refresh){finish('module');return}
+       refresh=true;send(listModules,true);return
+      }
+      asked=true;
+      // Aucun ajout ni suppression dans le gestionnaire. Seul le service
+      // publié de Poloflix est lancé, jamais une URL fournie par le réseau.
+      send(startService,{appName:'Poloflix',packageType:'app',moduleType:'gh',
+       name:serviceRelease.slice(3),fullName:serviceRelease,serviceFile:'service091.js'});
+      clearTimeout(timer);
+      timer=setTimeout(check,1200)
+     }else if(msg.type===getStatuses&&asked&&Array.isArray(msg.payload)){
+      const own=msg.payload.find(m=>m&&m.name===serviceRelease);
+      if(!own){finish('attente');return}
+      finish(own.hasCrashed?'echec':'actif')
+     }
+    }
+   }catch(e){finish('canal')}
+  })
  }
  async function connect(){
-  for(let n=0;n<10;n++){
-   try{if((await json('etat')).version==='0.9.1')return}catch(e){}
-   if(n===2)refreshService();
-   await delay(800)
+  if(await health(18550)===serviceVersion)return;
+  await delay(400);
+  if(await health(18550)===serviceVersion)return;
+  const legacy=await health(18549)==='0.9';
+  show(legacy?'Ancienne version du service détectée. Mise à niveau…':'Connexion au service Poloflix…');
+  let reason='attente';
+  const launch=recover().then(result=>{reason=result});
+  const until=Date.now()+16500;
+  while(Date.now()<until){
+   await delay(450);
+   const v=await health(18550);
+   if(v===serviceVersion)return;
+   if(v)throw Error('versionService');
+   if(['origine','module','echec'].includes(reason))break
   }
-  throw Error('service')
+  await launch;
+  if(await health(18550)===serviceVersion)return;
+  throw Error(legacy&&reason==='attente'?'ancien':reason)
  }
  async function fromDisk(){
   show('Connexion à la Freebox…');
