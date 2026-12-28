@@ -16,7 +16,8 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 @keyframes fadeout{to{opacity:0;visibility:hidden}}
 @media(prefers-reduced-motion:reduce){.opening{display:none}}
 @media(max-width:680px){header .brand{display:flex;font-size:1rem;margin:0}.brand span{display:none}.brand img{width:2.12rem;height:2.12rem}header{gap:2.5vw;font-size:.79rem}}@media(max-width:380px){header{font-size:.72rem;gap:2.15vw}}
-#progress{position:fixed;bottom:1.4rem;right:var(--edge);z-index:7;color:white;background:#21181af5;border:1px solid #ffffff25;border-radius:.7rem;padding:.65rem 1rem;font-size:.88rem;pointer-events:none}.welcome{display:block;width:5.7rem;border-radius:22%;margin:0 0 1.1rem}.choice{margin:.36rem 0;border-radius:.4rem;padding:.65rem 1rem;white-space:normal;background:#2c2d34;width:100%;justify-content:flex-start;text-align:left}#options{margin-top:1rem}.epno{position:absolute;bottom:.6rem;left:.6rem;background:#111d;color:#fff;padding:.25rem .55rem;font-size:.8rem;border-radius:.36rem}.detail>.epno{display:none}.serie img+.caption{background:linear-gradient(transparent 35%,#060609f2)}.serie img+.caption svg{opacity:0}.rating{margin-top:.6rem;color:#ffd483}.info .actions .btn{font-size:.86rem}.hero .copy h1:not(.detail>img{max-height:73vh;object-fit:contain}
+#progress{position:fixed;bottom:1.4rem;right:var(--edge);z-index:7;color:white;background:#21181af5;border:1px solid #ffffff25;border-radius:.7rem;padding:.65rem 1rem;font-size:.88rem;pointer-events:none}.welcome{display:block;width:5.7rem;border-radius:22%;margin:0 0 1.1rem}.choice{margin:.36rem 0;border-radius:.4rem;padding:.65rem 1rem;white-space:normal;background:#2c2d34;width:100%;justify-content:flex-start;text-align:left}#options{margin-top:1rem}.epno{position:absolute;bottom:.6rem;left:.6rem;background:#111d;color:#fff;padding:.25rem .55rem;font-size:.8rem;border-radius:.36rem}.detail>.epno{display:none}.serie img+.caption{background:linear-gradient(transparent 35%,#060609f2)}.serie img+.caption svg{opacity:0}.rating{margin-top:.6rem;color:#ffd483}.info .actions .btn{font-size:.86rem}.hero .copy h1{font-size:clamp(2rem,3.8vw,4.2rem);line-height:1.02;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.detail>img{max-height:73vh;object-fit:contain}
 
 /* Poloflix 0.8 — les épisodes sont des lignes, sans vignettes. */
 .serie .caption{background:linear-gradient(145deg,#39232d,#171820 80%);padding:.84rem}
@@ -31,7 +32,7 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 .epBrowser{display:grid;grid-template-columns:23% minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:3%;flex:1;min-height:0}
 .epSeasons,.epList{min-height:0;min-width:0;display:flex;flex-direction:column}
 .epBrowser h2{font-size:1.16rem;margin:0 .45rem .66rem;line-height:1.5}
-.epScroll,.seasonScroll{margin:0;padding:.4rem .45rem;overflow:auto;list-style:none;scrollbar-width:thin;scrollbar-color:#43444d transparent}
+.epScroll,.seasonScroll{min-height:0;margin:0;padding:.4rem .45rem;overflow:auto;list-style:none;scrollbar-width:thin;scrollbar-color:#43444d transparent}
 .epScroll::-webkit-scrollbar,.seasonScroll::-webkit-scrollbar{width:.23rem;height:.22rem}
 .epScroll::-webkit-scrollbar-thumb,.seasonScroll::-webkit-scrollbar-thumb{background:#43444d;border-radius:1rem}
 .seasonChoice{width:100%;padding:.9rem 1rem;font-weight:600;justify-content:flex-start;border-radius:.66rem;color:#c5c6cf;margin-bottom:.3rem}
@@ -40,7 +41,7 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 .seasonChoice[aria-pressed=true] span{color:#ffacb0}
 .epScroll li{border-radius:.72rem;background:#191a20;min-width:0;margin:0 0 .45rem}
 .epScroll li:focus-within,.epScroll li:hover{background:#282932}
-.epPlay{flex:1;min-width:0;text-align:left;justify-content:flex-start;padding:.72rem 1.1rem;min-height:3.9rem;border-radius:.72rem;gap:0}
+.epPlay{flex:1;min-width:0;text-align:left;justify-content:flex-start;padding:.45rem 1.1rem;min-height:3.17rem;border-radius:.72rem;gap:0}
 .epName{display:flex;align-items:baseline;min-width:0;flex:1;overflow:hidden;margin-right:.65rem}
 .epName strong{font-size:1.06rem}
 .epName>span{margin-left:1rem;font-size:.95rem;color:#d0d1db;text-overflow:ellipsis;overflow:hidden}
@@ -51,7 +52,7 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 .epProgress i{display:block;margin-top:.17rem;background:#ffffff26;height:.17rem;border-radius:.2rem;overflow:hidden}
 .epProgress b{display:block;background:#ff4552;height:100%}
 .epDone{color:#b4decf;font-size:.86rem;gap:.3rem}
-.epDuration{font-size:.9rem;font-variant-numeric:tabular-nums;color:#bfc0ca;text-align:right;width:4rem;margin-left:.6rem}
+.epDuration{flex:none;font-size:.9rem;font-variant-numeric:tabular-nums;color:#bfc0ca;text-align:right;width:4rem;margin-left:.6rem}
 .epInfo{width:2.56rem;height:2.56rem;margin:0 .6rem;color:#cbccd5;border-radius:50%}
 .episodePage button:focus,body.keys .episodePage button:focus{outline:.13rem solid #fff;outline-offset:.1rem;color:#fff}
 .episodePage .epPlay:focus{background:#2b2c35}
@@ -91,7 +92,7 @@ body.choosingEpisode #sauvegarde{display:none}
 .chooseUser strong{display:block;color:inherit;font-size:1.22rem;margin-top:1.1rem;font-weight:550}
 .chooseUser small{display:inline-flex;align-items:center;color:#bbbcc5;font-size:.73rem;margin-top:.32rem}
 .chooseUser small svg{color:#ff7378;margin-right:.22rem}
-.profilePicker .chooseUser:hover,.profilePicker .chooseUser:focus{color:white;outline:none}
+body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.profilePicker .chooseUser:focus{color:white;outline:none}
 .chooseUser:focus .avatar,.chooseUser:hover .avatar{transform:scale(1.05);box-shadow:0 0 0 .19rem #111217,0 0 0 .35rem white}
 .pickerActions{display:flex;flex-direction:column;align-items:center;margin-top:4.7vh;gap:.85rem}
 .pickerActions .btn{font-size:.92rem}

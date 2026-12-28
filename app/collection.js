@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.3';
+ window.POLO_VERSION='0.9.4';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -172,8 +172,23 @@
   if(image(doc.logo)){
    try{const logo=await record(doc.logo);if(logo)window.POLO_LOGO=URL.createObjectURL(logo)}catch(e){}
   }
+  // Le cache des durées reste indépendant des profils et des imports du catalogue.
+  const key=item=>JSON.stringify([item.id,item.size,item.rev||item.url]);
+  const times=new Map();
+  try{
+   const stored=new Map(await record('durees')||[]);
+   for(const item of doc.videos){
+    const id=key(item),seconds=stored.get(id);
+    if(Number.isFinite(seconds)&&seconds>0)times.set(id,seconds)
+   }
+  }catch(e){}
+  window.PoloDuration=(id,seconds)=>{
+   times.set(id,seconds);
+   record('durees',Array.from(times)).catch(()=>{})
+  };
   window.POLOFLIX_MEDIA=doc.videos.map(item=>{
    const f={...item,wikiUrl:/^https:\/\/fr\.wikipedia\.org\//.test(item.wikiUrl||'')?item.wikiUrl:'',sn:Number(item.sn)||0,en:Number(item.en)||0,year:Number(item.year)||'',min:Number(item.min)||0,id:parseInt(item.id.slice(0,12),16)+1000,local:true,file:item.name,relinked:true};
+   f.timeKey=key(item);f.measured=times.get(f.timeKey)||0;
    f.art=image(item.art);f.backdrop=image(item.backdrop);
    f.people=item.people.map(p=>({...p,photo:image(p.photo)}));
    return f
@@ -288,7 +303,7 @@
   show('Confirme l’import sur le boîtier Freebox Server. Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
   importer.focus()
  };
- cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions button,.nav.active'))}};
+ cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions [data-a="copie"]')||document.querySelector('.nav.active'))}};
  document.addEventListener('keydown',e=>{
   if(setup.hidden)return;
   e.stopImmediatePropagation();
@@ -420,6 +435,10 @@
  }
  const tags=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
  const field=(node,name)=>(tags(node,name)[0]||{}).textContent||'';
+ function resourceSeconds(value){
+  const m=/^(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)$/.exec((value||'').trim());
+  return m?Number(m[1])*3600+Number(m[2])*60+Number(m[3]):0
+ }
  async function asRow(item,path,ip){
   const name=field(item,'title').trim();
   for(const res of tags(item,'res')){
@@ -432,7 +451,7 @@
    const clean=name.replace(/\.(mkv|mp4|mov|avi|m4v|webm|m2?ts|mpg|mpeg)$/i,'').replace(/[._]+/g,' ').trim();
    const ep=clean.match(/^(.*?)\s*[- ]?S(\d{1,2})\s*E(\d{1,3})\b/i);
    const serial=ep?ep[1].trim()||path.split('/').pop():'';
-   return {id,url,name,folder:path,size:Number(res.getAttribute('size'))||0,serial,
+   return {id,url,name,folder:path,mediaSeconds:resourceSeconds(res.getAttribute('duration')),size:Number(res.getAttribute('size'))||0,serial,
     title:serial?serial+' · S'+ep[2]+'E'+ep[3]:clean||'Vidéo',sn:ep?+ep[2]:0,en:ep?+ep[3]:0,
     genres:[],people:[],art:'',backdrop:'',story:'',director:'',cast:'',year:'',min:0}
   }
@@ -481,7 +500,7 @@
   const videos=rows.map(x=>{
    const same=links.get(x.url);
    const y=same&&same.name===x.name&&same.size===x.size?same:now.get(sig(x))&&names.get(sig(x));
-   return y?Object.assign({},y,{url:x.url,folder:x.folder}):x
+   return y?Object.assign({},y,{url:x.url,folder:x.folder,mediaSeconds:x.mediaSeconds||y.mediaSeconds||0}):x
   });
   return {doc:check({format:4,freebox:ip,profiles:current&&current.profiles,logo:current&&current.logo,videos}),warning:''}
  }

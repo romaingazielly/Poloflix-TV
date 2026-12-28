@@ -122,9 +122,9 @@ function episodeRow(f,duplicate){
  const time=r?Math.floor(r.t/60)+':'+String(Math.floor(r.t%60)).padStart(2,'0'):'';
  const status=r?'<span class="epProgress"><span>Reprendre à '+time+'</span><i><b style="width:'+progress+'%"></b></i></span>':
   done?'<span class="epDone">'+icon('check')+'Vu</span>':'';
- const length=r&&r.d?Math.ceil(r.d/60):Number(f.min);
+ const length=timeLabel(f);
  const text='<span class="epCircle">'+icon('play')+'</span><span class="epName"><strong>'+label+'</strong>'+
-   (name?'<span>'+esc(name)+'</span>':'')+'</span>'+status+(length>0?'<span class="epDuration">'+length+' min</span>':'');
+   (name?'<span>'+esc(name)+'</span>':'')+'</span>'+status+'<span class="epDuration"'+(length?'':' hidden')+'>'+length+'</span>';
  return '<li>'+btn('episode-'+f.id,text,'epPlay',(r?'Reprendre':'Lire')+' · '+label+' '+name+(r?' à '+time:done?' · Vu':''))+
    btn('open-'+f.id,icon('info'),'epInfo','Fiche · '+label)+'</li>'
 }
@@ -229,7 +229,49 @@ function header(){
 }
 function shade(){topbar.classList.toggle('solid',page!=='home'||scrollY>45)}
 window.addEventListener('scroll',shade);
-const meta=f=>'<div class="meta">'+[f.year,f.min?Math.floor(f.min/60)+' h '+String(f.min%60).padStart(2,'0'):'',...f.genres].filter(Boolean).map(esc).join('<i></i>')+'</div>';
+// Une durée lue sur le fichier prime sur la fiche et sur les valeurs UPnP.
+function runtime(f){
+ const resume=user&&user.resume[f.id];
+ const seconds=f.measured||(resume&&resume.d)||f.mediaSeconds;
+ if(Number.isFinite(seconds)&&seconds>0)return Math.max(1,Math.round(seconds/60));
+ // Sans mesure, on évite la moyenne de la série et les durées courtes
+ // ambiguës des anciennes fiches. Les vrais courts métrages restent lisibles.
+ return !f.serial&&f.min>=60?f.min:0
+}
+function timeLabel(f){
+ const n=runtime(f);
+ return !n?'':n<60?n+' min':Math.floor(n/60)+' h '+String(n%60).padStart(2,'0')
+}
+const meta=f=>'<div class="meta" data-runtime="'+f.id+'">'+[f.year,timeLabel(f),...f.genres].filter(Boolean).map(esc).join('<i></i>')+'</div>';
+function measuredTime(f,seconds){
+ if(!Number.isFinite(seconds)||seconds<=0||Math.round(seconds)===f.measured)return;
+ f.measured=Math.max(1,Math.round(seconds));
+ window.PoloDuration(f.timeKey,f.measured);
+ const banner=$('[data-runtime="'+f.id+'"]');
+ if(banner)banner.outerHTML=meta(f);
+ const ep=$('[data-a="episode-'+f.id+'"] .epDuration');
+ if(ep){ep.textContent=timeLabel(f);ep.hidden=false}
+}
+let stopProbe=()=>{};
+function probeTime(f,refresh){
+ if(f.measured||!f.url)return;
+ const v=document.createElement('video');
+ const timer=setTimeout(clear,8000);
+ function clear(){
+  clearTimeout(timer);
+  v.onloadedmetadata=v.ondurationchange=v.onerror=null;
+  v.removeAttribute('src');v.load();
+  stopProbe=()=>{}
+ }
+ stopProbe=clear;
+ v.preload='metadata';v.muted=true;
+ v.onloadedmetadata=v.ondurationchange=()=>{
+  if(!Number.isFinite(v.duration)||v.duration<=0)return;
+  measuredTime(f,v.duration);clear();
+  if(mode==='detail'&&active===f)refresh()
+ };
+ v.onerror=clear;v.src=api(f.url)
+}
 function listbtn(f){return btn('list-'+f.id,icon(user.list.includes(f.id)?'check':'plus')+'Ma liste','btn',user.list.includes(f.id)?'Retirer de ma liste':'Ajouter à ma liste')}
 function poster(f){
  if(f.serial)return seriesCard(f);
@@ -303,18 +345,21 @@ function focusOn(el){if(!el)return;el.focus({preventScroll:true});if(el.closest(
  if(rec.top<topbar.offsetHeight+6||rec.bottom>innerHeight-8||rec.right>innerWidth-5||rec.left<5)el.scrollIntoView({block:'center',inline:'center'})
 }
 function modal(kind,html,cl='',selector='[data-a]:not(.close)'){
+ stopProbe();
  if(!mode)last=document.activeElement;
  mode=kind;overlay.hidden=false;document.body.classList.add('lock');overlay.innerHTML='<div role="dialog" aria-modal="true" class="box '+cl+'"><div data-row>'+btn('close',icon('close'),'close','Fermer')+'</div>'+html+'</div>';
  focusOn(overlay.querySelector(selector)||$('.close'))
 }
 function closeBox(){
+ stopProbe();
  if(mode==='video'&&window.lecteur)window.lecteur.stop();
  overlay.hidden=true;overlay.innerHTML='';document.body.classList.remove('lock');mode='';
  if(last&&last.isConnected)focusOn(last);else if(last&&last.dataset.a)focusOn($('[data-a="'+last.dataset.a+'"]')||$('.nav.active'));
  last=null
 }
+let pickerIndex=0;
 function profiles(){
- const who=user?state.who:0;
+ const who=user?state.who:0;pickerIndex=who;
  const choices=state.users.map((u,i)=>btn('user-'+i,avatar(u,i)+'<strong>'+esc(u.name)+'</strong>'+
    (i===state.who?'<small>'+icon('check')+' Profil actuel</small>':''),'chooseUser',u.name)).join('');
  const sync=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>'+localBtn():localBtn();
@@ -406,9 +451,19 @@ document.addEventListener('keydown',e=>{
  if(mode==='profiles'&&el.classList.contains('chooseUser')&&k>=37&&k<=40){
   e.preventDefault();
   const i=Number(el.dataset.a.split('-')[1]),columns=innerWidth<=760?2:4;
+  pickerIndex=i;
   if((k===37&&i%columns===0)||(k===39&&i%columns===columns-1))return;
   const j=i+(k===37?-1:k===39?1:k===38?-columns:columns);
   focusOn(overlay.querySelector('[data-a="user-'+j+'"]')||(j<0&&user?$('.close'):j>=state.users.length?$('.pickerActions button'):null));return
+ }
+ if(mode==='profiles'&&k>=37&&k<=40){
+  e.preventDefault();
+  const buttons=$$('.pickerActions button'),index=buttons.indexOf(el);
+  const target=overlay.querySelector('[data-a="user-'+pickerIndex+'"]');
+  if(index<0){if(k===40)focusOn(target)}
+  else if(k===38)focusOn(buttons[index-1]||target);
+  else if(k===40)focusOn(buttons[index+1]);
+  return
  }
  if(!mode&&episodeKeys(el,k)){e.preventDefault();return}
  if(!mode&&show&&el.closest('header')&&k===40){e.preventDefault();focusOn($('.goBack'));return}

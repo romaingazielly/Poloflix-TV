@@ -35,10 +35,10 @@ function details(f,sel){
  const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
  const synopsis=f.story&&f.story!==f.file?f.story:'';
  const directors=team.filter(x=>x.category!=='cast');
- const tags=[f.year,f.min?(f.min<60?f.min+' min':Math.floor(f.min/60)+' h '+String(f.min%60).padStart(2,'0')):'',...f.genres.slice(0,3)].filter(Boolean);
+ const tags=()=>[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('');
  const rating=Number(f.rating)>0?'<span class="score">★ '+esc(String(f.rating).replace('.',','))+' / 10</span>':'';
  const label=directors.length&&directors[0].category==='creator'?'Création':'Réalisation';
- const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+(f.serial?'Série · Saison '+Number(f.sn)+' · Épisode '+Number(f.en):'Film')+'</div><h1>'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>'+
+ const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+(f.serial?'Série · Saison '+Number(f.sn)+' · Épisode '+Number(f.en):'Film')+'</div><h1>'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
  '<p class="plot">'+esc(synopsis?(synopsis.length>300?synopsis.slice(0,296).replace(/\s+\S*$/,'')+'…':synopsis):localBox?'Résumé indisponible en français.':'Choisis une vidéo sur ton appareil pour lancer la lecture.')+'</p>'+
  '<div class="actions" data-row>'+btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre')+'</div></div></div>';
@@ -50,6 +50,7 @@ function details(f,sel){
  (f.imdb?'<p class="muted">Cinemeta · '+esc(f.imdb)+'</p>':'')+
  '</div></div></div>';
  modal('detail',heading+sheet,'filmPanel',sel);
+ probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
  const panel=$('.filmPanel');if(panel&&sel===undefined)panel.scrollTop=0
 }
 let currentPerson=-1;

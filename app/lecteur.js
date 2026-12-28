@@ -84,6 +84,7 @@ window.lecteur=(()=>{
   try{
    if(!s.seeking)s.currentTime=s.av?s.av.getCurrentTime()/1000:s.video.currentTime;
    s.duration=s.av?s.av.getDuration()/1000:s.video.duration;
+   measuredTime(s.f,s.duration);
    s.paused=s.av?s.av.getState()!=='PLAYING':s.video.paused;
    $('.playKey').textContent=s.paused?'Lecture':'Pause';
    $('.timeNow').textContent=clock(s.currentTime);$('.timeEnd').textContent=clock(s.duration);
