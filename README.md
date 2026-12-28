@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.15
+# Poloflix TV 0.9.16
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
@@ -56,6 +56,19 @@ Les rayons « Parce que tu as regardé… » et « Parce que tu aimes… » appa
 
 Depuis une fiche, ouvre un acteur ou un réalisateur puis choisis « J’aime ». Ses titres remontent dans les recommandations du profil, un peu plus s’il a réalisé le titre. Un rayon « Parce que tu aimes… » apparaît à partir de trois titres à découvrir. La mention est retenue par nom : deux homonymes sont confondus.
 
+## Historique Netflix
+
+1. Dans un navigateur, ouvre ton compte Netflix, choisis un profil, puis « Historique » et « Tout télécharger ».
+2. Renomme le fichier avec le nom du profil Poloflix, par exemple `Ana.csv`.
+3. Sur le disque de la Freebox, crée un dossier `Netflix` dans le dossier Poloflix, à côté du catalogue, et places-y les fichiers.
+4. Sur la TV, choisis « Ma Freebox » puis « Importer depuis la Freebox ».
+
+Les films retrouvés dans le catalogue sont marqués comme vus, ainsi que les épisodes dont le fichier donne le numéro. Un film ajouté plus tard à la Freebox l’est au lancement suivant. L’historique oriente les recommandations : ensemble, ses titres pèsent au plus deux « J’aime ». Deux œuvres du même nom sont ignorées. Les préférences du profil donnent le bilan.
+
+Le fichier de Netflix ne contient que des titres et des dates. Pour qu’un titre absent de la Freebox compte, un fichier `fiches.json` placé dans le même dossier doit en donner les genres, la réalisation, la distribution, le pays et la langue. Ces titres n’apparaissent jamais dans le catalogue. Pour oublier un historique, supprime le fichier du disque et relance l’import. Ne place jamais ces fichiers dans ce dépôt public.
+
+L’import utilise le service 0.9.2. S’il ne démarre pas, le catalogue est importé avec le service 0.9.1, sans l’historique.
+
 ## Films masqués et films vus
 
 Dans « Ma liste » ou dans les préférences du profil, ouvre « Films masqués ». Choisis un titre avec les flèches et appuie sur OK pour le réafficher. « Tout réafficher » annule les masquages manuels du profil pour les titres présents dans le catalogue. Le masquage conserve désormais la liste et les mentions « J’aime ». Les anciennes versions ont pu les effacer.
@@ -78,7 +91,7 @@ Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » 
 
 ## Détection de la Freebox
 
-La version 0.9.15 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+La version 0.9.16 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
 La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. Un échec de détection ne permet pas de conclure que celui-ci est désactivé.
 
@@ -101,7 +114,7 @@ La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adres
 
 ## Démarrage du service
 
-La version 0.9.15 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+La version 0.9.16 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
 
 ## Tests

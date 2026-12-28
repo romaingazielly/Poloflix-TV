@@ -30,7 +30,7 @@ jobs:
           grep -Fq "<title>Poloflix $version</title>" app/run.html
           grep -Fq "window.POLO_VERSION='$version'" app/collection.js
           base="https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@$GITHUB_SHA"
-          for file in package.json app/{start.html,demarrage.js,run.html,collection.js,app.js,episodes.js,cinema.js,lecteur.js,style.css,cinema.css,lecteur.css,sync.css} service091.js mkv098.js; do
+          for file in package.json app/{start.html,demarrage.js,run.html,collection.js,app.js,episodes.js,netflix.js,cinema.js,lecteur.js,style.css,cinema.css,lecteur.css,sync.css} service091.js service092.js mkv098.js; do
             echo "Vérification de $file"
             curl -fsS --retry 3 --retry-all-errors --max-time 25 "$base/$file" -o "$RUNNER_TEMP/copie"
             cmp "$file" "$RUNNER_TEMP/copie"

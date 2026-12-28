@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.15';
+ window.POLO_VERSION='0.9.16';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -44,10 +44,12 @@
    tx.oncomplete=()=>ok(request.result);tx.onabort=tx.onerror=()=>fail()
   })
  }
+ // Service 0.9.1, ou 0.9.2 pour un import depuis le disque.
+ let servicePort=18550;
  async function request(url,format){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
   try{
-   const r=await fetch('http://127.0.0.1:18550/'+url,{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+   const r=await fetch('http://127.0.0.1:'+servicePort+'/'+url,{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
    if(!r.ok)throw Error((await r.json()).erreur);
    if(format==='json')return await r.json();
    const blob=await r.blob();
@@ -172,6 +174,7 @@
   if(image(doc.logo)){
    try{const logo=await record(doc.logo);if(logo)window.POLO_LOGO=URL.createObjectURL(logo)}catch(e){}
   }
+  try{window.POLO_NETFLIX=await record('netflix')||[]}catch(e){window.POLO_NETFLIX=[]}
   // Le cache des durées reste indépendant des profils et des imports du catalogue.
   const key=item=>JSON.stringify([item.id,item.size,item.rev||item.url]);
   const times=new Map();
@@ -196,7 +199,7 @@
    return f
   });
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','episodes','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','netflix','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));
@@ -421,6 +424,22 @@
   if(await health(18550)===serviceVersion)return;
   throw Error(legacy&&reason==='attente'?'ancien':reason)
  }
+ // Le service 0.9.2 lit aussi l’historique Netflix. S’il ne démarre pas, l’import
+ // du catalogue se fait avec le service habituel.
+ async function connectDisk(){
+  const ready=async()=>await health(18552)==='0.9.2';
+  if(!await ready()){
+   let reason='';
+   recover(serviceRepo+'@6fb3467227e6bf74b202fb64dc6f7cff9f64eb75','service092.js').then(result=>{reason=result});
+   let ok=false;
+   for(let i=0;i<24&&!ok;i++){
+    await delay(350);ok=await ready();
+    if(['origine','canal','module','echec'].includes(reason))break
+   }
+   if(!ok){await connect();return}
+  }
+  servicePort=18552
+ }
  async function fromDisk(){
   show('Connexion à la Freebox…');
   const ip=explicit||autoIP();
@@ -441,8 +460,13 @@
   let doc;
   try{doc=check(raw)}catch(e){throw Error('format')}
   if(navigator.storage&&navigator.storage.persist)try{await navigator.storage.persist()}catch(e){}
+  let netflix=null;
+  if(servicePort===18552)try{
+   const list=(await json('historique')).fichiers;
+   if(Array.isArray(list))netflix=list.filter(f=>f&&typeof f.nom==='string'&&typeof f.texte==='string')
+  }catch(e){}
   const warning=await storeImages(doc,'image/');
-  return {doc,warning}
+  return {doc,warning,netflix}
  }
  function parseXML(text){
   if(!text||/<!DOCTYPE/i.test(text))throw Error('upnp');
@@ -537,13 +561,21 @@
   update.disabled=importer.disabled=manual.disabled=videos.disabled=true;
   show('Démarrage du service TV…');
   try{
-   await connect();
+   servicePort=18550;
+   if(source===fromDisk)await connectDisk();else await connect();
    let data;
    try{data=await source()}finally{if(source===fromDisk)try{await json('fermer')}catch(e){}}
-   const {doc,warning}=data;
+   const {doc,warning,netflix}=data;
    try{await promote(doc)}catch(e){throw Error('stockage')}
    if(source===fromDisk&&!warning)prune(doc);
-   const info=(warning?warning+' ':'')+doc.videos.length+' vidéos · Freebox';
+   // Le dossier fait foi : un fichier retiré du disque est oublié. Une erreur de lecture ne change rien.
+   let extra='';
+   if(netflix)try{
+    await record('netflix',netflix);
+    if(netflix.length)extra=' · Netflix : '+netflix.length+' fichier'+(netflix.length>1?'s':'')
+   }catch(e){extra=' · Historique Netflix non enregistré'}
+   else if(source===fromDisk)extra=' · Historique Netflix non lu';
+   const info=(warning?warning+' ':'')+doc.videos.length+' vidéos · Freebox'+extra;
    if(started){await record('message',info);location.reload();return}
    await launch(doc);notify(info)
   }catch(e){if(['box','adresse','injoignable','autre'].includes(e.message))button=manual;show(messages[e.message]||'Connexion interrompue. Vérifie le réseau et relance Poloflix.')}
