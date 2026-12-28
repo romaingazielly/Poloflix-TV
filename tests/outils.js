@@ -53,6 +53,8 @@ async function demarrer(){
   // etat : contenu de localStorage pour les profils. images : crée aussi les jaquettes.
   async ouvrir(catalogue,{etat=null,images=false,avant=null}={}){
    const contexte=await navigateur.newContext({viewport:{width:1920,height:1080}});
+   // Aucun test ne doit dépendre d’Internet. Un test peut répondre à la place d’un site.
+   await contexte.route(/^https:/,route=>route.abort());
    const page=await contexte.newPage();
    page.erreurs=[];
    page.on('pageerror',e=>page.erreurs.push(e.message));

@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.13';
+ window.POLO_VERSION='0.9.14';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -186,6 +186,8 @@
    times.set(id,seconds);
    record('durees',Array.from(times)).catch(()=>{})
   };
+  // Fiches d’épisodes, à part du catalogue pour survivre à un nouvel import.
+  window.PoloRecord=record;
   window.POLOFLIX_MEDIA=doc.videos.map(item=>{
    const f={...item,wikiUrl:/^https:\/\/fr\.wikipedia\.org\//.test(item.wikiUrl||'')?item.wikiUrl:'',sn:Number(item.sn)||0,en:Number(item.en)||0,year:Number(item.year)||'',min:Number(item.min)||0,id:parseInt(item.id.slice(0,12),16)+1000,local:true,file:item.name,relinked:true};
    f.timeKey=key(item);f.measured=times.get(f.timeKey)||0;
@@ -194,7 +196,7 @@
    return f
   });
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));

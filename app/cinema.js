@@ -27,6 +27,12 @@ function personButton(p,i){
  const liked=likesPerson(p.name);
  return btn('person-'+i,face(p)+'<span class="who"><strong>'+esc(p.name)+(liked?' <span class="likedPerson">'+icon('heart')+'</span>':'')+'</strong><span>'+esc(p.role)+'</span></span>','personTile',p.name+' · '+p.role+(liked?' · Aimé':''))
 }
+const synopsisOf=f=>f.story&&f.story!==f.file?f.story:'';
+// Le résumé de l'épisode remplace celui de la série, qui reste dans « À propos ».
+function shortStory(f){
+ const text=(previewOf(f)||{}).story||synopsisOf(f);
+ return !text?'Résumé indisponible.':text.length>300?text.slice(0,296).replace(/\s+\S*$/,'')+'…':text
+}
 function details(f,sel){
  active=f;
  const r=user.resume[f.id],pic=filmPic(f),wide=landscape(f),team=credits(f);
@@ -34,22 +40,23 @@ function details(f,sel){
  const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" '+pictureAttr(picture)+'></div>':'';
  const resume=r?'Reprendre à '+Math.floor(r.t/60)+':'+String(Math.floor(r.t%60)).padStart(2,'0'):'';
  const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
- const synopsis=f.story&&f.story!==f.file?f.story:'';
+ const synopsis=synopsisOf(f);
  const directors=team.filter(x=>x.category!=='cast');
  const tags=()=>[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('');
  const rating=Number(f.rating)>0?'<span class="score">★ '+esc(String(f.rating).replace('.',','))+' / 10</span>':'';
  const label=directors.length&&directors[0].category==='creator'?'Création':'Réalisation';
- const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+(f.serial?'Série · Saison '+Number(f.sn)+' · Épisode '+Number(f.en):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
+ const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
- '<p class="plot">'+esc(synopsis?(synopsis.length>300?synopsis.slice(0,296).replace(/\s+\S*$/,'')+'…':synopsis):localBox?'Résumé indisponible en français.':'Choisis une vidéo sur ton appareil pour lancer la lecture.')+'</p>'+
+ '<p class="plot">'+esc(shortStory(f))+'</p>'+
  '<div class="actions" data-row>'+btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre')+'</div></div></div>';
  const sheet='<div class="filmBody">'+(team.length?'<h2>Réalisation et distribution</h2><div class="team" data-row>'+team.map(personButton).join('')+'</div>':'')+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+pictureAttr(pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
- (synopsis.length>300?'<p>'+esc(synopsis)+'</p>':'')+
+ (synopsis&&(f.serial||synopsis.length>300)?'<p>'+esc(synopsis)+'</p>':'')+
  [['Titre original',f.original!==f.title?f.original:''],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Note IMDb',Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('')+
  '</div></div></div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
  openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||'[data-a="play"]');
+ loadPreviews(f.serial);
  probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
 }
 // Le bouton Retour reste accessible même au bas d’une longue fiche.
@@ -104,7 +111,7 @@ function returnToFilm(){details(active,'[data-a="person-'+currentPerson+'"]')}
 document.addEventListener('error',e=>{
  const image=e.target;
  if(image.tagName!=='IMG')return;
- if(image.closest('.face,.filmBg,.specs,.extra,.work'))image.remove()
+ if(image.closest('.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
 },true)
 
 function artwork(f){return '<img loading="lazy" '+pictureAttr(f.art)+' alt="'+esc(f.title)+'">'+(f.serial?'<span class="epno">S'+Number(f.sn)+' · E'+Number(f.en)+'</span>':'')}
