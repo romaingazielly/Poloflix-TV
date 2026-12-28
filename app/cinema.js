@@ -11,7 +11,9 @@ function credits(f){
    if(prior){if(photo)prior.photo=photo;if(role&&role!=='Distribution')prior.role=role;return}
    members.push({name,role,category,photo:photo||''})
  };
- const rich=f.people||[];
+ const own=f.people||[],online=sheetOf(f).people||[];
+ // Les fiches en ligne ne comblent que ce qui manque : réalisation ou distribution.
+ const rich=own.concat(online.filter(p=>p.category==='cast'?!f.cast&&!own.some(x=>x.category==='cast'):!f.director&&!own.some(x=>x.category!=='cast')));
  for(const p of rich.filter(x=>x.category!=='cast'))add(p.name,p.role,p.category,p.photo);
  for(const n of splitNames(f.director))if(!members.some(x=>x.name===n))add(n,'Réalisation','director');
  const known=!f.relinked&&roles[f.id];
@@ -27,7 +29,7 @@ function personButton(p,i){
  const liked=likesPerson(p.name);
  return btn('person-'+i,face(p)+'<span class="who"><strong>'+esc(p.name)+(liked?' <span class="likedPerson">'+icon('heart')+'</span>':'')+'</strong><span>'+esc(p.role)+'</span></span>','personTile',p.name+' · '+p.role+(liked?' · Aimé':''))
 }
-const synopsisOf=f=>f.story&&f.story!==f.file?f.story:'';
+const synopsisOf=f=>f.story&&f.story!==f.file?f.story:sheetOf(f).story||'';
 // Le résumé de l'épisode remplace celui de la série, qui reste dans « À propos ».
 function shortStory(f){
  const text=(previewOf(f)||{}).story||synopsisOf(f);

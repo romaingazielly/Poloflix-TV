@@ -25,15 +25,16 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 .serie .caption small{font-size:.77em;opacity:.94}
 .episodePage{height:100vh;display:flex;flex-direction:column;padding:max(8.7vw,94px) var(--edge) 3.2vh;background:radial-gradient(ellipse at 86% 0%,#30191e 0%,transparent 44%)}
 .episodePage{position:relative;isolation:isolate}
-.epCover,.epCover:after{position:absolute;top:0;right:0;bottom:0;left:0;z-index:-1}.epCover{overflow:hidden}
-.epCover img{width:100%;height:100%;object-fit:cover;object-position:center 22%}
-.epCover:after{content:'';z-index:1;background:linear-gradient(0deg,#0b0c10 24%,#0b0c10d9 46%,transparent 78%),linear-gradient(90deg,#0b0c1080,transparent 55%)}
+.epCover,.epCover:after{position:absolute;top:0;right:0;bottom:0;left:0;z-index:-1}.epCover{overflow:hidden;top:max(6.7vw,74px)}
+.epCover img{width:100%;height:100%;object-fit:cover;object-position:center top}
+.epCover:after{content:'';z-index:1;background:linear-gradient(0deg,#0b0c10 26%,#0b0c10e0 52%,transparent 86%),linear-gradient(90deg,#0b0c1080,transparent 55%)}
 .browsing .epCover img{opacity:.16}
+.epFrench[hidden]{display:none}
 .episodePage:not(.browsing) .epHeading{border:0;margin:0;padding:0}
 .episodePage:not(.browsing) .epHeading h1,.episodePage:not(.browsing) .epHeading>span,.episodePage:not(.browsing) .epBrowser,.browsing .epIntro{display:none}
 .epIntro{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end}
 .epSheet{display:grid;grid-template-columns:36% minmax(0,1fr);gap:4%;align-items:end}
-.epIntro h1{font-size:clamp(2rem,3.6vw,3.9rem);line-height:1.04;letter-spacing:-.04em;margin:0 0 .7rem;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.epIntro h1{padding-bottom:.12em;font-size:clamp(2rem,3.6vw,3.9rem);line-height:1.04;letter-spacing:-.04em;margin:0 0 .7rem;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .epActions{display:flex;align-items:center;gap:.7rem;margin-top:1.15rem}
 .epActions .btn{height:3.1rem;border-radius:.45rem}
 .epActions .epResume{flex:1;min-width:0;font-weight:700;background:#e72332;color:#fff}
@@ -41,6 +42,7 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 body.keys .episodePage .epActions .round.on{color:#101014}
 .epAbout p{margin:.22rem 0;font-size:.92rem;color:#b9bac4}
 .epAbout .epPlot{margin-bottom:.7rem;font-size:1.04rem;line-height:1.5;color:#f4f4f6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.epAbout .epSource{font-size:.76rem;color:#8d8f9b}
 .epAbout .score{color:#ffd075;font-weight:700}
 .epIntro h2{font-size:1.05rem;margin:1.4rem 0 0}
 .epIntro .team{flex:none;margin:.35rem -.45rem 0;scrollbar-width:none}
@@ -63,10 +65,14 @@ body.keys .episodePage .epActions .round.on{color:#101014}
 .seasonChoice:hover,.goBack:hover,.epInfo:hover{background:#ffffff19}
 .seasonChoice[aria-pressed=true]{color:white;background:#312026;box-shadow:inset .2rem 0 #fb3845}
 .seasonChoice[aria-pressed=true] span{color:#ffacb0}
-.epScroll li{border-radius:.72rem;background:#191a20;min-width:0;margin:0 0 .45rem}
+.epScroll{flex:1}
+/* Quatre épisodes entiers à l'écran, sans ligne coupée. */
+.epScroll li{border-radius:.72rem;background:#191a20;min-width:0;margin:0 0 .45rem;height:calc((100% - 1.35rem)/4);min-height:6.3rem}
+.epScroll li:last-child{margin-bottom:0}
+.epFrench{margin-left:1.2rem;padding:.25rem .8rem;border-radius:2rem;background:#e7233233;color:#ffd0d2;font-size:.84rem;font-weight:600;letter-spacing:0}
 .epScroll li:focus-within,.epScroll li:hover{background:#282932}
-.epPlay{flex:1;min-width:0;text-align:left;justify-content:flex-start;padding:.6rem;border-radius:.72rem;gap:1.15rem}
-.epThumb{position:relative;flex:none;width:11.6rem;height:6.5rem;border-radius:.5rem;overflow:hidden;background:linear-gradient(150deg,#3a4059,#191923)}
+.epPlay{flex:1;min-width:0;text-align:left;justify-content:flex-start;height:100%;padding:.5rem;border-radius:.72rem;gap:1.15rem}
+.epThumb{position:relative;flex:none;width:10.1rem;height:100%;border-radius:.5rem;overflow:hidden;background:linear-gradient(150deg,#3a4059,#191923)}
 .epThumb img{display:block;width:100%;height:100%;object-fit:cover}
 .epThumb img:not(.still){opacity:.45}
 .epCircle{position:absolute;top:50%;left:50%;margin:-1.1rem 0 0 -1.1rem;display:grid;place-items:center;width:2.2rem;height:2.2rem;background:#0b0c10b8;border-radius:50%;opacity:0}
@@ -97,7 +103,7 @@ body.choosingEpisode #sauvegarde{display:none}
  .epSeasons{flex:none}.seasonScroll{display:flex}
  .seasonChoice{width:auto;margin:0 .5rem 0 0;padding:.6rem .9rem;background:#ffffff0d;font-size:.9rem}
  .epPlay{gap:.75rem}.epInfo{margin:0 .35rem}
- .epThumb{width:8.2rem;height:4.6rem}.epStory{display:none}
+ .epThumb{width:8.2rem}.epStory{display:none}
  .goBack{margin-right:.7rem;padding:.45rem .7rem .45rem .4rem}
 }
 

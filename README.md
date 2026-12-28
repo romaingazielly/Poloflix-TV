@@ -32,9 +32,11 @@ La flèche bas mène aux acteurs, puis aux épisodes. OK sur un acteur ouvre sa 
 
 Chaque épisode d’une série affiche une image, un titre, sa date de diffusion, une note et un résumé. Sans réglage, ces données viennent de [TVmaze](https://www.tvmaze.com) (CC BY-SA), avec des résumés en anglais. Le titre lu dans le nom du fichier passe en premier.
 
-Pour les résumés en français, crée une clé gratuite sur [TMDB](https://www.themoviedb.org/settings/api), puis ouvre les préférences du profil, « Résumés en français », et saisis la « clé d’API » de 32 caractères. Elle vaut pour tous les profils et reste dans la TV. Ne la publie jamais dans ce dépôt. TVmaze complète en anglais les épisodes que TMDB ne décrit pas en français.
+Pour les résumés en français, crée une clé gratuite sur [TMDB](https://www.themoviedb.org/settings/api), puis choisis « Passer en français » au-dessus des épisodes (ou « Résumés en français » dans les préférences du profil), et saisis la « clé d’API » de 32 caractères. Elle vaut pour tous les profils et reste dans la TV. Ne la publie jamais dans ce dépôt. TVmaze complète en anglais les épisodes que TMDB ne décrit pas en français.
 
-À l’ouverture d’une série, la TV envoie son nom (et son titre original s’il est connu) à TVmaze, et à TMDB si une clé est enregistrée, puis télécharge les images. Ni les fichiers, ni les profils, ni l’adresse de la Freebox ne sont transmis. Les textes restent dans la TV et sont relus chaque mois, ou chaque jour s’il manque un épisode. Sans Internet, ou si la série n’est pas reconnue, la liste montre l’image de la série.
+À l’ouverture d’une série, la TV envoie son nom (et son titre original s’il est connu) à TVmaze, et à TMDB si une clé est enregistrée, puis télécharge les images. Ni les fichiers, ni les profils, ni l’adresse de la Freebox ne sont transmis. Les textes restent dans la TV et sont relus chaque mois, ou chaque jour s’il manque un épisode. Si la fiche d’une série n’a pas de résumé, d’acteurs, de pays ou de note, ils sont complétés par TMDB (avec une clé) ou par TVmaze. Sans clé, le résumé de la série vient de Wikipédia en français : la TV envoie alors l’identifiant IMDb de la série à Wikidata, puis ouvre la page trouvée.
+
+Sans Internet, ou si la série n’est pas reconnue, la liste montre l’image de la série.
 
 La correspondance se fait par numéro de saison et d’épisode. Une série découpée autrement sur ces sites peut afficher un aperçu décalé.
 

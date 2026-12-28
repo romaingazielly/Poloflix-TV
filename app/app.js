@@ -234,22 +234,22 @@ function seasonSpan(items){
  return !n.length?'Hors-série':n.length===1?'Saison '+n[0]:n[n.length-1]-n[0]===n.length-1?'Saisons '+n[0]+' à '+n[n.length-1]:countLabel(n.length,'saison')
 }
 function seriesIntro(items){
- const f=upNext(items),sheet=seriesSheet(items),team=credits(sheet),rating=Number(sheet.rating);
- const wide=items.find(x=>x.backdrop),story=synopsisOf(sheet);
+ const f=upNext(items),sheet=seriesSheet(items),team=credits(sheet),online=sheetOf(sheet),rating=Number(sheet.rating)||Number(online.rating);
+ const wide=(items.find(x=>x.backdrop)||online).backdrop,story=synopsisOf(sheet);
  const verb=user.resume[f.id]?'Reprendre':user.seen[f.id]?'Revoir':items.some(x=>user.seen[x.id])?'Continuer':'Voir';
  const has=field=>items.some(x=>user[field].includes(x.id));
  const makers=team.filter(p=>p.category!=='cast').map(p=>p.name);
  const cast=team.map((p,i)=>p.category==='cast'?personButton(p,i):'').join('');
- const facts=[['De',Array.from(new Set(makers)).slice(0,4).join(', ')],['Pays',sheet.country],['Année',sheet.year]].filter(x=>x[1]);
- return (wide?'<div class="epCover"><img '+pictureAttr(wide.backdrop)+' alt=""></div>':'')+
+ const facts=[['De',Array.from(new Set(makers)).slice(0,4).join(', ')],['Pays',sheet.country||online.country],['Année',sheet.year||online.year]].filter(x=>x[1]);
+ return (wide?'<div class="epCover"><img '+pictureAttr(wide)+' alt=""></div>':'')+
   '<div class="epIntro"><div class="epSheet"><div><h1>'+esc(seriesName(items[0]))+'</h1>'+
   '<div class="filmMeta">'+['Série',...sheet.genres.slice(0,2),seasonSpan(items)].map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>'+
   '<div class="epActions">'+btn('start-'+f.id,icon('play')+verb+' épisode '+Number(f.en)+' · '+(f.sn?'saison '+Number(f.sn):'hors-série'),'btn epResume')+
   btn('serieslist',icon(has('list')?'check':'plus'),'btn round',has('list')?'Retirer de ma liste':'Ajouter à ma liste')+
   btn('serieslike',icon('heart'),'btn round'+(has('like')?' on':''),has('like')?'Retirer la mention J’aime':'J’aime')+'</div></div>'+
-  '<div class="epAbout">'+(story?'<p class="epPlot">'+esc(story)+'</p>':'')+
+  '<div class="epAbout">'+'<p class="epPlot">'+esc(story||'Résumé indisponible en français.')+'</p>'+
   facts.map(([k,v])=>'<p><span>'+k+' :</span> '+esc(v)+'</p>').join('')+
-  (rating>0?'<p class="score">★ '+esc(String(rating).replace('.',','))+' / 10</p>':'')+'</div></div>'+
+  (rating>0?'<p class="score">★ '+esc(String(rating).replace('.',','))+' / 10</p>':'')+(online.wiki&&story===online.story?'<p class="epSource">Résumé : Wikipédia, CC BY-SA</p>':'')+'</div></div>'+
   (cast?'<h2>Avec</h2><div class="team">'+cast+'</div>':'')+
   btn('showepisodes',countLabel(items.length,'épisode')+icon('down'),'epMore','Voir les épisodes')+'</div>'
 }
@@ -269,7 +269,7 @@ function episodeBrowser(items){
  const choices=Array.from(groups,([n,list])=>'<button class="seasonChoice" data-a="season-'+Number(n)+'" aria-pressed="'+(n===season)+'">'+
   seasonLabel(n)+'<span>'+list.length+'</span></button>').join('');
  return '<div class="epBrowser"><div class="epSeasons"><h2>Saisons</h2><div class="seasonScroll" role="group" aria-label="Saisons">'+choices+
-  '</div></div><div class="epList"><h2>'+seasonLabel(season)+'<span>'+countLabel(rows.length,'épisode')+'</span></h2>'+
+  '</div></div><div class="epList"><h2>'+seasonLabel(season)+'<button class="epFrench" data-a="tmdb"'+(needsFrenchKey()?'':' hidden')+'>Résumés en anglais · Passer en français</button><span>'+countLabel(rows.length,'épisode')+'</span></h2>'+
   '<ol class="epScroll" aria-label="Épisodes">'+rows.map(episodeRow).join('')+'</ol></div></div>'
 }
 const shownEpisodes=()=>visible().filter(f=>f.serial===show).sort(episodeOrder);
@@ -309,6 +309,10 @@ function episodeKeys(el,key){
   if(up)focusOn(more&&$('.epIntro .personTile')||(tile||more?$('.epResume'):$('.goBack')));
   else if(down)tile||more||!$('.epIntro .personTile')?focusEpisode():focusOn($('.epIntro .personTile'));
   else if(!more)focusOn(left?el.previousElementSibling:el.nextElementSibling)
+ }else if(el.classList.contains('epFrench')){
+  if(up)focusOn($('.epResume'));
+  else if(down)focusOn($('.epPlay'));
+  else if(left)focusOn(selected)
  }else if(el.classList.contains('seasonChoice')){
   if(window.innerWidth<=800){
    const next=left?el.previousElementSibling:el.nextElementSibling;
@@ -329,7 +333,7 @@ function episodeKeys(el,key){
   else{
    const next=down?row.nextElementSibling:row.previousElementSibling;
    if(next)focusOn(info?next.lastElementChild:next.firstElementChild);
-   else if(up)focusOn($('.epResume'))
+   else if(up)focusOn($('.epFrench:not([hidden])')||$('.epResume'))
   }
  }
  return true
@@ -756,7 +760,7 @@ function originNote(){
  const items=uniqueShows(films),missing=items.filter(f=>!originCodes(f.country).length&&!originCodes(f.language).length).length;
  return missing?'<p class="muted originNote">Pays et langue d’origine absents pour '+missing+' titre'+(missing>1?'s':'')+' sur '+items.length+' : impossible de les classer en Français ou Coréen.</p>':''
 }
-let hiddenFromPrefs=false;
+let hiddenFromPrefs=false,tmdbFrom='';
 function manualTitles(){return Array.from(new Set(user.hide)).reverse().map(by).filter(Boolean)}
 function hiddenButton(){return btn('hidden',icon('hide')+'Films masqués ('+manualTitles().length+')')}
 function listView(kind,title,sub,rows,empty,extra,index){
@@ -847,7 +851,7 @@ function navigate(a){
 function back(){
  if(mode==='profiles'&&!user)return;
  if(mode==='language'){preferencePanel(languageColumn);return}
- if(mode==='sources'||mode==='tmdb'||(mode==='hidden'&&hiddenFromPrefs)){
+ if(mode==='sources'||mode==='tmdb'&&tmdbFrom||(mode==='hidden'&&hiddenFromPrefs)){
   const origin=mode;preferencePanel(0);focusOn($('.tastePanel [data-a="'+origin+'"]'));return
  }
  if(mode==='person'){returnToFilm();return}
@@ -891,7 +895,7 @@ document.addEventListener('click',e=>{
  case 'restore':restoreTitles(i,b);break;
  case 'unhide':restoreTitles(null,b);break;
  case 'sources':sources();break;
- case 'tmdb':tmdbPanel();break;
+ case 'tmdb':tmdbFrom=mode;tmdbPanel();break;
  case 'tmdbsave':saveTmdbKey();break;
  case 'tmdbforget':forgetTmdbKey();break;
  case 'language':chooseLanguage(i);break;

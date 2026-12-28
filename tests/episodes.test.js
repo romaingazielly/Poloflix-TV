@@ -84,7 +84,7 @@ const tmdb=(saison,appels=[])=>async page=>{
 };
 const fr=(n,extra)=>({episode_number:n,name:'Titre français '+n,overview:'Résumé français '+n,air_date:'2020-02-0'+n,vote_average:7.456,still_path:'/abc'+n+'.jpg',...extra});
 const saisirCle=async(page,valeur)=>{
- await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');await page.click('[data-a="tmdb"]');
+ await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');await page.click('#overlay [data-a="tmdb"]');
  await page.keyboard.type(valeur);await page.keyboard.press('Enter');await page.keyboard.press('Enter')
 };
 cas('clé TMDB saisie à la télécommande : les fiches anglaises passent en français',{avant:tmdb([fr(1),fr(2,{overview:'',name:'Épisode 2'}),fr(3,{overview:'',air_date:'2021-06-01'})])},async page=>{
@@ -156,4 +156,41 @@ cas('Ma liste et J’aime portent sur la série entière',{videos:riche,profil:{
  assert.equal(await actif(page),'serieslist');
  await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
  assert.equal((await profil()).like.length,1)
+});
+
+// Cas vu sur la TV : note, année et genres, mais ni résumé ni acteurs dans la fiche.
+const nue=Array.from({length:8},(_,i)=>episode('The Penguin',1,i+1,{year:2024,rating:8.6,genres:['Policier','Drame']}));
+const wiki=async page=>{
+ const ouvert={'access-control-allow-origin':'*'};
+ await tvmaze([fiche(3,'The Penguin',2024)],{3:nue.map((_,i)=>ep(i+1))})(page);
+ await page.route('https://api.tvmaze.com/shows/3?embed=cast',r=>r.fulfill({headers:ouvert,json:{name:'The Penguin',premiered:'2024-09-19',externals:{imdb:'tt15435876'},network:{country:{code:'US'}},summary:'<p>English text.</p>',
+  _embedded:{cast:[{person:{name:'Colin Farrell',image:null},character:{name:'Oz Cobb'}}]}}}));
+ await page.route('https://www.wikidata.org/**',r=>r.fulfill({headers:ouvert,json:r.request().url().includes('wbgetentities')?{entities:{Q1:{sitelinks:{frwiki:{title:'The Penguin'}}}}}:{query:{search:[{title:'Q1'}]}}}));
+ await page.route('https://fr.wikipedia.org/**',r=>r.fulfill({headers:ouvert,json:{query:{pages:{1:{extract:'The Penguin est une mini-série.\n\n\n== Synopsis ==\nOswald Cobb monte en puissance dans le monde criminel de Gotham City, une semaine après le drame.\n\n\n== Distribution ==\nX'}}}}}))
+};
+cas('fiche sans résumé ni acteurs : complétée en français, sans clé',{videos:nue,avant:wiki},async page=>{
+ await ouvrir(page);
+ await page.waitForFunction(()=>/Oswald/.test(document.querySelector('.epPlot').textContent));
+ assert.equal(await page.innerText('.epPlot'),'Oswald Cobb monte en puissance dans le monde criminel de Gotham City, une semaine après le drame.');
+ assert.match(await page.innerText('.epAbout'),/États-Unis[\s\S]*2024[\s\S]*8,6[\s\S]*Wikipédia/);
+ assert.equal(await page.innerText('.epIntro .personTile strong'),'Colin Farrell');
+ assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('epResume')),true);
+ const ecart=await page.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return r('.epResume').top-r('.epIntro .filmMeta').bottom});
+ assert.ok(ecart>=16,'bouton collé au texte : '+ecart+' px')
+});
+cas('épisodes : quatre lignes entières et l’invitation à passer en français',{videos:nue,avant:wiki},async page=>{
+ await ouvrirEpisodes(page);await page.waitForSelector('.still');
+ const entieres=()=>page.evaluate(()=>{
+  const b=document.querySelector('.epScroll').getBoundingClientRect(),l=[...document.querySelectorAll('.epScroll li')].map(x=>x.getBoundingClientRect()).filter(r=>r.bottom>b.top+12&&r.top<b.bottom-12);
+  return [l.length,l.every(r=>r.top>=b.top-1&&r.bottom<=b.bottom+1)]
+ });
+ assert.deepEqual(await entieres(),[4,true]);
+ for(let i=0;i<5;i++)await page.keyboard.press('ArrowDown');
+ assert.deepEqual(await entieres(),[4,true]);
+ for(let i=0;i<6;i++)await page.keyboard.press('ArrowUp');
+ assert.match(await page.evaluate(()=>document.activeElement.textContent),/Passer en français/);
+ await page.keyboard.press('Enter');
+ assert.equal(await page.isVisible('#tmdb'),true);
+ await page.keyboard.press('Escape');
+ assert.equal(await page.isVisible('.epScroll'),true)
 });
