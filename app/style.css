@@ -24,6 +24,16 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 .serie img+.caption{background:linear-gradient(transparent 35%,rgba(9,9,13,.75) 73%,#09090d)}
 .serie .caption small{font-size:.77em;opacity:.94}
 .episodePage{height:100vh;display:flex;flex-direction:column;padding:max(8.7vw,94px) var(--edge) 3.2vh;background:radial-gradient(ellipse at 86% 0%,#30191e 0%,transparent 44%)}
+.episodePage{position:relative;isolation:isolate}
+.epCover,.epCover:after{position:absolute;top:0;right:0;left:0;z-index:-1}.epCover{height:62vh;overflow:hidden}
+.epCover img{width:72%;height:100%;margin-left:28%;object-fit:cover;object-position:center 30%}
+.epCover:after{content:'';bottom:0;z-index:1;background:linear-gradient(0deg,#0b0c10,transparent 62%),linear-gradient(90deg,#0b0c10 28%,#0b0c10b3 52%,#0b0c1033)}
+.browsing .epCover img{opacity:.3}
+.epIntro{flex:none;width:58%;margin-bottom:1.5rem}
+.epIntro p{margin:.6rem 0 1.05rem;font-size:1rem;line-height:1.5;color:#ececf1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.epIntro .btn{margin-top:.15rem}
+.browsing .epIntro{display:none}
+body.keys .episodePage .epResume:focus{color:#101014}
 .epHeading,.epList h2,.seasonChoice,.epScroll li,.epPlay,.epDone{display:flex;align-items:center}
 .epHeading{padding-bottom:1.55rem;border-bottom:1px solid #ffffff20;margin-bottom:1.35rem}
 .epHeading h1{font-size:2.25rem;line-height:1.18;letter-spacing:-.04em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:1rem}
@@ -67,7 +77,7 @@ body.choosingEpisode #sauvegarde{display:none}
 @media(max-width:800px){
  .episodePage{padding-top:90px;padding-bottom:1rem}
  .epHeading{margin-bottom:.8rem;padding-bottom:1rem}
- .epHeading h1{font-size:1.6rem}
+ .epHeading h1{font-size:1.6rem}.epIntro{width:100%;margin-bottom:.8rem}
  .epHeading>span,.epSeasons h2,.seasonChoice span{display:none}
  .epBrowser{display:flex;flex-direction:column;gap:.5rem}
  .epSeasons{flex:none}.seasonScroll{display:flex}

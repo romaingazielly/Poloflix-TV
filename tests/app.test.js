@@ -106,6 +106,8 @@ cas('filtrer les films par genre',{},async page=>{
 cas('série : épisodes, saisons et retour',{},async page=>{
  await page.click('[data-a="series"]');
  await touches(page,OK);
+ assert.equal(await focus(page),'start-'+idTV(serie[0]));
+ await touches(page,BAS);
  assert.equal(await focus(page),'episode-'+idTV(serie[0]));
  await touches(page,GAUCHE,BAS,DROITE);
  assert.equal(await focus(page),'episode-'+idTV(serie[3]));
@@ -138,7 +140,7 @@ cas('série loin dans la grille : Retour retrouve sa place',{catalogue:doc(Array
  for(let i=0;i<13;i++)await touches(page,BAS);
  const avant=await focus(page);
  await touches(page,OK);
- assert.match(await focus(page),/^episode-/);
+ assert.match(await focus(page),/^start-/);
  await touches(page,RETOUR);
  assert.equal(await focus(page),avant);
  assert.equal(await page.evaluate(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}),true)

@@ -30,7 +30,7 @@ const texte=(page,n)=>page.locator('.epPlay').nth(n).innerText();
 const appels=[];
 cas('série : image, titre, date, note et résumé de chaque épisode',{avant:tvmaze([fiche(7,'Ma Serie',2020)],{7:[1,2,3].map(n=>ep(n))},appels)},async page=>{
  await ouvrir(page);
- await page.keyboard.press('ArrowDown');
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
  await page.waitForSelector('.epThumb .still');
  assert.equal(await page.locator('.still').count(),3);
  assert.match(await texte(page,1),/Titre 2[\s\S]*Épisode 2 · 2 févr\. 2020 · ★ 8,1[\s\S]*Résumé 2 <img src=x>/);
@@ -103,4 +103,28 @@ cas('clé TMDB refusée ou trop courte : rien n’est enregistré',{avant:tmdb([
  await page.fill('#tmdb','f'.repeat(32));await page.click('[data-a="tmdbsave"]');
  await page.waitForFunction(()=>/refuse/.test(document.querySelector('#tmdbState').textContent));
  assert.equal(await page.evaluate(()=>localStorage.getItem('poloflix.tmdb')),null)
+});
+
+const bouton=page=>page.innerText('.epResume');
+const id=n=>idTV(serie[n-1]);
+for(const [nom,profil,attendu,n] of [
+ ['jamais vue',{},'Lecture S1 E1',1],
+ ['épisode commencé',{seen:{[id(1)]:5},resume:{[id(2)]:{t:600,d:2400,stamp:9}}},'Reprendre S1 E2',2],
+ ['épisode terminé',{seen:{[id(1)]:5}},'Continuer S1 E2',2],
+ ['tout vu',{seen:{[id(1)]:5,[id(2)]:6,[id(3)]:7}},'Revoir S1 E1',1]
+])cas('bouton principal · '+nom,{profil},async page=>{
+ await ouvrir(page);
+ assert.equal((await bouton(page)).trim(),attendu);
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'start-'+id(n));
+ await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(()=>mode+' '+active.id),'video '+id(n))
+});
+cas('la présentation se replie dans les épisodes et revient en remontant',{},async page=>{
+ await ouvrir(page);
+ assert.match(await page.innerText('.epIntro'),/Résumé de la série/);
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await page.isVisible('.epIntro'),false);
+ await page.keyboard.press('ArrowUp');
+ assert.equal(await page.isVisible('.epIntro'),true);
+ assert.equal(await page.evaluate(()=>document.activeElement.className),'btn primary epResume')
 });

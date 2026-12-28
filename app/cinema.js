@@ -111,7 +111,7 @@ function returnToFilm(){details(active,'[data-a="person-'+currentPerson+'"]')}
 document.addEventListener('error',e=>{
  const image=e.target;
  if(image.tagName!=='IMG')return;
- if(image.closest('.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
+ if(image.closest('.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
 },true)
 
 function artwork(f){return '<img loading="lazy" '+pictureAttr(f.art)+' alt="'+esc(f.title)+'">'+(f.serial?'<span class="epno">S'+Number(f.sn)+' · E'+Number(f.en)+'</span>':'')}
