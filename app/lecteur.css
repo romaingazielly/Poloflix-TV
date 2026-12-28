@@ -35,8 +35,8 @@ body.nativeTV,body.nativeTV #overlay,body.nativeTV #overlay .box.player{backgrou
 .tracks button svg{visibility:hidden;width:1.1rem}
 .tracks [aria-checked=true]{background:#ff354425;color:#ff6b73}
 .tracks [aria-checked=true] svg{visibility:visible}
-.tracks section button:focus,.tracks section button:hover{background:#fff;color:#16161a;outline:none}
-.tracks section button:focus small,.tracks section button:hover small{color:#4d5059}
+.tracks section button.sel,body:not(.keys) .tracks section button:hover{background:#fff;color:#16161a;outline:none}
+.tracks section button.sel small,body:not(.keys) .tracks section button:hover small{color:#4d5059}
 .trackFoot{justify-content:space-between;border-top:1px solid #ffffff21;padding-top:1rem;margin-top:1rem;color:#c1c2cd;font-size:.85rem}
 .trackFoot .btn{margin-left:1rem}
 @media(max-width:700px){.tracks{padding:1rem}.playerBtns{flex-wrap:wrap;gap:.45rem}.playerBtns .btn{margin:0;padding:.55rem .75rem;font-size:.85rem}.trackTitle{font-size:1.15rem}.tracks section button{font-size:.95rem}}
