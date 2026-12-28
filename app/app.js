@@ -109,7 +109,8 @@ function seriesCard(f){
 }
 function openSeries(f,button){
  if(!f)return;
- showSource={page,query,genre,slide,action:button.dataset.a,top:scrollY,
+ // Une série ouverte depuis une autre garde l’écran de départ.
+ if(!show)showSource={page,query,genre,slide,action:button.dataset.a,top:scrollY,
    rail:$$('.rail').indexOf(button.closest('.rail')),offsets:$$('.rail').map(r=>r.scrollLeft)};
  if(mode)closeBox();
  show=f.serial;page='series';
@@ -545,6 +546,8 @@ document.addEventListener('click',e=>{
  }
 });
 document.addEventListener('input',e=>{if(e.target.id==='query'){query=e.target.value;$('#results').innerHTML=results()}});
+// OK maintenu répète la touche : une seule action par appui.
+document.addEventListener('keydown',e=>{if(e.keyCode===13&&e.repeat&&mode!=='video')e.preventDefault()},true);
 document.addEventListener('pointerdown',()=>document.body.classList.remove('keys'));
 document.addEventListener('keydown',e=>{
  const k=e.keyCode,el=document.activeElement,field=el.tagName==='INPUT';
@@ -614,7 +617,7 @@ document.addEventListener('keydown',e=>{
  else{if(dy*dir<Math.min(rect.height,r.height)*.62||u<0||u>innerWidth)continue}
  if(mode&&!horiz&&k===38&&el.closest('.team')&&t.classList.contains('close'))continue;
  if(!mode&&!horiz&&el.closest('header')&&scrollY>60&&k===40&&v<topbar.offsetHeight)continue;
- if(!mode&&!horiz&&k===38&&scrollY>0&&t.closest('header')&&el.closest('.rail'))continue;
+ if(!mode&&!horiz&&k===38&&scrollY>0&&t.closest('header')&&el.closest('.rail,.grid'))continue;
  const weight=horiz?Math.abs(dx)+4*Math.abs(dy):Math.abs(dy)+.34*Math.abs(dx);
  if(weight<best){best=weight;choice=t}
  }

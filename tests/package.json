@@ -1,0 +1,12 @@
+{
+  "name": "poloflix-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-concurrency=1",
+    "mesure": "node mesure.js"
+  },
+  "devDependencies": {
+    "acorn": "8.14.0",
+    "playwright": "1.63.0"
+  }
+}
