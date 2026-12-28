@@ -107,7 +107,7 @@ cas('série : épisodes, saisons et retour',{},async page=>{
  await page.click('[data-a="series"]');
  await touches(page,OK);
  assert.equal(await focus(page),'start-'+idTV(serie[0]));
- await touches(page,BAS);
+ await touches(page,BAS,BAS);
  assert.equal(await focus(page),'episode-'+idTV(serie[0]));
  await touches(page,GAUCHE,BAS,DROITE);
  assert.equal(await focus(page),'episode-'+idTV(serie[3]));
