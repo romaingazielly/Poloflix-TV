@@ -172,7 +172,7 @@ function openSeries(f,button){
  const items=visible().filter(x=>x.serial===show).sort(episodeOrder);
  const target=(showSource.page==='search'||showSource.page==='list')?f:(upNext(items)||f);
  seriesTarget=target.id;
- season=target.sn;browsing=false;render(true);loadPreviews(show);
+ season=target.sn;browsing=false;render(true);loadTeam(target);
  focusOn($('.epResume')||$('.goBack'))
 }
 function leaveSeries(){
@@ -238,8 +238,8 @@ function seriesIntro(items){
  const wide=(items.find(x=>x.backdrop)||online).backdrop,story=synopsisOf(sheet);
  const verb=user.resume[f.id]?'Reprendre':user.seen[f.id]?'Revoir':items.some(x=>user.seen[x.id])?'Continuer':'Voir';
  const has=field=>items.some(x=>user[field].includes(x.id));
- const makers=team.filter(p=>p.category!=='cast').map(p=>p.name);
- const cast=team.map((p,i)=>p.category==='cast'?personButton(p,i):'').join('');
+ const makers=team.filter(p=>p.category==='creator'||p.category==='director').map(p=>p.name);
+ const cast=team.map(personButton).join('');
  const facts=[['De',Array.from(new Set(makers)).slice(0,4).join(', ')],['Pays',sheet.country||online.country],['Année',sheet.year||online.year]].filter(x=>x[1]);
  return (wide?'<div class="epCover"><img '+pictureAttr(wide)+' alt=""></div>':'')+
   '<div class="epIntro"><div class="epSheet"><div><h1>'+esc(seriesName(items[0]))+'</h1>'+
@@ -250,7 +250,7 @@ function seriesIntro(items){
   '<div class="epAbout">'+'<p class="epPlot">'+esc(story||'Résumé indisponible en français.')+'</p>'+
   facts.map(([k,v])=>'<p><span>'+k+' :</span> '+esc(v)+'</p>').join('')+
   (rating>0?'<p class="score">★ '+esc(String(rating).replace('.',','))+' / 10</p>':'')+'</div></div>'+
-  (cast?'<h2>Avec</h2><div class="team">'+cast+'</div>':'')+
+  (cast?'<h2>'+(team[0].category==='cast'?'Avec':'Création et distribution')+'</h2><div class="team">'+cast+'</div>':'')+
   btn('showepisodes',countLabel(items.length,'épisode')+icon('down'),'epMore','Voir les épisodes')+'</div>'
 }
 // La série entière entre ou sort, quel que soit l'épisode ajouté au départ.
@@ -804,8 +804,8 @@ function restoreTitles(id,button){
 function settings(selector='[data-a="tmdb"]'){
  const on=!!tmdbKey();
  modal('settings','<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
-  '<div class="settingRows">'+btn('tmdb','<span><small>Résumés des séries en français</small><strong>'+(on?'Activés':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
-  '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
+  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies et résumés en français</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
+  '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Personnes : Wikidata, Wikimedia Commons. Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
 }
 function chooseLanguage(c){
  languageColumn=c;
@@ -887,7 +887,7 @@ document.addEventListener('click',e=>{
  switch(a){
  case 'person':if(mode!=='person')personFrom=mode;if(!mode)active=seriesSheet(shownEpisodes());personView(i);break;
 
- case 'likeperson':{const p=credits(active)[currentPerson];if(!p)break;togglePerson(p.name);save();render();personView(currentPerson,'[data-a="likeperson"]');notify('Recommandations mises à jour');break}
+ case 'likeperson':{togglePerson(currentPerson.name);save();render();personView(personIndex(),'[data-a="likeperson"]');notify('Recommandations mises à jour');break}
  case 'returnfilm':returnToFilm();break;
  case 'fromperson':details(by(i));break;
  case 'copie':window.PoloSync();break;

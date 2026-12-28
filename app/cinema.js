@@ -1,25 +1,34 @@
 'use strict';
-const localBox=true,ecriture=[],composition=[],roles=[],facts={};
+const localBox=true,ecriture=[],composition=[],roles=[];
 const splitNames=s=>String(s||'').split(/,\s*| et /).map(x=>x.trim()).filter(Boolean);
 function filmPic(f){return f.art||''}
 function landscape(f){return f.backdrop||''}
+// Une même personne peut réaliser et écrire : une seule vignette porte ses deux métiers.
+function addMember(members,name,role,category,photo){
+ if(!name)return;
+ const prior=members.find(x=>norm(x.name)===norm(name)&&(x.category===category||category!=='cast'&&x.category!=='cast'));
+ if(!prior){members.push({name,role,category,photo:photo||''});return}
+ if(photo)prior.photo=photo;
+ if(prior.category===category){if(role&&role!=='Distribution')prior.role=role}
+ else if(!prior.also){prior.also=category;prior.role+=' et '+role.toLowerCase()}
+}
 function credits(f){
- const members=[];
- const add=(name,role,category,photo)=>{
-   if(!name)return;
-   const prior=members.find(x=>norm(x.name)===norm(name)&&x.category===category);
-   if(prior){if(photo)prior.photo=photo;if(role&&role!=='Distribution')prior.role=role;return}
-   members.push({name,role,category,photo:photo||''})
- };
+ const members=[],add=(...member)=>addMember(members,...member);
  const own=f.people||[],online=sheetOf(f).people||[];
  // Les fiches en ligne ne comblent que ce qui manque : réalisation ou distribution.
  const rich=own.concat(online.filter(p=>p.category==='cast'?!f.cast&&!own.some(x=>x.category==='cast'):!f.director&&!own.some(x=>x.category!=='cast')));
  for(const p of rich.filter(x=>x.category!=='cast'))add(p.name,p.role,p.category,p.photo);
  for(const n of splitNames(f.director))if(!members.some(x=>x.name===n))add(n,'Réalisation','director');
+ for(const n of splitNames(String(f.writers||'').replace(/\([^)]*\)/g,'')))add(n,'Scénario','writer');
  const known=!f.relinked&&roles[f.id];
  splitNames(f.cast).forEach((name,i)=>add(name,known&&known[i]||'Distribution','cast'));
  for(const p of rich.filter(x=>x.category==='cast'))add(p.name,p.role||'Distribution','cast',p.photo);
- return members
+ for(const m of members){
+  const same=online.find(p=>norm(p.name)===norm(m.name)&&(p.photo||p.tmdb));
+  if(same){if(!m.photo)m.photo=same.photo;m.tmdb=same.tmdb}
+ }
+ joinTeam(members,f);
+ return members.filter(p=>p.category!=='cast').concat(members.filter(p=>p.category==='cast'))
 }
 function face(p){
  const initials=p.name.split(/\s+/).slice(0,2).map(x=>x[0]).join('');
@@ -27,7 +36,7 @@ function face(p){
 }
 function personButton(p,i){
  const liked=likesPerson(p.name);
- return btn('person-'+i,face(p)+'<span class="who"><strong>'+esc(p.name)+(liked?' <span class="likedPerson">'+icon('heart')+'</span>':'')+'</strong><span>'+esc(p.role)+'</span></span>','personTile',p.name+' · '+p.role+(liked?' · Aimé':''))
+ return '<button class="personTile" data-a="person-'+i+'" data-who="'+esc(p.name)+'" aria-label="'+esc(p.name+' · '+p.role+(liked?' · Aimé':''))+'">'+face(p)+'<span class="who"><strong>'+esc(p.name)+(liked?' <span class="likedPerson">'+icon('heart')+'</span>':'')+'</strong><span>'+esc(p.role)+'</span></span>'+'</button>'
 }
 const synopsisOf=f=>f.story&&f.story!==f.file?f.story:sheetOf(f).story||'';
 // Le résumé de l'épisode remplace celui de la série, qui reste dans « À propos ».
@@ -43,7 +52,7 @@ function details(f,sel){
  const resume=r?'Reprendre à '+Math.floor(r.t/60)+':'+String(Math.floor(r.t%60)).padStart(2,'0'):'';
  const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
  const synopsis=synopsisOf(f);
- const directors=team.filter(x=>x.category!=='cast');
+ const directors=team.filter(x=>x.category==='director'||x.category==='creator');
  const tags=()=>[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('');
  const rating=Number(f.rating)>0?'<span class="score">★ '+esc(String(f.rating).replace('.',','))+' / 10</span>':'';
  const label=directors.length&&directors[0].category==='creator'?'Création':'Réalisation';
@@ -51,14 +60,14 @@ function details(f,sel){
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
  '<p class="plot">'+esc(shortStory(f))+'</p>'+
  '<div class="actions" data-row>'+btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre')+'</div></div></div>';
- const sheet='<div class="filmBody">'+(team.length?'<h2>Réalisation et distribution</h2><div class="team" data-row>'+team.map(personButton).join('')+'</div>':'')+
+ const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+pictureAttr(pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
  (synopsis&&(f.serial||synopsis.length>300)?'<p>'+esc(synopsis)+'</p>':'')+
  [['Titre original',f.original!==f.title?f.original:''],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Note IMDb',Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('')+
  '</div></div></div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
  openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||'[data-a="play"]');
- loadPreviews(f.serial);
+ loadTeam(f);
  probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
 }
 // Le bouton Retour reste accessible même au bas d’une longue fiche.
@@ -97,22 +106,22 @@ function filmKeys(el,key){
  if(down){focusOn(el.closest('.actions')&&$('.team .personTile')||$('.filmPanel .extra'));return true}
  return false
 }
-let currentPerson=-1,personFrom='detail';
+let currentPerson=null,personFrom='detail';
 function personView(i,sel){
  const p=credits(active)[i];if(!p)return;
- currentPerson=i;
+ currentPerson=p;
  const collection=visible().filter(f=>credits(f).some(q=>norm(q.name)===norm(p.name))).sort((a,b)=>(b.year||0)-(a.year||0));
- const bio=facts[p.name]||'';
- const fetchBio='';
- const content='<div class="personInfo">'+face(p)+'<div><div class="filmType">'+esc(p.role)+'</div><h1>'+esc(p.name)+'</h1><p id="bio">'+esc(bio||((p.category==='cast'?'À l’affiche de « ':p.category==='creator'?'À la création de « ':'À la réalisation de « ')+active.title+' ».'))+'</p></div></div>'+
- '<div class="actions" data-row>'+btn('returnfilm',personFrom?'Retour à la fiche':'Retour à la série','btn primary')+btn('likeperson',icon('heart')+(likesPerson(p.name)?'Aimé':'J’aime'),'btn'+(likesPerson(p.name)?' on':''),(likesPerson(p.name)?'Retirer la mention J’aime · ':'J’aime · ')+p.name)+fetchBio+'</div>'+
+ const content='<div class="personInfo">'+face(p)+'<div><div class="filmType">'+esc(p.role)+'</div><h1>'+esc(p.name)+'</h1><div id="personFacts"></div><p id="bio" role="status">Recherche de la fiche…</p><p id="personCredit"></p></div></div>'+
+ '<div class="actions" data-row>'+btn('returnfilm',personFrom?'Retour à la fiche':'Retour à la série','btn primary')+btn('likeperson',icon('heart')+(likesPerson(p.name)?'Aimé':'J’aime'),'btn'+(likesPerson(p.name)?' on':''),(likesPerson(p.name)?'Retirer la mention J’aime · ':'J’aime · ')+p.name)+'</div>'+
  '<h2>Dans '+(localBox?'ta collection':'le catalogue')+'</h2><div class="works" data-row>'+uniqueShows(collection).map(f=>btn((f.serial?'show-':'fromperson-')+f.id,(filmPic(f)?'<img alt="" '+pictureAttr(filmPic(f))+'>':'')+'<strong>'+esc(f.serial?seriesName(f):f.title)+'</strong><span>'+esc(f.year||'')+'</span>','work')).join('')+'</div>';
- modal('person',content,'personBox',sel)
+ modal('person',content,'personBox',sel);
+ loadPerson(active,p).then(sheet=>showPerson(p,sheet))
 }
+const personIndex=()=>credits(active).findIndex(p=>p.name===currentPerson.name&&p.category===currentPerson.category);
 // Une personne ouverte depuis la page d'une série y ramène.
 function returnToFilm(){
  if(!personFrom){closeBox();return}
- details(active,'[data-a="person-'+currentPerson+'"]')
+ details(active,'[data-a="person-'+personIndex()+'"]')
 }
 document.addEventListener('error',e=>{
  const image=e.target;

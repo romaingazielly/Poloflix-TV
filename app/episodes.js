@@ -2,7 +2,7 @@
 // Aperçu des épisodes : image, titre, date, note et résumé fournis par TMDB ou TVmaze.
 // Seul le nom de la série est envoyé. Les fiches sont gardées dans la TV.
 // Ce qui manque à la fiche de la série (résumé, acteurs, pays…) vient des mêmes sources.
-const previews=new Map(),sheets=new Map(),previewLoads=new Set();
+const previews=new Map(),sheets=new Map(),previewLoads=new Map();
 const previewHost='https://api.tvmaze.com/',previewImages='https://static.tvmaze.com/';
 const dayMs=864e5;
 const sheetOf=f=>f&&f.serial&&sheets.get(f.serial)||{};
@@ -30,7 +30,7 @@ function previewEntry(name,story,date,rating,image){
 function countryName(code){
  try{return new Intl.DisplayNames(['fr'],{type:'region'}).of(code)||''}catch(e){return ''}
 }
-const castMember=(name,role,photo)=>({name:String(name||''),role:String(role||'')||'Distribution',category:'cast',photo});
+const castMember=(name,role,photo,tmdb)=>({name:String(name||''),role:String(role||'')||'Distribution',category:'cast',photo,tmdb});
 const tvmaze={
  sheet:async id=>{
   const x=await askJSON(previewHost+'shows/'+Number(id)+'?embed=cast'),place=x.network||x.webChannel||{};
@@ -57,8 +57,8 @@ const tmdb={
   const x=await askTMDB('tv/'+Number(id)+'?append_to_response=aggregate_credits,external_ids');
   return {imdb:x.external_ids&&x.external_ids.imdb_id||'',story:String(x.overview||'').trim(),country:(x.origin_country||[]).map(countryName).filter(Boolean).join(', '),
    year:Number(String(x.first_air_date||'').slice(0,4))||'',rating:Math.round((x.vote_average||0)*10)/10,backdrop:tmdbImage('w1280',x.backdrop_path),
-   people:(x.created_by||[]).map(p=>({name:p.name,role:'Création',category:'creator',photo:tmdbImage('w185',p.profile_path)}))
-    .concat((x.aggregate_credits&&x.aggregate_credits.cast||[]).slice(0,12).map(p=>castMember(p.name,p.roles&&p.roles[0]&&p.roles[0].character,tmdbImage('w185',p.profile_path))))}
+   people:(x.created_by||[]).map(p=>({name:p.name,role:'Création',category:'creator',photo:tmdbImage('w185',p.profile_path),tmdb:p.id}))
+    .concat((x.aggregate_credits&&x.aggregate_credits.cast||[]).slice(0,12).map(p=>castMember(p.name,p.roles&&p.roles[0]&&p.roles[0].character,tmdbImage('w185',p.profile_path),p.id)))}
  },
  search:async name=>(await askTMDB('search/tv?query='+encodeURIComponent(name))).results.map(x=>({id:x.id,names:[x.name,x.original_name],date:x.first_air_date})),
  episodes:async(id,seasons)=>{
@@ -137,8 +137,8 @@ async function gatherSheet(source,id,items){
  if(!id)return {};
  const sheet=await source.sheet(id);
  if(!sheet.story&&!items.some(f=>f.story&&f.story!==f.file)){
-  const wiki=await wikiStory(sheet.imdb);
-  if(wiki)Object.assign(sheet,wiki)
+  // Sans réponse de Wikipédia, le reste de la fiche sert quand même. Nouvel essai le lendemain.
+  try{Object.assign(sheet,await wikiStory(sheet.imdb))}catch(e){sheet.partial=true}
  }
  return sheet
 }
@@ -146,12 +146,14 @@ async function gatherSheet(source,id,items){
 function previewExpired(saved,items){
  if(!saved||!('sheet' in saved)||tmdbKey()&&!saved.french)return true;
  const age=Date.now()-saved.stamp;
- const complete=saved.sheet&&items.every(f=>{const e=saved.entries[f.sn+'-'+f.en];return !f.sn||e&&e.image&&e.story});
+ const complete=saved.sheet&&!saved.sheet.partial&&items.every(f=>{const e=saved.entries[f.sn+'-'+f.en];return !f.sn||e&&e.image&&e.story});
  return age<0||age>(complete?30:1)*dayMs
 }
-async function loadPreviews(serial){
- if(!serial||previewLoads.has(serial))return;
- previewLoads.add(serial);
+function loadPreviews(serial){
+ if(serial&&!previewLoads.has(serial))previewLoads.set(serial,fillPreviews(serial));
+ return previewLoads.get(serial)
+}
+async function fillPreviews(serial){
  const key='episodes:'+serial,items=films.filter(f=>f.serial===serial);
  let saved=null;
  try{saved=await window.PoloRecord(key)||null}catch(e){}
@@ -168,17 +170,21 @@ async function loadPreviews(serial){
   await window.PoloRecord(key,{stamp:Date.now(),entries,french,sheet:sheet||saved&&saved.sheet||null})
  }catch(e){previewLoads.delete(serial)}
 }
-// Remplit l'écran affiché sans recréer les boutons : la sélection ne bouge pas.
-function showPreviews(serial){
- if(show===serial&&$('.epIntro')){
-  const fresh=document.createElement('div'),focused=document.activeElement.closest('.epIntro')&&document.activeElement.dataset.a;
+function showIntro(){
+ keepPerson(()=>{
+  const fresh=document.createElement('div'),focused=document.activeElement.closest('.epIntro')&&document.activeElement.dataset.a,row=$('.epIntro .team'),left=row?row.scrollLeft:0;
   fresh.innerHTML=seriesIntro(shownEpisodes());
   if(!$('.epCover')&&fresh.querySelector('.epCover'))$('.episodePage').prepend(fresh.querySelector('.epCover'));
   $('.epIntro').replaceWith(fresh.querySelector('.epIntro'));
+  if(left&&$('.epIntro .team'))$('.epIntro .team').scrollLeft=left;
   if(focused)focusOn($('.epIntro [data-a="'+focused+'"]')||$('.epResume'));
   const note=$('.epFrench'),lost=document.activeElement===note;
   note.hidden=!needsFrenchKey();if(lost&&note.hidden)focusEpisode()
- }
+ })
+}
+// Remplit l'écran affiché sans recréer les boutons : la sélection ne bouge pas.
+function showPreviews(serial){
+ if(show===serial&&$('.epIntro'))showIntro();
  if(show===serial)for(const b of $$('.epPlay')){
   const f=by(Number(b.dataset.a.split('-')[1]));
   if(!f||!previewOf(f))continue;
@@ -201,7 +207,7 @@ const needsFrenchKey=()=>!tmdbKey()&&shownEpisodes().some(f=>(previewOf(f)||{}).
 // Clé TMDB personnelle : elle reste dans la TV et n'est envoyée qu'à TMDB.
 function tmdbPanel(message=''){
  const saved=tmdbKey();
- modal('tmdb','<h1>Résumés en français</h1><p class="muted">Une seule clé pour tous les profils.</p><p>Crée un compte gratuit sur themoviedb.org depuis un téléphone ou un ordinateur. Dans les paramètres du compte, ouvre « API » et copie la « clé d’API » de 32 caractères.</p>'+
+ modal('tmdb','<h1>Clé TMDB</h1><p class="muted">Résumés d’épisodes, photos et biographies en français. Une seule clé pour tous les profils.</p><p>Crée un compte gratuit sur themoviedb.org depuis un téléphone ou un ordinateur. Dans les paramètres du compte, ouvre « API » et copie la « clé d’API » de 32 caractères.</p>'+
   '<input class="field" id="tmdb" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Clé TMDB" placeholder="Clé TMDB">'+
   '<p class="muted" id="tmdbState" role="status">'+esc(message||(saved?'Une clé est enregistrée, elle finit par '+saved.slice(-4)+'.':'Sans clé, les résumés restent en anglais.'))+'</p>'+
   '<div class="actions" data-row>'+btn('tmdbsave','Enregistrer','btn primary')+(saved?btn('tmdbforget','Retirer la clé'):'')+'</div>','tmdbBox','#tmdb')
@@ -215,9 +221,9 @@ async function saveTmdbKey(){
  try{
   await askTMDB('configuration',key);
   localStorage.setItem(tmdbSlot,key);
-  previewLoads.clear();if(show)loadPreviews(show);
+  previewLoads.clear();teamLoads.clear();if(show)loadTeam(seriesSheet(shownEpisodes()));
   if(state.isConnected)back();
-  notify('Résumés en français activés')
+  notify('TMDB activé')
  }catch(e){
   if(state.isConnected)state.textContent=e.status===401?'TMDB refuse cette clé. Vérifie les caractères.':'TMDB ne répond pas. Vérifie Internet et réessaie.'
  }finally{checkingKey=false}
