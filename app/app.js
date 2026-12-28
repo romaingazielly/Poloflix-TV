@@ -320,7 +320,7 @@ function profiles(){
  const sync=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>'+localBtn():localBtn();
  const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser'):'';
  const content='<div class="pickerBrand"><b>POLO</b>FLIX</div><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
-  '<div class="pickerActions">'+manage+sync+'</div><small class="pickerVersion">Poloflix 0.9</small>';
+  '<div class="pickerActions">'+manage+sync+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'</small>';
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }
 function prefs(){

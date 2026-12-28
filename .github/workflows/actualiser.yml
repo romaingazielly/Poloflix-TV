@@ -1,0 +1,28 @@
+name: Actualiser Poloflix sur TizenBrew
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'app/**'
+      - 'service*.js'
+      - '.github/workflows/actualiser.yml'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: diffusion-poloflix-tv
+  cancel-in-progress: false
+jobs:
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rafraîchir les deux noms de module TizenBrew
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suffix in '@main' ''; do
+            path="gh/romaingazielly/Poloflix-TV${suffix}/package.json"
+            curl --fail --silent --show-error --retry 2 --max-time 25 "https://purge.jsdelivr.net/$path" |
+              jq -e --arg key "/$path" '.status == "finished" and (.paths[$key].providers | length > 0 and all(. == true))'
+          done

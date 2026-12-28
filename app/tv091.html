@@ -2,32 +2,10 @@
 <html lang="fr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=1920, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Poloflix 0.9.1</title>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="cinema.css"><link rel="stylesheet" href="lecteur.css"><link rel="stylesheet" href="sync.css">
-<style>[hidden]{display:none!important}.syncBox .word{font-size:.84rem;letter-spacing:.04em}.syncBox #pair .btn{display:flex;width:100%;margin:.65rem 0}.syncBox .btn:disabled{opacity:.55}.syncBox p{font-size:1rem}
-#address{max-width:23rem;margin:auto}#display{display:block;text-align:center;background:#262631;border-radius:.5rem;padding:.5rem;font:600 1.4rem monospace;margin:.5rem 0}
-#pad{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:.45rem}
-#pad button{background:#292933;border-radius:.4rem;padding:.36rem .1rem;font-weight:600;min-height:2.1rem}
-#pad button:focus{background:white;color:#111;outline:.15rem solid #ff5454}
-#pad button:nth-child(13){background:#b21929;color:white}#pad button:nth-child(13):focus{background:white;color:#111}
-</style></head>
-<body>
-<div id="setup">
- <div class="syncBox">
- <div class="word"><strong>POLO</strong>FLIX &nbsp; · &nbsp; TV 0.9.1</div>
- <h1>Ma Freebox Pop</h1>
- <p>Retrouve les profils, les fiches et les jaquettes du dossier Poloflix. Les vidéos restent sur le disque.</p>
- <div id="pair">
- <button class="btn primary" type="button" id="importer">Importer depuis la Freebox</button>
- <button class="btn" type="button" id="videos">Actualiser les vidéos</button>
- <button class="btn" type="button" id="manual">Saisir l’adresse de la Freebox</button>
- <button class="btn" type="button" id="cancel" hidden>Retour au catalogue</button>
- </div>
- <div id="address" hidden><output id="display"></output><div id="pad"><button type="button" data-ip="1">1</button><button type="button" data-ip="2">2</button><button type="button" data-ip="3">3</button><button type="button" data-ip="4">4</button><button type="button" data-ip="5">5</button><button type="button" data-ip="6">6</button><button type="button" data-ip="7">7</button><button type="button" data-ip="8">8</button><button type="button" data-ip="9">9</button><button type="button" data-ip=".">.</button><button type="button" data-ip="0">0</button><button type="button" data-ip="effacer">Effacer</button><button type="button" data-ip="valider">Importer</button><button type="button" data-ip="vider">Vider</button><button type="button" data-ip="retour">Retour</button></div></div>
- <p id="message" role="status">Ouverture…</p>
-</div>
-</div>
-<header data-row id="top"></header><div id="progress" role="status" hidden></div><main id="main"></main><div id="overlay" hidden></div><div id="toast" role="status"></div>
-<input hidden id="file" type="file" accept="video/*">
-<script src="direct091.js"></script>
+<title>Poloflix</title>
+<style>body{background:#0b0c10;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;margin:0;height:100vh;font:1.55vw Arial,sans-serif}h1{font-size:4vw;letter-spacing:-.05em;margin:0}b{color:#ff3941}p{color:#c7c7cf}</style>
+</head><body>
+<h1><b>POLO</b>FLIX</h1>
+<p id="info" role="status">Recherche de mises à jour…</p>
+<script src="demarrage.js"></script>
 </body></html>

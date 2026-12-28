@@ -2,24 +2,10 @@
 <html lang="fr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=1920, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Poloflix 0.9</title>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="cinema.css"><link rel="stylesheet" href="lecteur.css"><link rel="stylesheet" href="sync.css">
-<style>[hidden]{display:none!important}.syncBox .word{font-size:.84rem;letter-spacing:.04em}.syncBox #pair .btn{display:flex;width:100%;margin:.65rem 0}.syncBox .btn:disabled{opacity:.55}.syncBox p{font-size:1rem}</style></head>
-<body>
-<div id="setup">
- <div class="syncBox">
- <div class="word"><strong>POLO</strong>FLIX &nbsp; · &nbsp; TV 0.9</div>
- <h1>Ma Freebox Pop</h1>
- <p>Retrouve les profils, les fiches et les jaquettes du dossier Poloflix. Les vidéos restent sur le disque.</p>
- <div id="pair">
- <button class="btn primary" type="button" id="importer">Importer depuis la Freebox</button>
- <button class="btn" type="button" id="videos">Actualiser les vidéos</button>
- <button class="btn" type="button" id="cancel" hidden>Retour au catalogue</button>
- </div>
- <p id="message" role="status">Ouverture…</p>
-</div>
-</div>
-<header data-row id="top"></header><div id="progress" role="status" hidden></div><main id="main"></main><div id="overlay" hidden></div><div id="toast" role="status"></div>
-<input hidden id="file" type="file" accept="video/*">
-<script src="direct09.js"></script>
+<title>Poloflix</title>
+<style>body{background:#0b0c10;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;margin:0;height:100vh;font:1.55vw Arial,sans-serif}h1{font-size:4vw;letter-spacing:-.05em;margin:0}b{color:#ff3941}p{color:#c7c7cf}</style>
+</head><body>
+<h1><b>POLO</b>FLIX</h1>
+<p id="info" role="status">Recherche de mises à jour…</p>
+<script src="demarrage.js"></script>
 </body></html>
