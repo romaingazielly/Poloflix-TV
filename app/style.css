@@ -110,3 +110,27 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 }
 @media(max-height:520px){.box.profilePicker{justify-content:flex-start}.pickerVersion{position:static;margin-top:1rem}}
 @media(prefers-reduced-motion:reduce){.chooseUser .avatar{transition:none}}
+.box.tastePanel{width:63vw;max-width:65rem;display:flex;flex-direction:column;max-height:88vh;padding:2rem 2.45rem}
+.tastePanel .settingsTitle{margin-bottom:1.15rem}
+.languageRow{display:flex;flex:none}
+.languageBtn,.languageOpt{display:flex;justify-content:space-between;text-align:left;background:#292a33;border-radius:.68rem}
+.languageBtn{width:49%;padding:.83rem 1rem}
+.languageBtn+.languageBtn{margin-left:2%}
+.languageBtn small{display:block;color:#c5c6cf;margin-bottom:.12rem;font-size:.85rem}
+.languageBtn strong{font-size:1.12rem}
+.languageBtn svg{color:#ff7378}
+.tastePanel .muted{font-size:.84rem;margin:.75rem 0 1.2rem}
+.tastePanel h2{font-size:1.2rem}
+.tastePanel .chips{margin:.5rem -.45rem 0;padding:.48rem;overflow-y:auto;min-height:0}
+.tastePanel .actions{flex:none;margin-top:1rem}
+.tastePanel .chip svg{display:none}
+.tastePanel .chip.on svg{display:inline-block;width:1em;height:1em;color:#ae1026}
+.tastePanel .chip.on{background:#ffdfdf;color:#331317}
+.tastePanel .chip:focus,.languageBtn:focus,.languageOpt:focus{background:white;color:#101014}
+.languageBtn:focus small{color:#42434b}
+.languagePanel h1{font-size:1.7rem}
+.languageList{overflow-y:auto;max-height:58vh;margin:1.25rem -.5rem 0;padding:.5rem}
+.languageOpt{padding:.75rem 1.1rem;width:100%;margin-bottom:.55rem}
+.languageOpt.selected:not(:focus){background:#51262e;color:#ffb5b8}
+.languageOpt svg{color:#ff4956}
+@media(max-width:900px){.box.tastePanel{width:94vw;padding:1.5rem}}

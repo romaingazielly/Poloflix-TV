@@ -18,6 +18,28 @@ const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const btn=(a,t,c='btn',label='')=>'<button class="'+c+'" data-a="'+a+'" '+(label?'aria-label="'+esc(label)+'"':'')+'>'+t+'</button>';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const trackLanguages={fr:'Français',fra:'Français',fre:'Français',en:'Anglais',eng:'Anglais',es:'Espagnol',spa:'Espagnol',ja:'Japonais',jpn:'Japonais',de:'Allemand',ger:'Allemand',deu:'Allemand',it:'Italien',ita:'Italien',ko:'Coréen',kor:'Coréen',zh:'Chinois',chi:'Chinois',zho:'Chinois',ar:'Arabe',ara:'Arabe',ru:'Russe',rus:'Russe',pt:'Portugais',por:'Portugais',nl:'Néerlandais',nld:'Néerlandais',dut:'Néerlandais',hi:'Hindi',hin:'Hindi',tr:'Turc',tur:'Turc',pl:'Polonais',pol:'Polonais'};
+function cleanGenres(values){
+ const out=new Map();
+ for(const value of values){
+  const name=String(value||'').trim(),key=norm(name);
+  if(!key)continue;
+  if(['scififantasy','sciencefictionetfantastique','sciencefictionfantastique'].includes(key)){
+   out.set('sciencefiction','Science-fiction');out.set('fantastique','Fantastique')
+  }else if(['sciencefiction','scifi','sf'].includes(key))out.set('sciencefiction','Science-fiction');
+  else if(['coreen','coreenne','korean'].includes(key))out.set('coreen','Coréen');
+  else if(!out.has(key))out.set(key,name)
+ }
+ return Array.from(out.values())
+}
+function korean(f){
+ const tokens=x=>String(x||'').split(/[,;/|]|\s+et\s+/i).map(norm);
+ return tokens(f.country).some(k=>['kr','kor','kp','prk','korea','southkorea','northkorea','republicofkorea','coree','coreedusud','coreedunord','republiquedecoree'].includes(k))
+  ||tokens(f.language).some(k=>['ko','kor','korean','coreen','kokr'].includes(k))
+}
+const langChoices=['Français','Anglais',...Array.from(new Set(Object.values(trackLanguages))).filter(v=>!['Français','Anglais'].includes(v)).sort((a,b)=>a.localeCompare(b,'fr'))];
+const languageOptions=[['Automatique','Version originale',...langChoices],['Désactivés',...langChoices]];
+const defaultLanguages=values=>languageOptions.map((options,c)=>values&&options.includes(values[c])?values[c]:options[0]);
 const profile=(name,genres=[])=>({name,genres,list:[],like:[],hide:[],resume:{},seen:{},pistes:{}});
 const profileKey='poloflix.08.tv';
 function readState(key){
@@ -45,6 +67,8 @@ function loadProfiles(){
    for(const k of ['genres','list','like','hide'])if(Array.isArray(prev[k]))result[k]=prev[k].filter(x=>k==='genres'?typeof x==='string':Number.isSafeInteger(x));
    for(const k of ['resume','seen','pistes'])if(prev[k]&&typeof prev[k]==='object')result[k]=prev[k]
   }
+  result.languages=defaultLanguages(prev&&prev.languages);
+  result.genres=cleanGenres(result.genres);
   return result
  });
  const lastUser=old&&Number.isInteger(old.who)&&old.users[old.who];
@@ -53,12 +77,13 @@ function loadProfiles(){
 }
 let state=loadProfiles();
 let user=state.users[state.who]||null, page='home',genre='',query='',slide=0,active=null,last=null,mode='',draft=[],pending=null,timer;
-const knownGenres=films.flatMap(f=>f.genres);
 const localMedia=window.POLOFLIX_MEDIA;
 films.length=0;
 const available={},lookup=new Map();
-for(const f of localMedia){films.push(f);available[f.id]=f.url;lookup.set(f.id,f)}
-const by=id=>lookup.get(id),genres=Array.from(new Set(knownGenres.concat(films.flatMap(f=>f.genres)))).sort();
+for(const f of localMedia){
+ f.genres=cleanGenres(korean(f)?[...f.genres,'Coréen']:f.genres);
+ films.push(f);available[f.id]=f.url;lookup.set(f.id,f)}
+const by=id=>lookup.get(id),genres=cleanGenres(films.flatMap(f=>f.genres)).sort((a,b)=>a.localeCompare(b,'fr'));
 let show='';
 // Un titre par série dans les rayons, une ligne par fichier dans la saison.
 let season=null, showSource=null;
@@ -333,7 +358,7 @@ function render(reset=false){
 }
 function focusOn(el){if(!el)return;el.focus({preventScroll:true});if(el.closest('header'))return;
  const rec=el.getBoundingClientRect();
- const area=el.closest('.epScroll,.seasonScroll');
+ const area=el.closest('.epScroll,.seasonScroll,.languageList,.tastePanel .chips');
  if(area){
   const box=area.getBoundingClientRect(),margin=10;
   if(rec.top<box.top+margin)area.scrollTop+=rec.top-box.top-margin;
@@ -368,16 +393,37 @@ function profiles(){
   '<div class="pickerActions">'+manage+sync+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'</small>';
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }
+let draftOptions=[],draftLanguages=[],languageColumn=0;
 function prefs(){
- draft=user.genres.slice();
- const choices=Array.from(new Set(genres.concat(draft))).sort((a,b)=>a.localeCompare(b,'fr'));
- draftOptions=choices;
- modal('prefs','<div class="settingsTitle">'+avatar(user,state.who)+'<h1>'+esc(user.name)+'</h1></div><h2>Mes genres préférés</h2>'+
-  '<p class="muted">Tes choix, les titres que tu aimes et tes visionnages personnalisent ta sélection.</p>'+
-  '<div class="chips" data-row>'+choices.map((g,i)=>btn('pref-'+i,esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div>'+
-  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+(user.hide.length?btn('unhide','Réafficher les titres masqués ('+user.hide.length+')'):'')+'</div>','tastePanel')
+ draft=user.genres.slice();draftLanguages=user.languages.slice();
+ draftOptions=cleanGenres([...genres,...draft,'Coréen']).sort((a,b)=>a.localeCompare(b,'fr'));
+ preferencePanel(0)
 }
-let draftOptions=[];
+function preferencePanel(focus){
+ const buttons=['Audio par défaut','Sous-titres par défaut'].map((title,i)=>
+  btn('language-'+i,'<span><small>'+title+'</small><strong>'+esc(draftLanguages[i])+'</strong></span>'+icon('down'),'languageBtn')).join('');
+ modal('prefs','<div class="settingsTitle">'+avatar(user,state.who)+'<h1>'+esc(user.name)+'</h1></div>'+
+  '<div class="languageRow" data-row>'+buttons+'</div>'+
+  '<p class="muted">Si une piste manque, la TV garde son audio ou lit la vidéo sans sous-titres.</p>'+
+  '<h2>Mes genres préférés</h2>'+
+  '<div class="chips" data-row>'+draftOptions.map((g,i)=>btn('pref-'+i,icon('check')+esc(g),'chip '+(draft.includes(g)?'on':''))).join('')+'</div>'+
+  '<div class="actions" data-row>'+btn('save','Enregistrer','btn primary')+(user.hide.length?btn('unhide','Réafficher les titres masqués ('+user.hide.length+')'):'')+'</div>','tastePanel','[data-a="language-'+focus+'"]')
+}
+function chooseLanguage(c){
+ languageColumn=c;
+ const buttons=languageOptions[c].map((name,i)=>btn('option-'+i,esc(name)+(name===draftLanguages[c]?icon('check'):''),'languageOpt'+(name===draftLanguages[c]?' selected':''))).join('');
+ modal('language','<h1>'+(c?'Sous-titres par défaut':'Audio par défaut')+'</h1><div class="languageList">'+buttons+'</div>','languagePanel','.languageOpt.selected')
+}
+function savePreferences(){
+ user.genres=draft.slice();
+ // Les exceptions par vidéo restent valables jusqu’au changement du réglage correspondant.
+ for(const pair of Object.values(user.pistes)){
+  if(!Array.isArray(pair))continue;
+  for(let c=0;c<2;c++)if(user.languages[c]!==draftLanguages[c])pair[c]=null
+ }
+ user.languages=draftLanguages.slice();
+ save();closeBox();navigate('home')
+}
 function startHome(){
  render(true);
  if(user)focusOn($('.hero button')||$('.poster')||$('.nav.active'))
@@ -395,6 +441,7 @@ function navigate(a){
 }
 function back(){
  if(mode==='profiles'&&!user)return;
+ if(mode==='language'){preferencePanel(languageColumn);return}
  if(mode==='person'){returnToFilm();return}
  if(mode){let was=mode;closeBox();if(was==='video'){render();focusOn($('[data-a="episode-'+active.id+'"]')||$('[data-a="open-'+active.id+'"]')||$('.epPlay')||$('.nav.active'))}return}
  if(page==='series'&&show){leaveSeries();return}
@@ -428,7 +475,9 @@ document.addEventListener('click',e=>{
  case 'prefs':if(user)prefs();break;
  case 'pref':if(draftOptions[i]){toggle(draft,draftOptions[i]);b.classList.toggle('on')}break;
  case 'unhide':user.hide=[];save();b.remove();render();notify('Titres réaffichés');focusOn($('[data-a="save"]'));break;
- case 'save':user.genres=draft.slice();save();closeBox();navigate('home');break;
+ case 'language':chooseLanguage(i);break;
+ case 'option':draftLanguages[languageColumn]=languageOptions[languageColumn][i];preferencePanel(languageColumn);break;
+ case 'save':savePreferences();break;
  case 'user':if(state.users[i]){state.who=i;user=state.users[i];active=null;save();closeBox();navigate('home')}break;
  case 'like':toggle(user.like,active.id);save();render();details(active,'[data-a="like"]');notify('Recommandations mises à jour');break;
  case 'hide':user.hide.push(active.id);user.list=user.list.filter(x=>x!==active.id);user.like=user.like.filter(x=>x!==active.id);save();closeBox();render();focusOn($('.nav.active'));notify((active.serial?'Épisode':'Film')+' masqué pour '+user.name);if(show)focusOn($('.epPlay')||$('.goBack'));break;
@@ -463,6 +512,12 @@ document.addEventListener('keydown',e=>{
   if(index<0){if(k===40)focusOn(target)}
   else if(k===38)focusOn(buttons[index-1]||target);
   else if(k===40)focusOn(buttons[index+1]);
+  return
+ }
+ if(mode==='language'&&k>=37&&k<=40){
+  e.preventDefault();
+  if(k===38)focusOn(el.previousElementSibling||$('.languagePanel .close'));
+  if(k===40)focusOn(el.classList.contains('close')?$('.languageOpt'):el.nextElementSibling);
   return
  }
  if(!mode&&episodeKeys(el,k)){e.preventDefault();return}
