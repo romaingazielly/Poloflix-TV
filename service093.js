@@ -1,13 +1,13 @@
-// Service Poloflix 0.9.2 pour TizenBrew. Aucun serveur sur le réseau de la maison.
-// Reprend le service 0.9.1 et lit aussi les historiques Netflix du dossier Poloflix.
-// L’autorisation et la session Freebox ne sortent jamais de ce processus.
+// Service Poloflix 0.9.3 pour TizenBrew. Aucun serveur sur le réseau de la maison.
+// Reprend le service 0.9.2. Joint aussi le serveur multimédia sans attendre son annonce
+// et rend l’autorisation Freebox à la page, qui la garde pour ne plus la redemander.
 'use strict';
 (function(){
 const http=require('http'), crypto=require('crypto'), urls=require('url');
-const origin='http://127.0.0.1:8081', port=18552, prefix='/api/v4/';
+const origin='http://127.0.0.1:8081', port=18553, prefix='/api/v4/';
 const picture=/^[a-f0-9]{64}\.(jpg|webp|png)$/;
 const identity={app_id:'fr.poloflix.tv',app_name:'Poloflix TV',app_version:'0.9.1',device_name:'TV Samsung'};
-let box='', root='', token='', session='', ticket=null, refs=new Set(), control=null, idle, lock=false;
+let box='', root='', token='', kept='', session='', ticket=null, refs=new Set(), control=null, idle, lock=false;
 function error(code){const e=new Error(code);e.reason=code;return e}
 function privateIP(ip){
  if(typeof ip!=='string')return false;
@@ -60,19 +60,30 @@ function close(){
 }
 function forget(){close();token='';box='';control=null}
 function touch(){clearTimeout(idle);idle=setTimeout(forget,180000)}
+// Première réussite. Échoue quand tout a échoué.
+function first(list){
+ return new Promise((ok,fail)=>{
+  let left=list.length;
+  if(!left)fail(error('upnp'));
+  list.forEach(p=>p.then(ok,()=>{if(!--left)fail(error('upnp'))}));
+ })
+}
+// Annonces du réseau. Une réponse inutilisable n’arrête pas la recherche.
 function discover(known){
  return new Promise((ok,fail)=>{
   const socket=require('dgram').createSocket('udp4');
   const queries=['urn:schemas-upnp-org:device:MediaServer:1','urn:schemas-upnp-org:service:ContentDirectory:1'].map(st=>Buffer.from(['M-SEARCH * HTTP/1.1','HOST: 239.255.255.250:1900','MAN: "ssdp:discover"','MX: 2','ST: '+st,'',''].join('\r\n')));
+  const tried=new Set();
   let done=false;
   function end(val){if(done)return;done=true;clearTimeout(timer);try{socket.close()}catch(e){}if(val)ok(val);else fail(error('upnp'))}
   const timer=setTimeout(()=>end(),5000);
   socket.on('error',()=>end());
   socket.on('message',(data,peer)=>{
    const raw=data.toString('latin1'),m=raw.match(/^location:\s*(http:\/\/[^\s]+)/im);
-   if(!m||!privateIP(peer.address)||(!/freebox/i.test(raw)&&!known.has(peer.address)))return;
+   if(!m||tried.has(m[1])||tried.size>=12||!privateIP(peer.address)||(!/freebox/i.test(raw)&&!known.has(peer.address)))return;
    let u;try{u=urls.parse(m[1])}catch(e){return}
-   if(u.hostname===peer.address&&!u.auth)end(u);
+   if(u.hostname!==peer.address||u.auth)return;
+   tried.add(m[1]);describe(u,true).then(end,()=>{});
   });
   socket.bind(0,()=>{if(!done)try{socket.setMulticastTTL(1);for(const query of queries)if(!done)socket.send(query,0,query.length,1900,'239.255.255.250')}catch(e){end()}});
  });
@@ -131,10 +142,12 @@ async function login(){
  if(!s.session_token)throw error('expire');
  session=s.session_token;
  if(s.permissions&&s.permissions.explorer===false)throw error('droits');
- return {ok:true,ip:box};
+ return {ok:true,ip:box,jeton:token};
 }
 async function pair(manual,hint){
  close();await locate(manual,hint);
+ if(!token)token=kept;
+ kept='';
  if(token){
   try{return await login()}catch(e){if(e.reason!=='expire')throw e;token=''}
  }
@@ -204,23 +217,36 @@ function xmlField(xml,tag){
  const m=xml.match(new RegExp('<(?:[\\w.-]+:)?'+tag+'(?:\\s[^>]*)?>([^<]*)<\\/','i'));
  return m?m[1].trim().replace(/&amp;/g,'&'):'';
 }
-async function mediaServer(){
- control=null;
- const known=new Set([box,await lookup(),await gateway('WIFI_NETWORK'),await gateway('ETHERNET_NETWORK')]);
- const u=await discover(known);
- const r=await read({host:u.hostname,port:u.port||80,path:u.path},null,1000000);
+// Lit la description d’un appareil et y cherche la liste des dossiers.
+async function describe(u,named){
+ const r=await read({host:u.hostname,port:u.port||80,path:u.path},null,1000000,4000);
  const desc=r.data.toString();
- if(r.status!==200||!/freebox/i.test(desc))throw error('upnp');
+ if(r.status!==200||(named&&!/freebox/i.test(desc)))throw error('upnp');
  const services=desc.match(/<(?:[\w.-]+:)?service\b[^>]*>[\s\S]*?<\/(?:[\w.-]+:)?service>/ig)||[];
  for(const service of services){
   const urn=xmlField(service,'serviceType'),url=xmlField(service,'controlURL');
   if(!/^urn:schemas-upnp-org:service:ContentDirectory:\d+$/.test(urn)||!url)continue;
   const target=urls.parse(urls.resolve(xmlField(desc,'URLBase')||u.href,url));
   if(target.protocol!=='http:'||target.hostname!==u.hostname||target.auth)continue;
-  control={host:u.hostname,port:target.port||80,path:target.path,urn};
-  return {ip:u.hostname};
+  return {host:u.hostname,port:target.port||80,path:target.path,urn};
  }
  throw error('upnp');
+}
+// « hints » : adresses connues de la page, avec le port des vidéos du catalogue. Beaucoup de
+// réseaux perdent les annonces ; la Freebox publie sa description sur le port 52424.
+async function mediaServer(hints){
+ control=null;
+ const known=new Set([box].concat(hints.map(h=>h.split(':')[0]),await Promise.all([lookup(),gateway('WIFI_NETWORK'),gateway('ETHERNET_NETWORK')])).filter(privateIP));
+ const places=new Set(hints.filter(h=>h.indexOf(':')>0));
+ known.forEach(ip=>places.add(ip+':52424'));
+ const direct=Array.from(places).map(p=>describe(urls.parse('http://'+p+'/device.xml')));
+ try{control=await first(direct.concat(discover(known)))}
+ catch(e){
+  // Freebox présente mais serveur multimédia muet : le conseil n’est pas le même.
+  await first(Array.from(known).map(identify));
+  throw error('mediacoupe');
+ }
+ return {ip:control.host};
 }
 async function browse(id,start){
  if(!control||!id||id.length>1024||/[\x00-\x1f]/.test(id)||!Number.isInteger(start)||start<0||start>100000)throw error('upnp');
@@ -232,7 +258,7 @@ async function browse(id,start){
  return {xml:res.data.toString()};
 }
 async function route(path){
- if(path==='/etat')return {version:'0.9.2'};
+ if(path==='/etat')return {version:'0.9.3'};
  if(path==='/autoriser')return pair(false,'');
  const addr=path.match(/^\/autoriser\/(auto|manuel)\/([0-9.]{7,15})$/);
  if(addr){if(!privateIP(addr[2]))throw error('adresse');return pair(addr[1]==='manuel',addr[2])}
@@ -240,7 +266,10 @@ async function route(path){
  if(path==='/catalogue')return catalogue();
  if(path==='/historique')return history();
  if(path==='/fermer'){if(root)token='';close();return {ok:true}}
- if(path==='/serveur')return mediaServer();
+ const saved=path.match(/^\/jeton\/([^\/]{1,1024})$/);
+ if(saved){kept=decodeURIComponent(saved[1]);return {ok:true}}
+ const near=path.match(/^\/serveur(?:\/([0-9.:,]{7,120}))?$/);
+ if(near)return mediaServer((near[1]||'').split(',').filter(h=>/^[0-9.]+(:\d{1,5})?$/.test(h)&&privateIP(h.split(':')[0])).slice(0,5));
  const m=path.match(/^\/dossier\/(\d{1,6})\/([^/]+)$/);
  if(m)return browse(decodeURIComponent(m[2]),Number(m[1]));
  throw error('inconnu');
