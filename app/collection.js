@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.20';
+ window.POLO_VERSION='0.9.21';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -44,7 +44,7 @@
    tx.oncomplete=()=>ok(request.result);tx.onabort=tx.onerror=()=>fail()
   })
  }
- // Service 0.9.1, ou 0.9.2 pour un import depuis le disque.
+ // Service 0.9.3, ou 0.9.1 s’il ne démarre pas.
  let servicePort=18550;
  async function request(url,format){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
@@ -165,23 +165,29 @@
    }
   }).observe(document.body,{childList:true,subtree:true})
  }
+ // Le cache des durées reste indépendant des profils et des imports du catalogue.
+ const timeKey=item=>JSON.stringify([item.id,item.size,item.rev||item.url]);
+ const times=new Map(),image=name=>file.test(name)?name:'';
+ function toMedia(item){
+  const f={...item,wikiUrl:/^https:\/\/fr\.wikipedia\.org\//.test(item.wikiUrl||'')?item.wikiUrl:'',sn:Number(item.sn)||0,en:Number(item.en)||0,year:Number(item.year)||'',min:Number(item.min)||0,id:parseInt(item.id.slice(0,12),16)+1000,local:true,file:item.name,relinked:true};
+  f.timeKey=timeKey(item);f.measured=times.get(f.timeKey)||0;
+  f.art=image(item.art);f.backdrop=image(item.backdrop);
+  f.people=item.people.map(p=>({...p,photo:image(p.photo)}));
+  return f
+ }
  async function launch(doc){
   current=doc;status.textContent='Ouverture du catalogue…';
   window.POLO_PROFILES=doc.profiles;
   setupPictures();
-  const image=name=>file.test(name)?name:'';
   window.POLO_LOGO='';
   if(image(doc.logo)){
    try{const logo=await record(doc.logo);if(logo)window.POLO_LOGO=URL.createObjectURL(logo)}catch(e){}
   }
   try{window.POLO_NETFLIX=await record('netflix')||[]}catch(e){window.POLO_NETFLIX=[]}
-  // Le cache des durées reste indépendant des profils et des imports du catalogue.
-  const key=item=>JSON.stringify([item.id,item.size,item.rev||item.url]);
-  const times=new Map();
   try{
    const stored=new Map(await record('durees')||[]);
    for(const item of doc.videos){
-    const id=key(item),seconds=stored.get(id);
+    const id=timeKey(item),seconds=stored.get(id);
     if(Number.isFinite(seconds)&&seconds>0)times.set(id,seconds)
    }
   }catch(e){}
@@ -191,13 +197,7 @@
   };
   // Fiches d’épisodes, à part du catalogue pour survivre à un nouvel import.
   window.PoloRecord=record;
-  window.POLOFLIX_MEDIA=doc.videos.map(item=>{
-   const f={...item,wikiUrl:/^https:\/\/fr\.wikipedia\.org\//.test(item.wikiUrl||'')?item.wikiUrl:'',sn:Number(item.sn)||0,en:Number(item.en)||0,year:Number(item.year)||'',min:Number(item.min)||0,id:parseInt(item.id.slice(0,12),16)+1000,local:true,file:item.name,relinked:true};
-   f.timeKey=key(item);f.measured=times.get(f.timeKey)||0;
-   f.art=image(item.art);f.backdrop=image(item.backdrop);
-   f.people=item.people.map(p=>({...p,photo:image(p.photo)}));
-   return f
-  });
+  window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
   // Téléchargés ensemble, exécutés dans cet ordre.
   await Promise.all(['app','episodes','netflix','personnes','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
@@ -215,7 +215,7 @@
  const importer=get('importer'),videos=get('videos');
  const address=get('address'),manual=get('manual'),display=get('display');
  const pad=Array.from(address.querySelectorAll('button'));
- let digits='',explicit='',hint='',saved='';
+ let digits='',explicit='',hint='',saved='',access='';
  try{saved=localStorage.getItem('poloflix.freebox')||''}catch(e){}
  try{hint=window.webapis.network.getGateway()||''}catch(e){}
  const valid=ip=>typeof ip==='string'&&local(ip);
@@ -296,6 +296,7 @@
   chargement:'Un fichier de Poloflix n’a pas pu être chargé. Vérifie l’accès à Internet et relance Poloflix.',
   volume:'Catalogue trop volumineux pour la TV.',
   lecture:'Lecture du disque impossible. Vérifie le partage et les droits dans Freebox OS.',
+  mediacoupe:'La Freebox répond mais pas son serveur multimédia. Dans Freebox OS, active « UPnP AV » dans les paramètres, puis réessaie.',
   upnp:'La TV ne détecte pas le serveur multimédia. Vérifie le réseau local. Tu peux toujours importer le catalogue.',
   vide:'Aucune vidéo trouvée. Vérifie les dossiers du serveur multimédia.',
   stockage:'La TV ne peut pas conserver la collection. Vérifie l’espace libre.',
@@ -305,7 +306,7 @@
  function controls(){return Array.from(form.querySelectorAll('button:not([hidden]):not(:disabled)'))}
  window.PoloSync=()=>{
   setup.hidden=false;form.hidden=false;cancel.hidden=!started;
-  show('Confirme l’import sur le boîtier Freebox Server. Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
+  show((silentError?'Recherche automatique des nouvelles vidéos : '+silentError+' ':'')+(access?'':'Le premier import demande une confirmation sur le boîtier Freebox Server. ')+'Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
   importer.focus()
  };
  cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions [data-a="copie"]')||document.querySelector('.nav.active'))}};
@@ -424,13 +425,14 @@
   if(await health(18550)===serviceVersion)return;
   throw Error(legacy&&reason==='attente'?'ancien':reason)
  }
- // Le service 0.9.2 lit aussi l’historique Netflix. S’il ne démarre pas, l’import
- // du catalogue se fait avec le service habituel.
- async function connectDisk(){
-  const ready=async()=>await health(18552)==='0.9.2';
+ // Le service 0.9.3 joint le serveur multimédia directement, réutilise l’autorisation de la
+ // Freebox et lit l’historique Netflix. S’il ne démarre pas, le service habituel prend le relais.
+ async function connectBest(){
+  servicePort=18550;
+  const ready=async()=>await health(18553)==='0.9.3';
   if(!await ready()){
    let reason='';
-   recover(serviceRepo+'@6fb3467227e6bf74b202fb64dc6f7cff9f64eb75','service092.js').then(result=>{reason=result});
+   recover(serviceRepo+'@44864474527dcb055c84b403c285d1e1d6e621e8','service093.js').then(result=>{reason=result});
    let ok=false;
    for(let i=0;i<24&&!ok;i++){
     await delay(350);ok=await ready();
@@ -438,19 +440,25 @@
    }
    if(!ok){await connect();return}
   }
-  servicePort=18552
+  servicePort=18553
  }
  async function fromDisk(){
   show('Connexion à la Freebox…');
   const ip=explicit||autoIP();
   const url=ip?'autoriser/'+(explicit?'manuel':'auto')+'/'+ip:'autoriser';
   explicit='';
+  if(access&&servicePort===18553)await json('jeton/'+encodeURIComponent(access));
   let auth=await json(url);
   if(auth.pending){
    show('Sur le boîtier Freebox Server, accepte la demande de Poloflix TV avec la flèche indiquée sur son écran.');
    for(let n=0;n<90&&auth.pending;n++){await delay(1500);auth=await json('attendre')}
   }
   if(!auth.ok)throw Error('expire');
+  // Gardée dans la TV : la Freebox ne redemande un appui que si elle est révoquée.
+  if(typeof auth.jeton==='string'&&auth.jeton&&auth.jeton!==access){
+   access=auth.jeton;
+   await record('acces',access).catch(()=>{})
+  }
   if(valid(auth.ip)){
    saved=auth.ip;
    try{localStorage.setItem('poloflix.freebox',saved)}catch(e){}
@@ -461,7 +469,7 @@
   try{doc=check(raw)}catch(e){throw Error('format')}
   if(navigator.storage&&navigator.storage.persist)try{await navigator.storage.persist()}catch(e){}
   let netflix=null;
-  if(servicePort===18552)try{
+  if(servicePort===18553)try{
    const list=(await json('historique')).fichiers;
    if(Array.isArray(list))netflix=list.filter(f=>f&&typeof f.nom==='string'&&typeof f.texte==='string')
   }catch(e){}
@@ -501,18 +509,28 @@
     genres:[],people:[],art:'',backdrop:'',story:'',director:'',cast:'',year:'',min:0}
   }
  }
- async function fromMedia(){
-  show('Recherche du serveur multimédia de la Freebox…');
-  const {ip}=await json('serveur');
+ // Adresses à essayer sans attendre l’annonce du serveur : d’abord celle des vidéos du catalogue.
+ function mediaHints(){
+  const out=[];
+  try{const u=new URL(current.videos[0].url);if(u.port)out.push(u.hostname+':'+u.port)}catch(e){}
+  return Array.from(new Set(out.concat([current&&current.freebox,saved,hint].filter(valid)))).join(',')
+ }
+ // « quiet » : recherche au lancement, sans message, arrêtée si l’utilisateur en demande une.
+ async function readServer(quiet){
+  const say=quiet?()=>{}:show;
+  say('Recherche du serveur multimédia de la Freebox…');
+  const hints=servicePort===18553?mediaHints():'';
+  const {ip}=await json('serveur'+(hints?'/'+hints:''));
   if(!local(ip))throw Error('upnp');
   const rows=[],seen=new Set(),visited=new Set(),queue=[['0','']];
   while(queue.length){
    const [id,path]=queue.shift();if(visited.has(id))continue;
    if(visited.size>=10000)throw Error('volume');
    visited.add(id);
-   show('Dossiers parcourus · '+visited.size+'   Vidéos · '+rows.length);
+   say('Dossiers parcourus · '+visited.size+'   Vidéos · '+rows.length);
    let start=0,previous='';
    while(start<100000){
+    if(quiet&&stopSilent)throw Error('arret');
     const soap=parseXML((await json('dossier/'+start+'/'+encodeURIComponent(id))).xml);
     const raw=field(soap,'Result');
     if(!raw||raw===previous)break;
@@ -534,6 +552,10 @@
    }
   }
   if(!rows.length)throw Error('vide');
+  return {ip,rows}
+ }
+ // « keep » : garde les vidéos absentes du serveur. Un disque débranché ne vide pas le catalogue.
+ async function merge(ip,rows,keep){
   const old=current?current.videos:[];
   const sig=x=>JSON.stringify([x.name,x.size]);
   function unique(list){
@@ -547,12 +569,59 @@
    const y=same&&same.name===x.name&&same.size===x.size?same:now.get(sig(x))&&names.get(sig(x));
    return y?Object.assign({},y,{url:x.url,folder:x.folder,mediaSeconds:x.mediaSeconds||y.mediaSeconds||0}):x
   });
+  // Fichier renommé : même taille exacte, ancien nom disparu. Il garde sa fiche et son historique.
+  const present=new Set(rows.map(sig)),fresh=new Set(rows);
+  const matched=new Set(videos.filter(x=>!fresh.has(x)).map(x=>x.id)),bySize=list=>{
+   const map=new Map();
+   for(const x of list)if(x.size)map.set(x.size,map.has(x.size)?null:x);
+   return map
+  };
+  const gone=bySize(old.filter(x=>!matched.has(x.id)&&!present.has(sig(x)))),arrived=bySize(videos.filter(x=>fresh.has(x)));
+  videos.forEach((x,i)=>{
+   const y=fresh.has(x)&&arrived.get(x.size)&&gone.get(x.size);
+   if(!y)return;
+   const sheet=y.story||y.art||y.people.length;
+   videos[i]=Object.assign({},y,{url:x.url,name:x.name,folder:x.folder,mediaSeconds:x.mediaSeconds||y.mediaSeconds||0,serial:x.serial,sn:x.sn,en:x.en,title:sheet&&!x.serial&&!y.serial?y.title:x.title})
+  });
   // La Freebox peut réattribuer un lien. Une nouvelle vidéo ne reprend jamais
   // l’identifiant, donc l’historique, d’une ancienne.
   const taken=new Set(old.map(x=>x.id));
-  const added=new Set(rows);
-  for(const x of videos)if(added.has(x)&&taken.has(x.id))x.id=await linkId(JSON.stringify([x.url,x.name,x.size]));
-  return {doc:check({format:4,freebox:ip,profiles:current&&current.profiles,logo:current&&current.logo,videos}),warning:''}
+  for(const x of videos)if(fresh.has(x)&&taken.has(x.id))x.id=await linkId(JSON.stringify([x.url,x.name,x.size]));
+  const known=new Set(videos.map(x=>x.id)),used=new Set(videos.map(x=>x.url));
+  const added=videos.filter(x=>!taken.has(x.id));
+  if(keep)for(const x of old)if(!known.has(x.id)){
+   const u=new URL(x.url);u.hostname=ip;
+   // Un lien repris par un autre fichier lancerait la mauvaise vidéo.
+   if(!used.has(u.href))videos.push(Object.assign({},x,{url:u.href}))
+  }
+  return {added,doc:check({format:4,freebox:ip,profiles:current&&current.profiles,logo:current&&current.logo,videos})}
+ }
+ async function fromMedia(){
+  const {ip,rows}=await readServer(false);
+  return {doc:(await merge(ip,rows,false)).doc,warning:''}
+ }
+ // Recherche des nouvelles vidéos à chaque lancement, pendant que le catalogue est utilisable.
+ let silent=null,stopSilent=false,silentError='';
+ async function searchNew(){
+  try{
+   await delay(1500);
+   if(busy||stopSilent)return;
+   await connectBest();
+   if(stopSilent)return;
+   const {ip,rows}=await readServer(true),{doc,added}=await merge(ip,rows,true);
+   if(stopSilent)return;
+   const before=new Map(current.videos.map(x=>[x.id,JSON.stringify(x)]));
+   const changed=doc.videos.filter(x=>before.get(x.id)!==JSON.stringify(x)),ids=new Set(doc.videos.map(x=>x.id));
+   const lost=current.videos.filter(x=>!ids.has(x.id));
+   if(!changed.length&&!lost.length)return;
+   try{await promote(doc)}catch(e){throw Error('stockage')}
+   current=doc;
+   updateMedia(changed.map(toMedia),lost.map(x=>toMedia(x).id));
+   if(added.length&&mode!=='video'){
+    const names=Array.from(new Set(added.map(x=>x.serial||x.title)));
+    notify(added.length+(added.length>1?' nouvelles vidéos':' nouvelle vidéo')+' · '+names.slice(0,2).join(', ')+(names.length>2?'…':''))
+   }
+  }catch(e){if(e.message!=='arret')silentError=messages[e.message]||'connexion interrompue.'}
  }
  async function run(source){
   if(busy||!database)return;
@@ -561,8 +630,9 @@
   update.disabled=importer.disabled=manual.disabled=videos.disabled=true;
   show('Démarrage du service TV…');
   try{
-   servicePort=18550;
-   if(source===fromDisk)await connectDisk();else await connect();
+   stopSilent=true;silentError='';
+   if(silent)await silent;
+   await connectBest();
    let data;
    try{data=await source()}finally{if(source===fromDisk)try{await json('fermer')}catch(e){}}
    const {doc,warning,netflix}=data;
@@ -587,10 +657,12 @@
   form.hidden=true;
   try{
    database=await open();
+   access=await record('acces').catch(()=>'')||'';
    const last=await record('catalogue')||await record('enAttente');
    if(last){
     await launch(check(last));
     const msg=await record('message');if(msg){notify(msg);await record('message','')}
+    silent=searchNew()
    }else window.PoloSync();
    rememberVersion();
    const note={'?controle=actuel':'Poloflix est à jour.','?controle=nouveau':'Mise à jour appliquée.','?controle=indisponible':'Vérification indisponible. Version disponible chargée.'}[location.search];

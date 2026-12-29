@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.20
+# Poloflix TV 0.9.21
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
@@ -90,7 +90,7 @@ Les films retrouvés dans le catalogue sont marqués comme vus, ainsi que les é
 
 Le fichier de Netflix ne contient que des titres et des dates. Pour qu’un titre absent de la Freebox compte, un fichier `fiches.json` placé dans le même dossier doit en donner les genres, la réalisation, la distribution, le pays et la langue. Ces titres n’apparaissent jamais dans le catalogue. Pour oublier un historique, supprime le fichier du disque et relance l’import. Ne place jamais ces fichiers dans ce dépôt public.
 
-L’import utilise le service 0.9.2. S’il ne démarre pas, le catalogue est importé avec le service 0.9.1, sans l’historique.
+L’import utilise le service 0.9.3. S’il ne démarre pas, le catalogue est importé avec le service 0.9.1, sans l’historique.
 
 ## Films masqués et films vus
 
@@ -114,9 +114,9 @@ Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » 
 
 ## Détection de la Freebox
 
-La version 0.9.20 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+La version 0.9.21 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
-La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. Un échec de détection ne permet pas de conclure que celui-ci est désactivé.
+La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. La TV le contacte directement, à l’adresse des vidéos du catalogue puis sur le port 52424 de la Freebox, en même temps qu’elle écoute les annonces du réseau. Si Freebox OS répond mais pas le serveur multimédia, le message le dit : vérifie que « UPnP AV » est activé dans Freebox OS.
 
 ## Premier lancement
 
@@ -127,17 +127,19 @@ La TV vérifie la présence de Freebox OS avant de demander une autorisation. La
 
 ## Vidéos et fiches
 
-Depuis « Ma Freebox », choisis « Actualiser les vidéos » pour relire les titres et les liens UPnP AV, même sans catalogue préparé. Cette action met à jour la liste sur la TV à partir des vidéos actuellement visibles. Les fiches existantes sont conservées pour les fichiers reconnus. Lance-la quand tous tes dossiers sont disponibles. Sans import, seul un profil local par défaut est disponible.
+À chaque lancement, Poloflix cherche les nouvelles vidéos en arrière-plan et les ajoute au catalogue, sans attendre ni interrompre une lecture. Cette recherche ne retire aucune vidéo absente du serveur, car un disque peut être débranché ; seule exception, une vidéo absente dont le lien est désormais celui d’un autre fichier. Un fichier renommé garde sa fiche et son historique si sa taille est inchangée. Si la recherche échoue, « Ma Freebox » indique pourquoi.
 
-L’actualisation ne crée pas de fiches TMDB. Pour ajouter des fiches préparées séparément sur le disque, utilise à nouveau « Importer depuis la Freebox ». Un nouvel import peut demander une nouvelle confirmation sur le Server. Les vidéos ne sont jamais copiées. Les réglages de profils et les reprises restent propres à la TV.
+Pour retirer les vidéos supprimées du disque ou lancer la recherche à la main, choisis « Actualiser les vidéos » dans « Ma Freebox » pour relire les titres et les liens UPnP AV, même sans catalogue préparé. Cette action met à jour la liste sur la TV à partir des vidéos actuellement visibles. Les fiches existantes sont conservées pour les fichiers reconnus. Lance-la quand tous tes dossiers sont disponibles. Sans import, seul un profil local par défaut est disponible.
+
+L’actualisation ne crée pas de fiches TMDB. Pour ajouter des fiches préparées séparément sur le disque, utilise à nouveau « Importer depuis la Freebox ». L’autorisation est gardée dans la TV : un nouvel import ne redemande une confirmation que si elle a été révoquée dans Freebox OS ou si les données de TizenBrew ont été effacées. Les vidéos ne sont jamais copiées. Les réglages de profils et les reprises restent propres à la TV.
 
 ## Réseau et confidentialité
 
-La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adresses accessibles depuis la TV. Le service de ce module fonctionne en mémoire dans TizenBrew, écoute uniquement sur la boucle locale et contacte la Freebox en HTTP sur le réseau privé. N’ouvre aucun port sur Internet. Utilise uniquement un réseau de confiance et des modules TizenBrew de confiance, car ils partagent un environnement commun. L’application n’écrit aucun fichier sur le disque Freebox. Le jeton d’accès reste en mémoire pendant l’import, puis est oublié après succès ou expiration du délai d’inactivité. Les autorisations accordées peuvent être révoquées dans Freebox OS.
+La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adresses accessibles depuis la TV. Le service de ce module fonctionne en mémoire dans TizenBrew, écoute uniquement sur la boucle locale et contacte la Freebox en HTTP sur le réseau privé. N’ouvre aucun port sur Internet. Utilise uniquement un réseau de confiance et des modules TizenBrew de confiance, car ils partagent un environnement commun. L’application n’écrit aucun fichier sur le disque Freebox. Le jeton d’accès est gardé dans le stockage local de TizenBrew, que les autres modules installés peuvent lire. Il n’est jamais envoyé hors du réseau local. Les autorisations accordées peuvent être révoquées dans Freebox OS.
 
 ## Démarrage du service
 
-La version 0.9.20 réutilise le service compatible 0.9.1. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+La version 0.9.21 utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
 
 ## Tests

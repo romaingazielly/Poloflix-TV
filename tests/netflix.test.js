@@ -82,10 +82,11 @@ cas('fichier sans profil reconnu : signalé, jamais attribué',{avant:poser([{no
  assert.match(await page.textContent('.netflixNote'),/Anatole\.csv/)
 });
 async function importer(page,ports){
- await page.route(/^http:\/\/127\.0\.0\.1:1855[02]\//,r=>{
+ await page.route(/^http:\/\/127\.0\.0\.1:1855[03]\//,r=>{
   const u=new URL(r.request().url()),service=ports[u.port];
   if(!service)return r.abort();
-  const p=u.pathname,corps=p==='/etat'?{version:service.version}:p.startsWith('/autoriser')?{ok:true}:p==='/catalogue'?catalogue:p==='/historique'?service.historique:{};
+  const p=u.pathname;(page.appels=page.appels||[]).push(p);
+  const corps=p==='/etat'?{version:service.version}:p.startsWith('/autoriser')?{ok:true,jeton:'a/b'}:p==='/catalogue'?catalogue:p==='/historique'?service.historique:{};
   return r.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(corps)})
  });
  await page.evaluate(()=>PoloSync());
@@ -94,7 +95,7 @@ async function importer(page,ports){
  return page.textContent('#toast')
 }
 cas('import depuis la Freebox avec l’historique',{},async page=>{
- const t=await importer(page,{18552:{version:'0.9.2',historique:{fichiers:[{nom:'Ana.csv',texte:csv}]}}});
+ const t=await importer(page,{18553:{version:'0.9.3',historique:{fichiers:[{nom:'Ana.csv',texte:csv}]}}});
  assert.match(t,/Netflix : 1 fichier/);assert.equal((await bilan(page)).matched,4)
 });
 cas('service Netflix indisponible : le catalogue s’importe et l’ancien historique reste',{avant:poser([{nom:'Ana.csv',texte:csv}])},async page=>{
@@ -102,6 +103,12 @@ cas('service Netflix indisponible : le catalogue s’importe et l’ancien histo
  assert.match(t,/68 vidéos.*non lu/);assert.equal((await bilan(page)).matched,4)
 });
 cas('fichiers retirés du disque : historique oublié',{avant:poser([{nom:'Ana.csv',texte:csv}])},async page=>{
- await importer(page,{18552:{version:'0.9.2',historique:{fichiers:[]}}});
+ await importer(page,{18553:{version:'0.9.3',historique:{fichiers:[]}}});
  assert.equal((await bilan(page)).total,0)
+});
+cas('autorisation Freebox : gardée après le premier import, renvoyée au suivant',{},async page=>{
+ const ports={18553:{version:'0.9.3',historique:{fichiers:[]}}},envoye=()=>page.appels.includes('/jeton/a%2Fb');
+ await importer(page,ports);assert.equal(envoye(),false);
+ await page.unroute(/^http:\/\/127\.0\.0\.1:1855[03]\//);
+ await importer(page,ports);assert.equal(envoye(),true)
 });

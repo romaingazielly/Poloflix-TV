@@ -112,6 +112,34 @@ for(const f of localMedia){
  f.genres=cleanGenres([...f.genres,...originGenres(f)]);
  films.push(f);available[f.id]=f.url;lookup.set(f.id,f)}
 const by=id=>lookup.get(id),genres=cleanGenres(films.flatMap(f=>f.genres)).sort((a,b)=>a.localeCompare(b,'fr'));
+// Vidéos ajoutées ou modifiées par la recherche au lancement, sans recharger l'application.
+let stale=false;
+function updateMedia(changed,lost=[]){
+ for(const f of changed){
+  f.genres=cleanGenres([...f.genres,...originGenres(f)]);
+  const old=by(f.id);
+  previewLoads.delete(f.serial);
+  if(old){if(!f.measured)f.measured=old.measured;Object.assign(old,f);for(const cache of [searchText,filmTokens,filmPeople])cache.delete(old)}
+  else{films.push(f);lookup.set(f.id,f)}
+  available[f.id]=f.url
+ }
+ for(const id of lost){
+  const i=films.findIndex(f=>f.id===id);
+  if(i>=0&&active!==films[i]){films.splice(i,1);lookup.delete(id);delete available[id]}
+ }
+ shown=advice=tokenWeights=netflixIndex=null;vectors.clear();netflixCache.clear();
+ applyNetflix();
+ if(mode||page==='search')stale=true;else refreshPage()
+}
+function refreshPage(){
+ stale=false;
+ if(!user)return;
+ const el=document.activeElement,key=el&&el.dataset&&el.dataset.a,rail=el&&el.closest('.rail'),title=rail&&rail.parentNode.querySelector('h2').textContent;
+ render();
+ if(!key)return;
+ const same=$$('[data-a="'+key+'"]');
+ focusOn(same.find(x=>title&&x.closest('.rail')&&x.closest('.rail').parentNode.querySelector('h2').textContent===title)||same[0]||$('.nav.active'))
+}
 let show='';
 // Un titre par série dans les rayons, une ligne par fichier dans la saison.
 let season=null, showSource=null, seriesTarget=0;
@@ -734,6 +762,7 @@ function closeBox(){
  if(mode==='video'&&window.lecteur)window.lecteur.stop();
  const fromFilm=mode==='detail';
  overlay.hidden=true;overlay.innerHTML='';document.body.classList.remove('lock','readingFilm');mode='';
+ if(stale&&user&&page!=='search')refreshPage();
  if(last&&last.isConnected){
   if(fromFilm)last.focus({preventScroll:true});else focusOn(last)
  }else if(last&&last.dataset&&last.dataset.a)focusOn($('[data-a="'+last.dataset.a+'"]')||$('.nav.active'));
