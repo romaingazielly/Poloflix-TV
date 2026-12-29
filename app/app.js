@@ -369,7 +369,12 @@ function episodeKeys(el,key){
 
 const groupBySeries=arr=>Array.from(new Set(arr.map(f=>f.serial).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'fr'));
 const save=()=>{shown=null;try{localStorage.setItem(profileKey,JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
-function notify(t){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',2700)}
+function notify(t,ms=2700){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',ms)}
+// Travail en arrière-plan : le logo de l'en-tête s'anime.
+function activity(on){topbar.classList.toggle('working',on)}
+// Une annonce importante reste à l'écran, et attend la fin de la vidéo en cours.
+let news='';
+function announce(t){if(mode==='video')news=t;else{news='';notify(t,9000)}}
 function toggle(a,v){let i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)}
 const showFilm=f=>!!f&&(!user.hideSeen||f.serial||!user.seen[f.id]||!!user.resume[f.id]);
 // Gardé jusqu’au prochain enregistrement du profil. Ne pas modifier ce tableau.
@@ -763,6 +768,7 @@ function closeBox(){
  const fromFilm=mode==='detail';
  overlay.hidden=true;overlay.innerHTML='';document.body.classList.remove('lock','readingFilm');mode='';
  if(stale&&user&&page!=='search')refreshPage();
+ if(news)announce(news);
  if(last&&last.isConnected){
   if(fromFilm)last.focus({preventScroll:true});else focusOn(last)
  }else if(last&&last.dataset&&last.dataset.a)focusOn($('[data-a="'+last.dataset.a+'"]')||$('.nav.active'));
