@@ -487,8 +487,9 @@ window.lecteur=(()=>{
   // Certains fichiers annoncent les pistes après le début de la lecture.
   s.trackTimers=[800,3000,6500].map(ms=>setTimeout(()=>refreshTracks(s),ms));
   if(s.video&&!s.mkv)for(const tracks of [s.video.textTracks,s.video.audioTracks])if(tracks)try{tracks.onaddtrack=()=>refreshTracks(s)}catch(e){}
-  update(s);
-  const r=user.resume[s.f.id];if(r&&r.t<s.duration)jump(s,r.t);
+  // Ne pas écraser la position mémorisée si la préparation a pris plus de 5 s.
+  s.saved=Date.now();update(s);
+  const r=user.resume[s.f.id];if(!s.fromStart&&r&&r.t<s.duration)jump(s,r.t);
   s.poll=setInterval(()=>update(s),500);
   $('.languages').disabled=false;
   if(s.pendingMenu)openSheet(s);
@@ -506,11 +507,11 @@ window.lecteur=(()=>{
   if(s.video){s.video.pause();s.video.removeAttribute('src');s.video.load()}
   document.documentElement.classList.remove('nativeTV');document.body.classList.remove('projection','nativeTV')
  }
- function open(f){
+ function open(f,fromStart=false){
   const sdk=document.getElementById('samsungAPI');
   let av=nativePlayer();
   const reason=!sdk||sdk.dataset.state==='error'?'API Samsung non chargée':sdk.dataset.state==='ok'?'AVPlay indisponible':'API Samsung en attente';
-  const s=session={f,av,reason,next:nextEpisode(f),checks:[],key:(av?'tv:':'web:')+f.url,paused:true,currentTime:0,saved:Date.now()};
+  const s=session={f,av,fromStart,reason,next:nextEpisode(f),checks:[],key:(av?'tv:':'web:')+f.url,paused:true,currentTime:0,saved:Date.now()};
   const src=new URL(api(f.url),location.href).href;
   document.body.classList.add('projection');
   modal('video',(av?'<object type="application/avplayer" id="av"></object>':'<video playsinline></video>')+

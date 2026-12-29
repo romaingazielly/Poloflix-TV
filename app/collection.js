@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.21';
+ window.POLO_VERSION='0.9.22';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -100,12 +100,8 @@
   function paint(img,url){
    if(!img.isConnected)return;
    if(url){img.src=url;return}
-   const card=img.closest('.poster');
-   if(card&&!card.querySelector('.caption')){
-    const label=document.createElement('span');
-    label.className='caption';label.textContent=img.alt||card.getAttribute('aria-label');
-    card.appendChild(label);card.style.minHeight='calc(var(--w)*1.47)'
-   }
+   // Même remplacement par le titre qu'en cas d'image illisible.
+   if(img.closest('.filmPoster'))revealPoster(img);
    img.remove()
   }
   function next(){
@@ -309,7 +305,7 @@
   show((silentError?'Recherche automatique des nouvelles vidéos : '+silentError+' ':'')+(access?'':'Le premier import demande une confirmation sur le boîtier Freebox Server. ')+'Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
   importer.focus()
  };
- cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions [data-a="copie"]')||document.querySelector('.nav.active'))}};
+ cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions [data-a="copie"]')||document.querySelector('#top .active'))}};
  document.addEventListener('keydown',e=>{
   if(setup.hidden)return;
   e.stopImmediatePropagation();
@@ -509,6 +505,26 @@
     genres:[],people:[],art:'',backdrop:'',story:'',director:'',cast:'',year:'',min:0}
   }
  }
+ // Un fichier peut changer d'adresse entre deux actualisations. Ne rapprocher
+ // deux fichiers par nom et taille que si la correspondance est unique.
+ const signature=x=>JSON.stringify([x.name,x.size]);
+ function uniqueFiles(list){
+  const map=new Map();
+  for(const x of list){
+   const key=signature(x);map.set(key,map.has(key)?null:x)
+  }
+  return map
+ }
+ // Date de découverte sur cette TV. Le premier catalogue sert de référence.
+ function dateAdditions(doc){
+  const old=current?current.videos:[],byId=new Map(old.map(x=>[x.id,x]));
+  const names=uniqueFiles(old),now=uniqueFiles(doc.videos),stamp=Date.now();
+  for(const x of doc.videos){
+   const prior=byId.get(x.id)||now.get(signature(x))&&names.get(signature(x));
+   const date=prior?prior.addedOnTV:current&&stamp;
+   if(date)x.addedOnTV=date;else delete x.addedOnTV
+  }
+ }
  // Adresses à essayer sans attendre l’annonce du serveur : d’abord celle des vidéos du catalogue.
  function mediaHints(){
   const out=[];
@@ -557,26 +573,20 @@
  // « keep » : garde les vidéos absentes du serveur. Un disque débranché ne vide pas le catalogue.
  async function merge(ip,rows,keep){
   const old=current?current.videos:[];
-  const sig=x=>JSON.stringify([x.name,x.size]);
-  function unique(list){
-   const map=new Map();
-   for(const x of list)map.set(sig(x),map.has(sig(x))?null:x);
-   return map
-  }
-  const names=unique(old),now=unique(rows),links=new Map(old.map(x=>[x.url,x]));
+  const names=uniqueFiles(old),now=uniqueFiles(rows),links=new Map(old.map(x=>[x.url,x]));
   const videos=rows.map(x=>{
    const same=links.get(x.url);
-   const y=same&&same.name===x.name&&same.size===x.size?same:now.get(sig(x))&&names.get(sig(x));
+   const y=same&&same.name===x.name&&same.size===x.size?same:now.get(signature(x))&&names.get(signature(x));
    return y?Object.assign({},y,{url:x.url,folder:x.folder,mediaSeconds:x.mediaSeconds||y.mediaSeconds||0}):x
   });
   // Fichier renommé : même taille exacte, ancien nom disparu. Il garde sa fiche et son historique.
-  const present=new Set(rows.map(sig)),fresh=new Set(rows);
+  const present=new Set(rows.map(signature)),fresh=new Set(rows);
   const matched=new Set(videos.filter(x=>!fresh.has(x)).map(x=>x.id)),bySize=list=>{
    const map=new Map();
    for(const x of list)if(x.size)map.set(x.size,map.has(x.size)?null:x);
    return map
   };
-  const gone=bySize(old.filter(x=>!matched.has(x.id)&&!present.has(sig(x)))),arrived=bySize(videos.filter(x=>fresh.has(x)));
+  const gone=bySize(old.filter(x=>!matched.has(x.id)&&!present.has(signature(x)))),arrived=bySize(videos.filter(x=>fresh.has(x)));
   videos.forEach((x,i)=>{
    const y=fresh.has(x)&&arrived.get(x.size)&&gone.get(x.size);
    if(!y)return;
@@ -589,6 +599,10 @@
   for(const x of videos)if(fresh.has(x)&&taken.has(x.id))x.id=await linkId(JSON.stringify([x.url,x.name,x.size]));
   const known=new Set(videos.map(x=>x.id)),used=new Set(videos.map(x=>x.url));
   const added=videos.filter(x=>!taken.has(x.id));
+  if(current){
+   const stamp=Date.now();
+   for(const x of added)x.addedOnTV=stamp
+  }
   if(keep)for(const x of old)if(!known.has(x.id)){
    const u=new URL(x.url);u.hostname=ip;
    // Un lien repris par un autre fichier lancerait la mauvaise vidéo.
@@ -636,6 +650,7 @@
    let data;
    try{data=await source()}finally{if(source===fromDisk)try{await json('fermer')}catch(e){}}
    const {doc,warning,netflix}=data;
+   if(source===fromDisk)dateAdditions(doc);
    try{await promote(doc)}catch(e){throw Error('stockage')}
    if(source===fromDisk&&!warning)prune(doc);
    // Le dossier fait foi : un fichier retiré du disque est oublié. Une erreur de lecture ne change rien.
