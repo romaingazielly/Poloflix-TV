@@ -404,8 +404,15 @@ function episodeKeys(el,key){
 const sortedSeries=items=>uniqueShows(items).sort((a,b)=>a.serial.localeCompare(b.serial,'fr'));
 const save=()=>{shown=null;try{localStorage.setItem(profileKey,JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
 function notify(t,ms=2700){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',ms)}
-// Travail en arrière-plan : le logo de l'en-tête s'anime.
-function activity(on){topbar.classList.toggle('working',on)}
+// Travail en arrière-plan : le personnage du logo de l'en-tête se gratte la tête.
+// L'image est chargée avant, pour que le logo ne disparaisse jamais.
+let working=false,scratching=null;
+function activity(on){
+ working=on;
+ if(!on){topbar.classList.remove('working');return}
+ if(!scratching){scratching=new Image();scratching.src='logo-gratte.webp'}
+ scratching.decode().then(()=>{if(working)topbar.classList.add('working')},()=>{scratching=null})
+}
 // Une annonce importante reste à l'écran, et attend la fin de la vidéo en cours.
 let news='';
 function announce(t){if(mode==='video')news=t;else{news='';notify(t,9000)}}

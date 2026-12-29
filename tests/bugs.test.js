@@ -172,10 +172,10 @@ test('lancement : logo animé pendant la recherche, puis annonce qui reste lisib
   await p.route(/1855[03]\/dossier/,async r=>{await new Promise(ok=>p.suite=ok);await r.fallback()})
  }});
  await cas(page,async()=>{
-  const anime=()=>page.evaluate(()=>getComputedStyle(document.querySelector('.brand img')).animationName);
+  const anime=()=>page.evaluate(()=>getComputedStyle(document.querySelector('.brand'),':after').animationName);
   await page.waitForSelector('#top.working');
-  assert.equal(await anime(),'logoBeat');
-  await page.click('[data-a="films"]');assert.equal(await anime(),'logoBeat','continue sur un autre écran');
+  assert.equal(await anime(),'logoGratte');
+  await page.click('[data-a="films"]');assert.equal(await anime(),'logoGratte','continue sur un autre écran');
   while(!page.suite)await page.waitForTimeout(50);
   if(process.env.CAPTURE)for(let i=0;i<4;i++){await page.screenshot({path:process.env.CAPTURE+i+'.png',clip:{x:60,y:0,width:480,height:130}});await page.waitForTimeout(170)}
   page.suite();
@@ -184,7 +184,7 @@ test('lancement : logo animé pendant la recherche, puis annonce qui reste lisib
   await page.waitForTimeout(4000);
   assert.equal(await page.isVisible('#toast.show'),true);
   // Le logo continue pendant la recherche des fiches, puis s'arrête.
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.brand img')).animationName==='none');
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.brand'),':after').animationName==='none');
  })
 });
 test('annonce pendant une lecture : montrée à la fermeture',async()=>{

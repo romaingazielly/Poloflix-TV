@@ -333,17 +333,13 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 .managedItem b{padding:.68rem 1.15rem;border-radius:.5rem;background:#ffffff14;font-size:1rem}
 .managedItem:focus b,.managedItem:hover b{background:white;color:#101115}
 @media(max-width:760px){.managePanel{padding:3vh 3vw}.manageHead{flex-wrap:wrap}.manageHead>div{flex:1 0 100%;order:3;margin:1rem 0 0}.manageHead{justify-content:space-between}.managedItem{padding:.55rem}.managePic{display:none}.managedItem b{padding:.5rem;font-size:.9rem}.manageTitle{font-size:1rem}}
-/* Import en cours : le logo de l'en-tête bat, avec un halo rouge et un reflet. */
+/* Import en cours : le personnage du logo se gratte la tête. Cinq positions de la main
+   côte à côte dans logo-gratte.webp : trois allers-retours, puis une pause. */
 .brand{position:relative}
-.brand:before,.brand:after{content:'';position:absolute;left:0;top:50%;width:2.1em;height:2.1em;margin-top:-1.05em;border-radius:22%;opacity:0;pointer-events:none}
-.brand:before{z-index:-1;box-shadow:0 0 .7em .28em #ff2f38}
-.brand:after{background:linear-gradient(115deg,transparent 40%,#ffffffb0 50%,transparent 60%) 130% 0/300% 100% no-repeat}
-.working .brand img{animation:logoBeat .8s ease-in-out infinite alternate}
-.working .brand:before{animation:logoGlow .8s ease-in-out infinite alternate}
-.working .brand:after{opacity:1;animation:logoBeat .8s ease-in-out infinite alternate,logoShine 1.6s linear infinite}
-@keyframes logoBeat{from{transform:scale(.94)}to{transform:scale(1.14)}}
-@keyframes logoGlow{from{opacity:.15;transform:scale(.94)}to{opacity:1;transform:scale(1.14)}}
-@keyframes logoShine{from{background-position:130% 0}to{background-position:-30% 0}}
-@media(prefers-reduced-motion:reduce){.working .brand img,.working .brand:before,.working .brand:after{animation:none}}
+.brand:after{content:'';position:absolute;left:0;top:50%;width:2.55em;height:2.55em;margin-top:-1.275em;opacity:0;pointer-events:none;transform-origin:0 50%}
+.working .brand img{opacity:0}
+.working .brand:after{opacity:1;transform:scale(1.15);background:url(logo-gratte.webp) 50% 0/500% 100% no-repeat;animation:logoGratte 2.4s step-end infinite}
+@keyframes logoGratte{0%{background-position:50% 0}2.9%{background-position:75% 0}5.9%{background-position:100% 0}8.8%{background-position:75% 0}11.8%{background-position:50% 0}14.7%{background-position:25% 0}17.6%{background-position:0% 0}20.6%{background-position:25% 0}23.5%{background-position:50% 0}26.5%{background-position:75% 0}29.4%{background-position:100% 0}32.4%{background-position:75% 0}35.3%{background-position:50% 0}38.2%{background-position:25% 0}41.2%{background-position:0% 0}44.1%{background-position:25% 0}47.1%{background-position:50% 0}50%{background-position:75% 0}52.9%{background-position:100% 0}55.9%{background-position:75% 0}58.8%{background-position:50% 0}61.8%{background-position:25% 0}64.7%{background-position:0% 0}67.6%{background-position:25% 0}70.6%{background-position:50% 0}}
+@media(prefers-reduced-motion:reduce){.working .brand:after{animation:none}}
 #toast{font-size:1.1rem;max-width:80vw}
 .sheetsNote{margin:1.4rem 0}
