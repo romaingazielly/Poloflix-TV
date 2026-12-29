@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.21
+# Poloflix TV 0.9.23
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
@@ -39,6 +39,16 @@ Une série s’ouvre sur son image, son résumé, sa réalisation, son pays, sa 
 
 La flèche bas mène aux acteurs, puis aux épisodes. OK sur un acteur ouvre sa fiche, où se trouve son « J’aime ». Flèche haut depuis le premier épisode ou la première saison ramène à la présentation.
 
+## Fiches des nouvelles vidéos
+
+Une vidéo arrivée sans fiche reçoit sa jaquette, son image de fond, son résumé, ses genres, sa note, son pays et son équipe quelques instants après le lancement, sans rien ouvrir. Cela vaut aussi pour les vidéos importées sans fiche par une version précédente. Un nouvel épisode reprend la fiche de sa série si elle existe déjà. Une fiche venue du catalogue n’est jamais modifiée.
+
+Avec une clé TMDB, tout vient de TMDB en français. Sans clé, ou si TMDB ne répond pas ou ne connaît pas le titre, Wikidata reconnaît le film, Cinemeta donne l’affiche et la distribution, et Wikipédia le résumé en français. Les séries passent par TMDB ou TVmaze.
+
+La TV envoie seulement le titre et l’année lus dans le nom du fichier. Un film est retenu si son titre et son année correspondent. Sans année dans le nom, la durée du fichier départage les homonymes ; en cas de doute, la vidéo reste sans fiche. Une vidéo de moins de 40 minutes sans année et les noms donnés par un téléphone (`IMG_1234`) ne sont pas recherchés. « Réglages PoloFlix » liste les titres restés sans fiche : ajoute l’année au nom du fichier, par exemple `Titre (2010).mkv`, puis relance Poloflix.
+
+Les fiches restent dans la TV et survivent à un nouvel import. Les jaquettes trouvées en ligne ont besoin d’Internet pour s’afficher. Un titre introuvable est recherché de nouveau après une semaine.
+
 ## Aperçu des épisodes
 
 Chaque épisode d’une série affiche une image, un titre, sa date de diffusion, une note et un résumé. Sans réglage, ces données viennent de [TVmaze](https://www.tvmaze.com) (CC BY-SA), avec des résumés en anglais. Le titre lu dans le nom du fichier passe en premier.
@@ -75,7 +85,7 @@ Un film ou un épisode est considéré comme vu à partir de 95 % de sa durée. 
 
 L’accueil propose des titres que le profil n’a ni vus, ni commencés, ni aimés, ni mis dans sa liste. Le classement tient compte, par ordre d’importance, des mentions « J’aime », des titres vus ou commencés, puis de « Ma liste ». Les genres préférés et la note de la fiche s’y ajoutent. Un visionnage récent compte plus qu’un ancien. Masquer un film jamais vu fait reculer les titres proches. La sélection mélange les genres et change un peu chaque jour.
 
-Les rayons « Parce que tu as regardé… » et « Parce que tu aimes… » apparaissent quand au moins quatre titres ont assez de points communs (genres, réalisation, distribution). Sans historique ni genre préféré, le rayon s’appelle « À découvrir » et s’appuie sur les notes. Une vidéo sans fiche ne peut pas être rapprochée d’une autre.
+Les rayons « Parce que tu as regardé… » et « Parce que tu aimes… » apparaissent quand au moins quatre titres ont assez de points communs (genres, réalisation, distribution). Sans historique ni genre préféré, le rayon s’appelle « À découvrir » et s’appuie sur les notes. Une vidéo restée sans fiche ne peut pas être rapprochée d’une autre.
 
 Depuis une fiche, ouvre un acteur ou un réalisateur puis choisis « J’aime ». Ses titres remontent dans les recommandations du profil, un peu plus s’il a réalisé le titre. Un rayon « Parce que tu aimes… » apparaît à partir de trois titres à découvrir. La mention est retenue par nom : deux homonymes sont confondus.
 

@@ -112,6 +112,14 @@ for(const f of localMedia){
  f.genres=cleanGenres([...f.genres,...originGenres(f)]);
  films.push(f);available[f.id]=f.url;lookup.set(f.id,f)}
 const by=id=>lookup.get(id),genres=cleanGenres(films.flatMap(f=>f.genres)).sort((a,b)=>a.localeCompare(b,'fr'));
+// Un genre apparu avec une nouvelle fiche devient un filtre de « Films ».
+function learnGenres(items){
+ const known=new Set(genres),size=known.size;
+ for(const f of items)for(const g of f.genres)known.add(g);
+ if(known.size===size)return;
+ // La liste est rangée : le filtre actif est retenu par son nom, pas par sa place.
+ genres.splice(0,genres.length,...cleanGenres(Array.from(known)).sort((a,b)=>a.localeCompare(b,'fr')))
+}
 // Vidéos ajoutées ou modifiées par la recherche au lancement, sans recharger l'application.
 let stale=false;
 function updateMedia(changed,lost=[]){
@@ -127,6 +135,7 @@ function updateMedia(changed,lost=[]){
   const i=films.findIndex(f=>f.id===id);
   if(i>=0&&active!==films[i]){films.splice(i,1);lookup.delete(id);delete available[id]}
  }
+ applySheets(changed);learnGenres(changed);
  shown=advice=tokenWeights=netflixIndex=null;vectors.clear();netflixCache.clear();
  applyNetflix();
  if(mode||page==='search')stale=true;else refreshPage()
@@ -833,7 +842,7 @@ function restoreTitles(id,button){
 function settings(selector='[data-a="tmdb"]'){
  const on=!!tmdbKey();
  modal('settings','<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
-  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies et résumés en français</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
+  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies et résumés en français</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+sheetsNote()+
   '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Personnes : Wikidata, Wikimedia Commons. Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
 }
 function chooseLanguage(c){

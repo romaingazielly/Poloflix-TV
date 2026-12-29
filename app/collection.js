@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.21';
+ window.POLO_VERSION='0.9.23';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -195,11 +195,12 @@
    times.set(id,seconds);
    record('durees',Array.from(times)).catch(()=>{})
   };
+  try{window.POLO_FICHES=await record('fiches')||{}}catch(e){window.POLO_FICHES={}}
   // Fiches d’épisodes, à part du catalogue pour survivre à un nouvel import.
   window.PoloRecord=record;
   window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','episodes','netflix','personnes','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','netflix','personnes','cinema','lecteur','fiches'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));
@@ -662,7 +663,8 @@
    if(last){
     await launch(check(last));
     const msg=await record('message');if(msg){notify(msg);await record('message','')}
-    silent=searchNew()
+    silent=searchNew();
+    silent.then(()=>completeSheets())
    }else window.PoloSync();
    rememberVersion();
    const note={'?controle=actuel':'Poloflix est à jour.','?controle=nouveau':'Mise à jour appliquée.','?controle=indisponible':'Vérification indisponible. Version disponible chargée.'}[location.search];

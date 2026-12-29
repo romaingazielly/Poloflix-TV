@@ -63,7 +63,7 @@ function details(f,sel){
  const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+pictureAttr(pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
  (synopsis&&(f.serial||synopsis.length>300)?'<p>'+esc(synopsis)+'</p>':'')+
- [['Titre original',f.original!==f.title?f.original:''],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Note IMDb',Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('')+
+ [['Titre original',f.original!==f.title?f.original:''],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Note '+(f.ratingBy||'IMDb'),Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('')+
  '</div></div></div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
  openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||'[data-a="play"]');
@@ -126,7 +126,14 @@ function returnToFilm(){
 document.addEventListener('error',e=>{
  const image=e.target;
  if(image.tagName!=='IMG')return;
- if(image.closest('.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
+ const card=image.closest('.poster');
+ // Affiche en ligne inaccessible : le titre reste lisible.
+ if(card&&!card.querySelector('.caption')){
+  const label=document.createElement('span');
+  label.className='caption';label.textContent=image.alt||card.getAttribute('aria-label');
+  card.appendChild(label);card.style.minHeight='calc(var(--w)*1.47)'
+ }
+ if(card||image.closest('.cover,.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
 },true)
 
 function artwork(f){return '<img loading="lazy" '+pictureAttr(f.art)+' alt="'+esc(f.title)+'">'+(f.serial?'<span class="epno">S'+Number(f.sn)+' · E'+Number(f.en)+'</span>':'')}
