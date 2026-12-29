@@ -207,7 +207,7 @@ const needsFrenchKey=()=>!tmdbKey()&&shownEpisodes().some(f=>(previewOf(f)||{}).
 // Clé TMDB personnelle : elle reste dans la TV et n'est envoyée qu'à TMDB.
 function tmdbPanel(message=''){
  const saved=tmdbKey();
- modal('tmdb','<h1>Clé TMDB</h1><p class="muted">Résumés d’épisodes, photos et biographies en français, et rayon « Nouveautés » sur l’accueil. Une seule clé pour tous les profils.</p><p>Crée un compte gratuit sur themoviedb.org depuis un téléphone ou un ordinateur. Dans les paramètres du compte, ouvre « API » et copie la « clé d’API » de 32 caractères.</p>'+
+ modal('tmdb','<h1>Clé TMDB</h1><p class="muted">Résumés d’épisodes, photos et biographies en français, sagas et rayon « Nouveautés » sur l’accueil. Une seule clé pour tous les profils.</p><p>Crée un compte gratuit sur themoviedb.org depuis un téléphone ou un ordinateur. Dans les paramètres du compte, ouvre « API » et copie la « clé d’API » de 32 caractères.</p>'+
   '<input class="field" id="tmdb" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Clé TMDB" placeholder="Clé TMDB">'+
   '<p class="muted" id="tmdbState" role="status">'+esc(message||(saved?'Une clé est enregistrée, elle finit par '+saved.slice(-4)+'.':'Sans clé, les résumés restent en anglais.'))+'</p>'+
   '<div class="actions" data-row>'+btn('tmdbsave','Enregistrer','btn primary')+(saved?btn('tmdbforget','Retirer la clé'):'')+'</div>','tmdbBox','#tmdb')
@@ -222,7 +222,7 @@ async function saveTmdbKey(){
   await askTMDB('configuration',key);
   localStorage.setItem(tmdbSlot,key);
   previewLoads.clear();teamLoads.clear();if(show)loadTeam(seriesSheet(shownEpisodes()));
-  loadReleases();
+  loadReleases();loadSagas();
   if(state.isConnected)back();
   notify('TMDB activé')
  }catch(e){
@@ -231,6 +231,6 @@ async function saveTmdbKey(){
 }
 function forgetTmdbKey(){
  try{localStorage.removeItem(tmdbSlot)}catch(e){}
- showReleases();
+ refreshHome();
  tmdbPanel('Clé retirée. Les résumés déjà chargés restent en français.')
 }

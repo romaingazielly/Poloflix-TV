@@ -56,3 +56,13 @@ body.readingFilm header,body.readingFilm main{visibility:hidden}
 .filmPanel .primary.absent{background:#ffffff1f;color:#ffffff73;cursor:default;backdrop-filter:none}
 body.keys .filmPanel .primary.absent:focus{outline-color:#ffffff8c}
 .absentNote{color:#c6c7ce;font-size:.94rem;margin-left:.35rem}
+.box.sagaBox{width:min(92vw,76rem);overflow-x:hidden;isolation:isolate}
+.sagaCover{position:absolute;left:0;right:0;top:0;height:18rem;z-index:-1;opacity:.4;pointer-events:none;-webkit-mask-image:linear-gradient(#000 15%,transparent);mask-image:linear-gradient(#000 15%,transparent)}
+.sagaCover img{width:100%;height:100%;object-fit:cover;display:block}
+.sagaBody h1{font-size:clamp(2rem,3.4vw,3.4rem);line-height:1.04;letter-spacing:-.04em;margin:0 1.45rem .35em 0}
+.sagaStory{color:#ececf1;max-width:44rem;line-height:1.5;text-wrap:pretty}
+.sagaBox .works{gap:1.1rem}.sagaBox .work{flex:none;width:9.4rem}.sagaBox .work img,.workBlank{height:13.6rem}
+.workBlank{display:block;width:100%;border-radius:.45rem;margin-bottom:.4rem;background:linear-gradient(150deg,#343745,#1b1c24)}
+.work img+.workBlank{display:none}
+.work.absent img,.work.absent .workBlank{opacity:.38;filter:grayscale(.7)}.work.absent strong{color:#b9bac3;font-weight:600}
+

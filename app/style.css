@@ -335,3 +335,6 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 @media(max-width:760px){.managePanel{padding:3vh 3vw}.manageHead{flex-wrap:wrap}.manageHead>div{flex:1 0 100%;order:3;margin:1rem 0 0}.manageHead{justify-content:space-between}.managedItem{padding:.55rem}.managePic{display:none}.managedItem b{padding:.5rem;font-size:.9rem}.manageTitle{font-size:1rem}}
 .railNote{margin:.2rem auto 0 1rem;color:#a9aab3;font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:680px){.railNote{display:none}}
+.sagaBadge{display:inline-flex;align-items:center;position:absolute;top:.52rem;left:.52rem;background:#101014d9;border-radius:.42rem;padding:.22rem .5rem;font-size:.8rem;font-weight:700}
+.sagaBadge svg{width:.9rem;height:.9rem;margin-right:.3rem}
+

@@ -60,11 +60,11 @@ function details(f,sel){
  const controls=f.remote?'<button class="btn primary absent" data-a="play" aria-disabled="true" aria-describedby="absentNote">'+icon('play')+'Lecture</button><span class="absentNote" id="absentNote">'+absentLabel+'</span>':
   btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre');
  const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],[f.remote?'Note TMDB':'Note IMDb',Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
- const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?'Film · Nouveauté':'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
+ const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?(sagaOf(f)?'Film · Saga '+sagaOf(f).name:'Film · Nouveauté'):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
  '<p class="plot">'+esc(shortStory(f))+'</p>'+
  '<div class="actions" data-row>'+controls+'</div>'+
- watchTools(f)+'</div></div>';
+ filmTools(f)+'</div></div>';
  const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+pictureAttr(pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
  (synopsis&&(f.serial||synopsis.length>300)?'<p>'+esc(synopsis)+'</p>':'')+
@@ -77,6 +77,10 @@ function details(f,sel){
   if(mode!=='detail'||active!==f)return;
   $('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts();
   if(!synopsis)$('.plot').textContent=shortStory(f)
+ });
+ // La saga d'un film pas encore rangé arrive après coup : son bouton s'ajoute sans déplacer la sélection.
+ if(!f.remote&&!f.serial&&!sagaOf(f))sagaFor(f).then(saga=>{
+  if(saga&&mode==='detail'&&active===f)addSagaButton(f)
  });
  probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
 }
@@ -138,7 +142,7 @@ document.addEventListener('error',e=>{
  const image=e.target;
  if(image.tagName!=='IMG')return;
  revealPoster(image);
- if(image.closest('.poster,.cover,.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
+ if(image.closest('.poster,.cover,.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work,.sagaCover'))image.remove()
 },true)
 
 function artwork(f){return '<img loading="lazy" '+pictureAttr(f.art)+' alt="'+esc(f.title)+'">'+(f.serial?'<span class="epno">S'+Number(f.sn)+' · E'+Number(f.en)+'</span>':'')}

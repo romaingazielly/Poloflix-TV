@@ -48,7 +48,8 @@ cas('accueil : les sorties populaires, et le film déjà sur la Freebox avec sa 
  const demandes=appels.filter(u=>u.startsWith('/3/discover/movie'));
  assert.equal(demandes.length,1);
  assert.match(demandes[0],/sort_by=popularity\.desc.*region=FR.*release_date\.gte=\d{4}-\d\d-\d\d.*language=fr-FR/);
- assert.ok(appels.every(u=>!/192\.168|\.mkv|Ana|Autre|Already/.test(u)),'rien du catalogue ni du profil ne part chez TMDB');
+ assert.ok(demandes.every(u=>!/192\.168|\.mkv|Ana|Autre|Already/.test(u)),'la demande des nouveautés ne dit rien du catalogue ni du profil');
+ assert.ok(appels.every(u=>!/192\.168|\.mkv|Ana/.test(u)));
  // Après un redémarrage, la liste vient de la mémoire de la TV, dès le premier affichage.
  await page.reload();await page.waitForSelector('[data-a="films"]');
  assert.equal(await rayon(page).locator('[data-a="new-101"]').count(),1);

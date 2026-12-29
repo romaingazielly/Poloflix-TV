@@ -31,6 +31,16 @@ Dans « Reprendre la lecture », chaque vignette indique le temps restant ou l�
 
 Sur la fiche d’un film ou d’une série en cours, descends sous le bouton de lecture. « Depuis le début » relance le film ou l’épisode en cours. « Retirer des reprises » enlève le titre du rayon pour ton profil et conserve ta position, ton historique et ta liste. La fiche permet de le remettre. Il revient aussi quand tu recommences à regarder le titre. Pour une série, le retrait porte sur toute la série, y compris si le rayon proposait déjà l’épisode suivant.
 
+## Sagas
+
+Avec une clé TMDB (voir « Aperçu des épisodes »), la TV regroupe les films d’une même saga, par exemple une série de films à suites. L’accueil affiche un rayon « Sagas » dès que deux films d’une saga sont sur la Freebox. Les sagas commencées passent en premier. Sur une carte, **OK** ouvre la saga et la touche **Lecture** lance le film à voir.
+
+La vue d’une saga présente tous ses films dans l’ordre de sortie. Le bouton du haut lance le film en cours, sinon le premier jamais vu. Les films absents de la Freebox sont grisés, avec la mention « Pas sur la Freebox » ou « À venir » : leur fiche s’ouvre, lecture grisée. Un film masqué pour le profil n’apparaît pas dans sa saga.
+
+Sur la fiche d’un film, descends sous le bouton de lecture pour choisir « Saga… ». Ce bouton apparaît même si un seul film de la saga est sur la Freebox. **Retour** ramène à la fiche, ou à la saga si la fiche a été ouverte depuis elle.
+
+Au premier lancement avec une clé, la TV demande à TMDB, en arrière-plan, la saga de chaque film : elle envoie son titre, deux films à la fois, sans gêner une lecture en cours. Compte quelques minutes pour un grand catalogue. Les réponses restent dans la TV : un film rangé dans une saga n’est plus redemandé, un film seul l’est tous les deux mois, et la liste des films d’une saga est relue chaque mois. Seuls les titres partent : ni fichiers, ni profils, ni adresse de la Freebox. Un film sans année, ou dont le titre et l’année ne correspondent à aucun film de TMDB, reste hors saga.
+
 ## Nouveautés
 
 Avec une clé TMDB (voir « Aperçu des épisodes »), l’accueil affiche un rayon « Nouveautés » sous les recommandations : jusqu’à 20 films sortis en France depuis 45 jours, en salle ou en vidéo, classés par popularité sur [TMDB](https://www.themoviedb.org). Sans clé, le rayon n’apparaît pas.

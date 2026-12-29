@@ -15,6 +15,7 @@ const paths={
  down:'<path d="m6 9 6 6 6-6"/>',next:'<path d="m9 6 6 6-6 6"/>',prev:'<path d="m15 6-6 6 6 6"/>',close:'<path d="m5 5 14 14m0-14L5 19"/>',
  heart:'<path d="M12 21 3.8 13C-2 6 7 0 12 6c5-6 14 0 8.2 7Z"/>',hide:'<path d="m3 3 18 18M10 5C16 3 21 10 22 12c-.3.7-1.6 2.5-3 3.8M6 6Q3 8 2 12c2 4 7 9 14 6M10 10a3 3 0 0 0 4 4"/>',
  folder:'<path d="M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z"/>',
+ stack:'<path d="m12 3 9 5-9 5-9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
  tune:'<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>'
 };
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+paths[k]+'</svg>';
@@ -771,7 +772,7 @@ function home(){
  const filmsOnly=arr.filter(f=>!f.serial);
  return (hero()||'<div class="intro"><h1>Pour '+esc(user.name)+'</h1><p>'+countLabel(filmsOnly.length,'film')+' · '+countLabel(shows.length,'série')+' · '+countLabel(arr.length-filmsOnly.length,'épisode')+'</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
  rail('Reprendre la lecture',resumed,resumeCard)+rail('Ma liste',favs)+recentRail(arr)+
- adviceRails()+releasesRail()+
+ adviceRails()+sagasRail()+releasesRail()+
  rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shows.slice(0,36))+
  '<div class="entry local" data-row>'+btn('films','Tous les films')+btn('series','Toutes les séries')+localBtn()+'</div>'
 }
@@ -1010,6 +1011,7 @@ function closeBox(){
  if(mode==='video'&&window.lecteur)window.lecteur.stop();
  const fromFilm=mode==='detail';
  overlay.hidden=true;overlay.innerHTML='';document.body.classList.remove('lock','readingFilm');mode='';
+ sagaShown=0;sagaBack=null;filmSaga=0;
  if(stale&&user&&page!=='search')refreshPage();
  if(last&&last.isConnected){
   if(fromFilm)last.focus({preventScroll:true});else focusOn(last)
@@ -1083,7 +1085,7 @@ function restoreTitles(id,button){
 function settings(selector='[data-a="tmdb"]'){
  const on=!!tmdbKey();
  modal('settings','<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
-  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies, résumés en français et nouveautés</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
+  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies, résumés en français, sagas et nouveautés</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
   '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Personnes : Wikidata, Wikimedia Commons. Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
 }
 function chooseLanguage(c){
@@ -1170,6 +1172,7 @@ function back(){
   closeBox();render();
   focusOn(show?$('[data-a="episode-'+active.id+'"]')||$('.epPlay')||$('.goBack'):returnTarget(place));return
  }
+ if(sagaBackKey())return;
  if(mode){closeBox();return}
  if(page==='series'&&show){leaveSeries();return}
  if(page==='search'&&$('#genres:not([hidden])')){openGenres(false);return}
@@ -1205,8 +1208,12 @@ document.addEventListener('click',e=>{
  case 'start':play(by(i));break;
  case 'restart':play(by(i),true);break;
  case 'dismiss':toggleResume(by(i),b.dataset.a);break;
- case 'open':details(by(i));break;
- case 'new':openRelease(i);break;
+ case 'open':filmSaga=0;details(by(i));break;
+ case 'new':filmSaga=0;openRelease(i);break;
+ case 'saga':openSaga(i);break;
+ case 'filmsaga':openFilmSaga();break;
+ case 'sagafilm':openSagaFilm(by(i));break;
+ case 'sagapart':openSagaFilm(sagaPart(i));break;
  case 'close':back();break;
  case 'profiles':profiles();break;
  case 'prefs':if(user)prefs();break;
@@ -1257,6 +1264,7 @@ document.addEventListener('keydown',e=>{
  if(!mode&&(k===415||k===10252)&&el.classList.contains('poster')){
   e.preventDefault();
   if(el.classList.contains('releasePoster')){if(!e.repeat)absentNotice();return}
+  if(el.classList.contains('sagaPoster')){if(!e.repeat)playSaga(Number(el.dataset.a.split('-')[1]));return}
   const f=by(Number(el.dataset.a.split('-')[1]));
   if(f&&!e.repeat)play(f.serial?upNext(seriesItems(f.serial)):f);
   return

@@ -181,6 +181,7 @@
   }
   try{window.POLO_NETFLIX=await record('netflix')||[]}catch(e){window.POLO_NETFLIX=[]}
   try{window.POLO_RELEASES=await record('nouveautes')||null}catch(e){window.POLO_RELEASES=null}
+  try{window.POLO_SAGAS=await record('sagas')||null}catch(e){window.POLO_SAGAS=null}
   try{
    const stored=new Map(await record('durees')||[]);
    for(const item of doc.videos){
@@ -196,7 +197,7 @@
   window.PoloRecord=record;
   window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','episodes','netflix','personnes','nouveautes','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','netflix','personnes','nouveautes','sagas','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));

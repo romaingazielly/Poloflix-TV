@@ -44,11 +44,11 @@ function loadReleases(){
   for(const f of releaseList)releases.set(f.tmdb,f);
   releaseStamp=Date.now();
   window.PoloRecord('nouveautes',{stamp:releaseStamp,films:releaseList}).catch(()=>{});
-  if(before!==releaseList.map(f=>f.tmdb).join())showReleases()
+  if(before!==releaseList.map(f=>f.tmdb).join())refreshHome()
  }).catch(()=>{}).then(()=>{releaseLoad=null})
 }
 // Redessine l'accueil, ou attend la fermeture de la fiche ouverte.
-function showReleases(){
+function refreshHome(){
  if(!user||page!=='home')return;
  if(mode)stale=true;else refreshPage()
 }
@@ -86,10 +86,10 @@ function releasesRail(){
 function languageName(code){
  try{return new Intl.DisplayNames(['fr'],{type:'language'}).of(code)||''}catch(e){return ''}
 }
-// Durée, pays et équipe : une seule demande, à l'ouverture de la fiche.
+// Durée, pays et équipe : une seule demande, à l'ouverture de la fiche. Un même film peut venir d'une saga et des nouveautés.
 function loadRelease(f){
- if(!releaseLoads.has(f.tmdb))releaseLoads.set(f.tmdb,fillRelease(f).catch(()=>{releaseLoads.delete(f.tmdb)}));
- return releaseLoads.get(f.tmdb)
+ if(!releaseLoads.has(f))releaseLoads.set(f,fillRelease(f).catch(()=>{releaseLoads.delete(f)}));
+ return releaseLoads.get(f)
 }
 async function fillRelease(f){
  if(!tmdbKey())throw Error('clé absente');
