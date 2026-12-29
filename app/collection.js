@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.24';
+ window.POLO_VERSION='0.9.25';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -180,6 +180,8 @@
    try{const logo=await record(doc.logo);if(logo)window.POLO_LOGO=URL.createObjectURL(logo)}catch(e){}
   }
   try{window.POLO_NETFLIX=await record('netflix')||[]}catch(e){window.POLO_NETFLIX=[]}
+  try{window.POLO_RELEASES=await record('nouveautes')||null}catch(e){window.POLO_RELEASES=null}
+  try{window.POLO_SAGAS=await record('sagas')||null}catch(e){window.POLO_SAGAS=null}
   try{
    const stored=new Map(await record('durees')||[]);
    for(const item of doc.videos){
@@ -196,7 +198,7 @@
   window.PoloRecord=record;
   window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','episodes','netflix','personnes','cinema','lecteur','fiches'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','netflix','personnes','nouveautes','sagas','cinema','lecteur','fiches'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));
@@ -390,13 +392,13 @@
  let startingMKV=null;
  window.poloMKV=async()=>{
   if(location.origin!==localOrigin)throw Error('service');
-  if(await health(18551)==='0.9.8')return;
+  if(await health(18552)==='0.9.9')return;
   if(!startingMKV)startingMKV=(async()=>{
-   const release=serviceRepo+'@ef50f1b0898b4d1497a57acb493638beacc54dc9';
-   const pending=recover(release,'mkv098.js');
+   const release=serviceRepo+'@db039828bce96d93cb2bd42b65b8ff95b5e4a313';
+   const pending=recover(release,'mkv099.js');
    for(let i=0;i<24;i++){
     await delay(350);
-    if(await health(18551)==='0.9.8')return
+    if(await health(18552)==='0.9.9')return
    }
    await pending;throw Error('service')
   })().finally(()=>{startingMKV=null});
@@ -681,7 +683,9 @@
     await launch(check(last));
     const msg=await record('message');if(msg){notify(msg);await record('message','')}
     silent=searchNew();
-    silent.then(()=>completeSheets())
+    silent.then(()=>completeSheets());
+    // Le service de lecture démarre ensuite, avant la première vidéo.
+    silent.then(()=>{if(window.lecteur)window.lecteur.prepare()})
    }else window.PoloSync();
    rememberVersion();
    const note={'?controle=actuel':'Poloflix est à jour.','?controle=nouveau':'Mise à jour appliquée.','?controle=indisponible':'Vérification indisponible. Version disponible chargée.'}[location.search];

@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.24
+# Poloflix TV 0.9.25
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
@@ -30,6 +30,26 @@ Le premier catalogue sert de référence. Au lancement, à chaque import ou actu
 Dans « Reprendre la lecture », chaque vignette indique le temps restant ou l’épisode suivant. Sur une affiche ou une vignette, **OK** ouvre la fiche. La touche **Lecture** ou **Lecture/Pause** de la télécommande lance directement le film ou la suite de la série.
 
 Sur la fiche d’un film ou d’une série en cours, descends sous le bouton de lecture. « Depuis le début » relance le film ou l’épisode en cours. « Retirer des reprises » enlève le titre du rayon pour ton profil et conserve ta position, ton historique et ta liste. La fiche permet de le remettre. Il revient aussi quand tu recommences à regarder le titre. Pour une série, le retrait porte sur toute la série, y compris si le rayon proposait déjà l’épisode suivant.
+
+## Sagas
+
+Avec une clé TMDB (voir « Aperçu des épisodes »), la TV regroupe les films d’une même saga, par exemple une série de films à suites. L’accueil affiche un rayon « Sagas » dès que deux films d’une saga sont sur la Freebox. Les sagas commencées passent en premier. Sur une carte, **OK** ouvre la saga et la touche **Lecture** lance le film à voir.
+
+La vue d’une saga présente tous ses films dans l’ordre de sortie. Le bouton du haut lance le film en cours, sinon le premier jamais vu. Les films absents de la Freebox sont grisés, avec la mention « Pas sur la Freebox » ou « À venir » : leur fiche s’ouvre, lecture grisée. Un film masqué pour le profil n’apparaît pas dans sa saga.
+
+Sur la fiche d’un film, descends sous le bouton de lecture pour choisir « Saga… ». Ce bouton apparaît même si un seul film de la saga est sur la Freebox. **Retour** ramène à la fiche, ou à la saga si la fiche a été ouverte depuis elle.
+
+Au premier lancement avec une clé, la TV demande à TMDB, en arrière-plan, la saga de chaque film : elle envoie son titre, deux films à la fois, sans gêner une lecture en cours. Compte quelques minutes pour un grand catalogue. Les réponses restent dans la TV : un film rangé dans une saga n’est plus redemandé, un film seul l’est tous les deux mois, et la liste des films d’une saga est relue chaque mois. Seuls les titres partent : ni fichiers, ni profils, ni adresse de la Freebox. Un film sans année, ou dont le titre et l’année ne correspondent à aucun film de TMDB, reste hors saga.
+
+## Nouveautés
+
+Avec une clé TMDB (voir « Aperçu des épisodes »), l’accueil affiche un rayon « Nouveautés » sous les recommandations : jusqu’à 20 films sortis en France depuis 45 jours, en salle ou en vidéo, classés par popularité sur [TMDB](https://www.themoviedb.org). Sans clé, le rayon n’apparaît pas.
+
+Ces films ne sont pas sur la Freebox. **OK** ouvre leur fiche, avec le résumé, la note TMDB, la durée et l’équipe. Le bouton « Lecture » y est grisé et la mention « Pas sur la Freebox » le rappelle. « Ma liste », « J’aime » et le masquage ne sont pas proposés. Ouvre une personne de l’équipe pour voir ses titres présents dans ta collection.
+
+Un film du rayon déjà présent sur la Freebox garde sa jaquette, sa fiche et sa lecture. La TV le reconnaît à son titre, à un an près. Masqué pour le profil, il n’apparaît pas.
+
+La TV demande la liste à TMDB une fois par jour et la garde en mémoire. Cette demande ne contient que des dates et le pays « FR » : ni catalogue, ni profil, ni adresse de la Freebox. La fiche d’une nouveauté demande ensuite ses détails à TMDB, par son identifiant.
 
 ## Ma liste et recherche
 
@@ -138,13 +158,15 @@ Pendant la lecture, appuie sur la flèche bas pour afficher la barre, sélection
 
 La TV essaie le lecteur Samsung AVPlay. Si celui-ci est indisponible, Poloflix peut lire les pistes d’un MKV directement dans TizenBrew. Le traitement local ne modifie aucun fichier. La mention « MKV » et le nombre de pistes apparaissent au bas du menu si le service a reconnu le fichier. Le changement audio peut nécessiter un bref rechargement à la même position. Si la TV ne lit pas la nouvelle piste (DTS ou TrueHD par exemple), Poloflix revient à la précédente après 12 secondes et l’indique au bas du menu. Il ne convertit pas les codecs audio et vidéo.
 
+Pour démarrer plus vite, ce service est lancé peu après l’ouverture de Poloflix, et l’en-tête d’un fichier MKV est lu dès l’ouverture de sa fiche. Pendant la lecture, le catalogue derrière la vidéo n’est plus dessiné et la barre du lecteur n’est mise à jour que lorsqu’elle est visible. Après une longue pause ou une coupure de la Freebox, le service reprend le fichier à l’endroit où il s’était arrêté.
+
 Le service lit les sous-titres texte intégrés aux fichiers MKV (UTF-8, ASS, SSA et WebVTT). Les effets de style, les pistes graphiques comme PGS et VobSub et les fichiers de sous-titres séparés ne sont pas pris en charge par ce service. La compatibilité dépend du fichier, de la prise en charge des requêtes partielles sur la Freebox et du décodeur de la TV. Si le service ne peut pas lire le fichier, le lecteur du navigateur prend le relais avec les seules pistes qu’il détecte.
 
 Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » utilise le pays de production ou la langue déclarée dans la fiche. Le genre « Français » désigne une production française et non une piste audio en français : la fiche doit indiquer la France et une langue originale française, ou la France comme seul pays. « Western » vient des genres de la fiche. Les deux sont toujours proposés dans les préférences. Dans « Films », un filtre n’apparaît que si au moins un film correspond. Une fiche incomplète peut empêcher ce classement ; les préférences indiquent combien de titres sont concernés.
 
 ## Détection de la Freebox
 
-La version 0.9.24 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+La version 0.9.25 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
 La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. La TV le contacte directement, à l’adresse des vidéos du catalogue puis sur le port 52424 de la Freebox, en même temps qu’elle écoute les annonces du réseau. Si Freebox OS répond mais pas le serveur multimédia, le message le dit : vérifie que « UPnP AV » est activé dans Freebox OS.
 
@@ -169,7 +191,7 @@ La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adres
 
 ## Démarrage du service
 
-La version 0.9.24 utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+La version 0.9.25 utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
 
 ## Tests

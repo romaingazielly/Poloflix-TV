@@ -208,7 +208,9 @@ cas('la clé saisie par un profil sert à tous, et reste après un redémarrage'
  }
 });
 cas('Réglages PoloFlix à la télécommande ; plus de bouton Sources',{},async page=>{
- await page.click('[data-a="profiles"]');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+ await page.click('[data-a="profiles"]');await page.keyboard.press('ArrowDown');
+ assert.equal(await actif(page),'prefs');
+ await page.keyboard.press('ArrowRight');
  assert.equal(await actif(page),'settings');
  await page.keyboard.press('Enter');
  assert.equal(await actif(page),'tmdb');

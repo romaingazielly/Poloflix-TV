@@ -33,26 +33,27 @@ function grandCatalogue(films=600,series=25,episodes=16){
  return doc(videos)
 }
 
-function serveur(){
- return new Promise(ok=>{
+function serveur(port=0){
+ return new Promise((ok,ko)=>{
   const s=http.createServer((req,res)=>{
    const fichier=path.join(racine,decodeURIComponent(new URL(req.url,'http://x').pathname));
    if(!fichier.startsWith(path.join(racine,'app'))||!fs.existsSync(fichier)||fs.statSync(fichier).isDirectory()){res.writeHead(404);res.end();return}
    res.writeHead(200,{'Content-Type':types[path.extname(fichier)]||'application/octet-stream'});
    res.end(fs.readFileSync(fichier))
   });
-  s.listen(0,'127.0.0.1',()=>ok(s))
+  s.on('error',ko);s.listen(port,'127.0.0.1',()=>ok(s))
  })
 }
 
-async function demarrer(){
- const web=await serveur(),navigateur=await chromium.launch();
+// port et lancement servent à l'aperçu dans une fenêtre (apercu.js).
+async function demarrer({port=0,lancement={}}={}){
+ const web=await serveur(port),navigateur=await chromium.launch(lancement);
  const base='http://127.0.0.1:'+web.address().port+'/app/';
  return {
   base,navigateur,
   // etat : contenu de localStorage pour les profils. images : crée aussi les jaquettes.
-  async ouvrir(catalogue,{etat=null,images=false,avant=null}={}){
-   const contexte=await navigateur.newContext({viewport:{width:1920,height:1080}});
+  async ouvrir(catalogue,{etat=null,images=false,avant=null,ecran={width:1920,height:1080}}={}){
+   const contexte=await navigateur.newContext({viewport:ecran});
    // Aucun test ne doit dépendre d’Internet. Un test peut répondre à la place d’un site.
    await contexte.route(/^https:/,route=>route.abort());
    const page=await contexte.newPage();

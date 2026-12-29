@@ -73,7 +73,9 @@ const ancien=episode('Ma Série',1,1,{art:garni.art,genres:['Western'],people:[{
 cas('nouvel épisode d’une série connue : reprend sa fiche sans rien demander',{videos:[nouveau,ancien],avant:tmdb({appels:aucun})},async page=>{
  await page.evaluate(()=>updateMedia([by(films[0].id)]));await fini(page);
  const f=await lire(page,nouveau);
- assert.equal(f.art,garni.art);assert.deepEqual(f.genres,['Western']);assert.deepEqual(aucun,[])
+ assert.equal(f.art,garni.art);assert.deepEqual(f.genres,['Western']);
+ // Le rayon « Nouveautés » interroge TMDB de son côté : seules les demandes de fiches comptent.
+ assert.deepEqual(aucun.filter(a=>a!=='discover/movie'),[])
 });
 const sansAnnee=nue('Homonyme',{mediaSeconds:95*60}),flou=nue('Flou'),perso=nue('Anniversaire Mamie',{mediaSeconds:600}),telephone=nue('VID_20240712_1530'),prive=[];
 cas('homonymes, vidéos personnelles et titres inconnus : jamais une fiche au hasard',{videos:[garni,sansAnnee,flou,perso,telephone],
