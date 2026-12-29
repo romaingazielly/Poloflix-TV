@@ -175,11 +175,11 @@ test('lancement : logo animé pendant la recherche, puis annonce qui reste lisib
   if(process.env.CAPTURE)for(let i=0;i<4;i++){await page.screenshot({path:process.env.CAPTURE+i+'.png',clip:{x:60,y:0,width:480,height:130}});await page.waitForTimeout(170)}
   page.suite();
   await page.waitForSelector('#toast.show');
-  // Le logo continue pendant la recherche des fiches, puis s'arrête.
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.brand img')).animationName==='none');
   if(process.env.CAPTURE){await page.waitForTimeout(300);await page.screenshot({path:process.env.CAPTURE+'fin.png'})}
   await page.waitForTimeout(4000);
-  assert.equal(await page.isVisible('#toast.show'),true)
+  assert.equal(await page.isVisible('#toast.show'),true);
+  // Le logo continue pendant la recherche des fiches, puis s'arrête.
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.brand img')).animationName==='none');
  })
 });
 test('annonce pendant une lecture : montrée à la fermeture',async()=>{
