@@ -83,6 +83,8 @@ function details(f,sel){
   if(saga&&mode==='detail'&&active===f)addSagaButton(f)
  });
  probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
+ // La lecture démarre plus vite si le fichier est déjà ouvert.
+ if(available[f.id])window.lecteur.prepare(f)
 }
 // Le bouton Retour reste accessible même au bas d’une longue fiche.
 function focusFilmControl(el){

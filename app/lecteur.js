@@ -13,7 +13,7 @@ window.lecteur=(()=>{
   }catch(e){}
   return null
  }
- const bridge='http://127.0.0.1:18551';
+ const bridge='http://127.0.0.1:18552';
  async function mkRequest(path,body,ms=3500){
   const c=new AbortController(),timer=setTimeout(()=>c.abort(),ms);
   try{
@@ -22,6 +22,39 @@ window.lecteur=(()=>{
    if(!r.ok)throw Error(data.erreur||'lecture');
    return data
   }finally{clearTimeout(timer)}
+ }
+ // Le service ne suit qu'un fichier à la fois : les ouvertures passent l'une après l'autre.
+ let queue=Promise.resolve(),warm=null;
+ function openMKV(src,stale){
+  const task=queue.then(()=>{
+   if(stale&&stale())throw Error('lecture');
+   return mkRequest('ouvrir',src,11000)
+  });
+  queue=task.catch(()=>{});
+  return task
+ }
+ const address=f=>new URL(api(f.url),location.href).href;
+ const container=(f,src)=>/\.(mkv|webm)(?:$|[?#])/i.test(f.file||'')||/\.(mkv|webm)(?:$|[?#])/i.test(src)||!/[.](mp4|mov|avi|m4v|ts|m2ts|flv|wmv|mpg|mpeg)$/i.test(f.file||'');
+ // Avant l'appui sur Lecture : démarrer le service, puis lire l'en-tête du fichier
+ // pendant que sa fiche est à l'écran. Sans fichier, seul le service est démarré.
+ function prepare(f){
+  if(session||nativePlayer()||!window.poloMKV)return;
+  if(!f||!f.url){window.poloMKV().catch(()=>{});return}
+  const src=address(f);
+  if(!container(f,src)||warm&&warm.src===src)return;
+  const w=warm={src,data:null};
+  const stale=()=>!!session||warm!==w;
+  // Le résultat est gardé même si la lecture a commencé entre-temps : elle l'attend.
+  w.pending=window.poloMKV().then(()=>openMKV(src,stale)).then(data=>{w.data=data},()=>{if(warm===w)warm=null})
+ }
+ // Fichier déjà ouvert depuis la fiche, si le service le suit encore.
+ async function opened(src){
+  const w=warm;warm=null;
+  if(w&&w.src===src){
+   await w.pending;
+   if(w.data)try{await mkRequest('texte/'+w.data.key+'/0/0',undefined,1500);return w.data}catch(e){}
+  }
+  return openMKV(src)
  }
  function releaseMKV(s){
   if(!s.mkv)return;
@@ -44,9 +77,9 @@ window.lecteur=(()=>{
   if(s!==session||!s.mkv||s.pick[1]<0||s.video.seeking)return;
   const time=s.video.currentTime*1000;
   const line=s.lines.find(t=>t[0]===s.pick[1]&&t[1]<=time&&t[2]>time);
-  const text=line?cleanText(line[3]):'';
-  if(s.caption.textContent!==text)s.caption.textContent=text;
-  s.caption.hidden=!text
+  const text=line?line[3]:'';
+  if(s.shownText===text)return;
+  s.shownText=text;s.caption.textContent=text;s.caption.hidden=!text
  }
  async function syncMKV(s){
   if(s!==session||!s.mkv||s.pick[1]<0||s.fetching)return;
@@ -54,7 +87,10 @@ window.lecteur=(()=>{
   const id=s.fetching={};
   try{
    const rows=await mkRequest('texte/'+s.mkv.key+'/'+index+'/'+time);
-   if(s===session&&s.mkv&&s.fetching===id&&s.pick[1]===index){s.lines=rows;paintMKV(s)}
+   if(s===session&&s.mkv&&s.fetching===id&&s.pick[1]===index){
+    for(const row of rows)row[3]=cleanText(row[3]);
+    s.lines=rows;paintMKV(s)
+   }
   }catch(e){}finally{if(s.fetching===id)s.fetching=null}
  }
  const audioCodecs={A_DTS:'DTS',A_TRUEHD:'TrueHD',A_AC3:'Dolby Digital',A_EAC3:'Dolby Digital+',A_AAC:'AAC',A_FLAC:'FLAC',A_OPUS:'Opus',A_VORBIS:'Vorbis','A_MPEG/L3':'MP3'};
@@ -121,12 +157,12 @@ window.lecteur=(()=>{
   },250)
  }
  async function tryMKV(s,src){
-  if(!window.poloMKV||!(/\.(mkv|webm)(?:$|[?#])/i.test(s.f.file||'')||/\.(mkv|webm)(?:$|[?#])/i.test(src)||!/[.](mp4|mov|avi|m4v|ts|m2ts|flv|wmv|mpg|mpeg)$/i.test(s.f.file||'')))return false;
+  if(!window.poloMKV||!container(s.f,src))return false;
   $('.playStatus').textContent='Lecture des pistes du fichier…';
   try{
    await window.poloMKV();
    if(session!==s)return true;
-   const data=await mkRequest('ouvrir',src,11000);
+   const data=await opened(src);
    if(session!==s){mkRequest('fermer/'+data.key).catch(()=>{});return true}
    s.mkv=data;s.key='mkv:'+src;s.lines=[];
    const first=data.audio.find(t=>t.main)||data.audio[0];
@@ -257,7 +293,7 @@ window.lecteur=(()=>{
  }
  // Les événements d’AVPlay sont horodatés en millisecondes de lecture.
  function clearCaption(s){
-  s.captionEnd=0;
+  s.captionEnd=0;s.shownText='';
   if(s.caption){s.caption.hidden=true;s.caption.textContent=''}
  }
  function expireCaption(s,ms){
@@ -397,8 +433,10 @@ window.lecteur=(()=>{
  }
  function dismiss(s){s.cursor=null;$('.tracks').hidden=true;$('.player').classList.remove('menuOpen');aim(s,$('.languages'));show(s)}
  function show(s){
-  clearTimeout(s.timer);$('.player').classList.remove('sleep');
-  if(!s.paused&&$('.tracks').hidden&&s.ready)s.timer=setTimeout(()=>{if(s===session){$('.player').classList.add('sleep');aim(s,$('.nextHint').hidden?$('.playKey'):$('.nextHint'))}},4500)
+  const ui=s.ui;
+  clearTimeout(s.timer);
+  if(s.asleep){s.asleep=false;ui.player.classList.remove('sleep');if(s.ready&&!s.swap)draw(s)}
+  if(!s.paused&&ui.tracks.hidden&&s.ready)s.timer=setTimeout(()=>{if(s===session){s.asleep=true;ui.player.classList.add('sleep');aim(s,ui.hint.hidden?ui.key:ui.hint)}},4500)
  }
  // Comme dans le menu des pistes, la sélection de la barre ne dépend pas du focus.
  function aim(s,el){
@@ -428,6 +466,13 @@ window.lecteur=(()=>{
    aim(s,levels[levels.indexOf(s.spot)+(k===38?-1:1)])
   }
  }
+ // Barre masquée : rien n'est redessiné par-dessus l'image.
+ function draw(s){
+  const ui=s.ui;
+  ui.key.textContent=s.paused?'Lecture':'Pause';
+  ui.now.textContent=clock(s.currentTime);ui.end.textContent=clock(s.duration);
+  ui.bar.style.width=(s.duration>0?Math.min(100,s.currentTime*100/s.duration):0)+'%'
+ }
  function update(s){
   if(session!==s||!s.ready||s.swap)return;
   try{
@@ -436,20 +481,18 @@ window.lecteur=(()=>{
    if(s.av)expireCaption(s,s.currentTime*1000);
    measuredTime(s.f,s.duration);
    s.paused=s.av?s.av.getState()!=='PLAYING':s.video.paused;
-   $('.playKey').textContent=s.paused?'Lecture':'Pause';
-   $('.timeNow').textContent=clock(s.currentTime);$('.timeEnd').textContent=clock(s.duration);
-   $('.timeline i').style.width=(s.duration>0?Math.min(100,s.currentTime*100/s.duration):0)+'%';
+   if(!s.asleep)draw(s);
    offer(s);
    if(!s.paused&&!s.seeking&&Date.now()-s.saved>5000){remember(s);s.saved=Date.now()}
   }catch(e){}
  }
  // Dans les 40 dernières secondes, OK lance l'épisode suivant si la barre est masquée.
  function offer(s){
-  const left=s.duration-s.currentTime;
-  const near=!!s.next&&!s.swap&&s.duration>300&&left<=40&&!s.paused&&$('.tracks').hidden;
-  $('.nextHint').hidden=!near;
-  if(near&&$('.player').classList.contains('sleep')&&s.spot!==$('.nextHint'))aim(s,$('.nextHint'));
-  if(!near&&s.spot===$('.nextHint'))aim(s,$('.playKey'))
+  const ui=s.ui,left=s.duration-s.currentTime;
+  const near=!!s.next&&!s.swap&&s.duration>300&&left<=40&&!s.paused&&ui.tracks.hidden;
+  if(ui.hint.hidden===near)ui.hint.hidden=!near;
+  if(near&&s.asleep&&s.spot!==ui.hint)aim(s,ui.hint);
+  if(!near&&s.spot===ui.hint)aim(s,ui.key)
  }
  function skip(s){
   s.ended=true;remember(s,true);
@@ -466,7 +509,7 @@ window.lecteur=(()=>{
    }else s.video.currentTime=t;
    s.currentTime=t
   }catch(e){s.seeking=false;notify('Déplacement indisponible')}
-  show(s)
+  show(s);draw(s)
  }
  function togglePlay(s,play){
   if(!s.ready)return;
@@ -520,6 +563,7 @@ window.lecteur=(()=>{
    '<div class="playerBtns">'+btn('marche','Lecture','btn primary playKey')+
    btn('langues','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v14h-6l-3 3-3-3H3zM6 10h5m2 0h5M6 14h12"/></svg>Audio et sous-titres','btn languages')+'</div></div><div class="tracks" hidden></div>','player','.playKey');
   s.caption=$('.player .subtitles');
+  s.ui={player:$('.player'),key:$('.playKey'),now:$('.timeNow'),end:$('.timeEnd'),bar:$('.timeline i'),hint:$('.nextHint'),tracks:$('.tracks')};
   $('.languages').disabled=true;aim(s,$('.playKey'));
   const end=()=>{if(s===session){s.ended=true;remember(s,true);if(s.next){stop();offerNext(s.next)}else back()}};
   function failed(){
@@ -641,5 +685,5 @@ window.lecteur=(()=>{
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&session&&session.ready){togglePlay(session,false);remember(session)}});
  window.addEventListener('pagehide',stop);
  for(const key of ['MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaRewind','MediaFastForward'])try{if(window.tizen)tizen.tvinputdevice.registerKey(key)}catch(e){}
- return {open,stop}
+ return {open,stop,prepare}
 })();

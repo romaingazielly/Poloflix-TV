@@ -391,13 +391,13 @@
  let startingMKV=null;
  window.poloMKV=async()=>{
   if(location.origin!==localOrigin)throw Error('service');
-  if(await health(18551)==='0.9.8')return;
+  if(await health(18552)==='0.9.9')return;
   if(!startingMKV)startingMKV=(async()=>{
-   const release=serviceRepo+'@ef50f1b0898b4d1497a57acb493638beacc54dc9';
-   const pending=recover(release,'mkv098.js');
+   const release=serviceRepo+'@db039828bce96d93cb2bd42b65b8ff95b5e4a313';
+   const pending=recover(release,'mkv099.js');
    for(let i=0;i<24;i++){
     await delay(350);
-    if(await health(18551)==='0.9.8')return
+    if(await health(18552)==='0.9.9')return
    }
    await pending;throw Error('service')
   })().finally(()=>{startingMKV=null});
@@ -679,7 +679,8 @@
    if(last){
     await launch(check(last));
     const msg=await record('message');if(msg){notify(msg);await record('message','')}
-    silent=searchNew()
+    // Le service de lecture démarre ensuite, avant la première vidéo.
+    silent=searchNew().then(()=>{if(window.lecteur)window.lecteur.prepare()})
    }else window.PoloSync();
    rememberVersion();
    const note={'?controle=actuel':'Poloflix est à jour.','?controle=nouveau':'Mise à jour appliquée.','?controle=indisponible':'Vérification indisponible. Version disponible chargée.'}[location.search];
