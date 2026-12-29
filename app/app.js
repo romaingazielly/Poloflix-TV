@@ -646,7 +646,7 @@ function adviceRails(){
 }
 const avatar=(u,i)=>'<span class="avatar av'+(i%4)+'" aria-hidden="true">'+esc(u.name[0].toUpperCase())+'</span>';
 function header(){
- topbar.innerHTML='<div class="brand"><img src="'+esc(window.POLO_LOGO||'logo.webp')+'" alt=""><span><b>POLO</b>FLIX</span></div>'+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
+ topbar.innerHTML='<div class="brand"><img src="logo.webp" alt=""></div>'+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
  const current=page==='search'?$('.search'):$('.nav.active');
  current.classList.add('active');current.setAttribute('aria-current','page');
  shade()
@@ -1048,7 +1048,7 @@ function profiles(){
  const note=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>':'';
  // Une seule ligne : préférences du profil, réglages communs, Freebox.
  const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser')+btn('settings',icon('settings')+'Réglages PoloFlix'):'';
- const content='<img class="pickerBrand" src="logo.webp" alt="Poloflix"><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
+ const content='<img class="pickerBrand" src="logo.webp" alt=""><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
   note+'<div class="pickerActions">'+manage+localBtn()+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'</small>';
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }

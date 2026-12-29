@@ -145,9 +145,30 @@ cas('série loin dans la grille : Retour retrouve sa place',{catalogue:doc(Array
  assert.equal(await focus(page),avant);
  assert.equal(await page.evaluate(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}),true)
 });
-cas('le logo officiel s’affiche au choix du profil et dans l’en-tête',{etat:null},async page=>{
- const charge=s=>page.waitForFunction(s=>{const i=document.querySelector(s);return i&&i.complete&&i.naturalWidth>0},s);
- await charge('.pickerBrand');
+async function portraitSansNom(page,selecteur){
+ const image=page.locator(selecteur);
+ await image.evaluate(i=>i.decode());
+ assert.equal(await image.getAttribute('src'),'logo.webp');
+ assert.equal(await image.getAttribute('alt'),'');
+ assert.ok(await image.evaluate(i=>{
+  const style=getComputedStyle(i),r=i.getBoundingClientRect();
+  return style.objectFit==='cover'&&style.objectPosition==='50% 0%'&&r.height>0&&r.height/r.width<=.81
+ }),selecteur+' doit couper le bandeau sous le personnage')
+}
+test('logo sans nom au démarrage, y compris depuis les anciennes tuiles',async()=>{
+ const page=await app.navigateur.newPage();
+ try{
+  await page.route('**/demarrage.js',r=>r.abort());
+  for(const fichier of ['start','index','tv09','tv091']){
+   await page.goto(app.base+fichier+'.html');
+   await portraitSansNom(page,'h1 img');
+   assert.equal(await page.textContent('h1'),'')
+  }
+ }finally{await page.close()}
+});
+cas('logo sans nom au choix du profil et dans l’en-tête',{etat:null},async page=>{
+ await portraitSansNom(page,'.pickerBrand');
  await touches(page,OK);
- await charge('.brand img')
+ await portraitSansNom(page,'.brand img');
+ assert.equal(await page.textContent('.brand'),'')
 });

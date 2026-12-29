@@ -2,7 +2,6 @@
 .syncBox{width:37rem;max-width:92vw;max-height:96vh;overflow:auto;background:#111116ee;border:1px solid #ffffff22;border-radius:1.2rem;padding:2.2rem 2.6rem;box-shadow:0 2rem 6rem #0008}
 .syncBox h1{font-size:2rem;margin:.5rem 0;letter-spacing:-.04em}
 .syncBox .word{font-weight:900;letter-spacing:-.05em}
-.syncBox strong{color:#ff3941}
 .syncBox p{color:#c5c6cf;margin:.45rem 0 .9rem;line-height:1.4}
 .syncBox label{display:block;color:white;text-align:left;margin:.8rem 0}
 .syncBox input{display:block;border:1px solid #fff3;background:#25252b;color:white;padding:.65rem .95rem;width:100%;font-size:1.12rem;border-radius:.5rem;margin-top:.3rem}
