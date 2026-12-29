@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "test": "node --test --test-concurrency=1",
-    "mesure": "node mesure.js"
+    "mesure": "node mesure.js",
+    "apercu": "node apercu.js"
   },
   "devDependencies": {
     "acorn": "8.14.0",
