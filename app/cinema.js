@@ -59,7 +59,7 @@ function details(f,sel){
  // Une nouveauté n'est pas sur la Freebox : lecture grisée, ni liste, ni J'aime, ni masquage.
  const controls=f.remote?'<button class="btn primary absent" data-a="play" aria-disabled="true" aria-describedby="absentNote">'+icon('play')+'Lecture</button><span class="absentNote" id="absentNote">'+absentLabel+'</span>':
   btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre');
- const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],[f.remote?'Note TMDB':'Note IMDb',Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
+ const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Note '+(f.remote?'TMDB':f.ratingBy||'IMDb'),Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
  const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?(sagaOf(f)?'Film · Saga '+sagaOf(f).name:'Film · Nouveauté'):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
  '<p class="plot">'+esc(shortStory(f))+'</p>'+
@@ -144,6 +144,9 @@ document.addEventListener('error',e=>{
  const image=e.target;
  if(image.tagName!=='IMG')return;
  revealPoster(image);
+ const card=image.closest('.poster');
+ // Affiche en ligne inaccessible : la carte garde sa taille.
+ if(card&&!image.closest('.watchImage'))card.style.minHeight='calc(var(--w)*1.47)';
  if(image.closest('.poster,.cover,.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work,.sagaCover'))image.remove()
 },true)
 

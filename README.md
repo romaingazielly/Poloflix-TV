@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.23
+# Poloflix TV 0.9.25
 
 Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
 
@@ -77,6 +77,16 @@ Une série s’ouvre sur son image, son résumé, sa réalisation, son pays, sa 
 
 La flèche bas mène aux options de reprise lorsqu’elles sont disponibles, puis aux acteurs et aux épisodes. OK sur un acteur ouvre sa fiche, où se trouve son « J’aime ». Flèche haut depuis le premier épisode ou la première saison ramène à la présentation.
 
+## Fiches des nouvelles vidéos
+
+Une vidéo arrivée sans fiche reçoit sa jaquette, son image de fond, son résumé, ses genres, sa note, son pays et son équipe quelques instants après le lancement, sans rien ouvrir. Cela vaut aussi pour les vidéos importées sans fiche par une version précédente. Un nouvel épisode reprend la fiche de sa série si elle existe déjà. Une fiche venue du catalogue n’est jamais modifiée.
+
+Avec une clé TMDB, tout vient de TMDB en français. Sans clé, ou si TMDB ne répond pas ou ne connaît pas le titre, Wikidata reconnaît le film, Cinemeta donne l’affiche et la distribution, et Wikipédia le résumé en français. Les séries passent par TMDB ou TVmaze.
+
+La TV envoie seulement le titre et l’année lus dans le nom du fichier. Un film est retenu si son titre et son année correspondent. Sans année dans le nom, la durée du fichier départage les homonymes ; en cas de doute, la vidéo reste sans fiche. Une vidéo de moins de 40 minutes sans année et les noms donnés par un téléphone (`IMG_1234`) ne sont pas recherchés. « Réglages PoloFlix » liste les titres restés sans fiche : ajoute l’année au nom du fichier, par exemple `Titre (2010).mkv`, puis relance Poloflix.
+
+Les fiches restent dans la TV et survivent à un nouvel import. Les jaquettes trouvées en ligne ont besoin d’Internet pour s’afficher. Un titre introuvable est recherché de nouveau après une semaine.
+
 ## Aperçu des épisodes
 
 Chaque épisode d’une série affiche une image, un titre, sa date de diffusion, une note et un résumé. Sans réglage, ces données viennent de [TVmaze](https://www.tvmaze.com) (CC BY-SA), avec des résumés en anglais. Le titre lu dans le nom du fichier passe en premier.
@@ -115,7 +125,7 @@ Retour ou « Arrêter » ferme la proposition. Pendant les 40 dernières seconde
 
 L’accueil propose des titres que le profil n’a ni vus, ni commencés, ni aimés, ni mis dans sa liste. Le classement tient compte, par ordre d’importance, des mentions « J’aime », des titres vus ou commencés, puis de « Ma liste ». Les genres préférés et la note de la fiche s’y ajoutent. Un visionnage récent compte plus qu’un ancien. Masquer un film jamais vu fait reculer les titres proches. La sélection mélange les genres et change un peu chaque jour.
 
-Les rayons « Parce que tu as regardé… » et « Parce que tu aimes… » apparaissent quand au moins quatre titres ont assez de points communs (genres, réalisation, distribution). Sans historique ni genre préféré, le rayon s’appelle « À découvrir » et s’appuie sur les notes. Une vidéo sans fiche ne peut pas être rapprochée d’une autre.
+Les rayons « Parce que tu as regardé… » et « Parce que tu aimes… » apparaissent quand au moins quatre titres ont assez de points communs (genres, réalisation, distribution). Sans historique ni genre préféré, le rayon s’appelle « À découvrir » et s’appuie sur les notes. Une vidéo restée sans fiche ne peut pas être rapprochée d’une autre.
 
 Depuis une fiche, ouvre un acteur ou un réalisateur puis choisis « J’aime ». Ses titres remontent dans les recommandations du profil, un peu plus s’il a réalisé le titre. Un rayon « Parce que tu aimes… » apparaît à partir de trois titres à découvrir. La mention est retenue par nom : deux homonymes sont confondus.
 
@@ -148,7 +158,7 @@ Pendant la lecture, appuie sur la flèche bas pour afficher la barre, sélection
 
 La TV essaie le lecteur Samsung AVPlay. Si celui-ci est indisponible, Poloflix peut lire les pistes d’un MKV directement dans TizenBrew. Le traitement local ne modifie aucun fichier. La mention « MKV » et le nombre de pistes apparaissent au bas du menu si le service a reconnu le fichier. Le changement audio peut nécessiter un bref rechargement à la même position. Si la TV ne lit pas la nouvelle piste (DTS ou TrueHD par exemple), Poloflix revient à la précédente après 12 secondes et l’indique au bas du menu. Il ne convertit pas les codecs audio et vidéo.
 
-Pour démarrer plus vite, ce service est lancé peu après l’ouverture de Poloflix, et l’en-tête d’un fichier MKV est lu dès l’ouverture de sa fiche. Pendant la lecture, le catalogue derrière la vidéo n’est plus dessiné et la barre du lecteur n’est mise à jour que lorsqu’elle est visible.
+Pour démarrer plus vite, ce service est lancé peu après l’ouverture de Poloflix, et l’en-tête d’un fichier MKV est lu dès l’ouverture de sa fiche. Pendant la lecture, le catalogue derrière la vidéo n’est plus dessiné et la barre du lecteur n’est mise à jour que lorsqu’elle est visible. Après une longue pause ou une coupure de la Freebox, le service reprend le fichier à l’endroit où il s’était arrêté.
 
 Le service lit les sous-titres texte intégrés aux fichiers MKV (UTF-8, ASS, SSA et WebVTT). Les effets de style, les pistes graphiques comme PGS et VobSub et les fichiers de sous-titres séparés ne sont pas pris en charge par ce service. La compatibilité dépend du fichier, de la prise en charge des requêtes partielles sur la Freebox et du décodeur de la TV. Si le service ne peut pas lire le fichier, le lecteur du navigateur prend le relais avec les seules pistes qu’il détecte.
 
@@ -156,7 +166,7 @@ Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » 
 
 ## Détection de la Freebox
 
-La version 0.9.23 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+La version 0.9.25 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
 La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. La TV le contacte directement, à l’adresse des vidéos du catalogue puis sur le port 52424 de la Freebox, en même temps qu’elle écoute les annonces du réseau. Si Freebox OS répond mais pas le serveur multimédia, le message le dit : vérifie que « UPnP AV » est activé dans Freebox OS.
 
@@ -169,7 +179,7 @@ La TV vérifie la présence de Freebox OS avant de demander une autorisation. La
 
 ## Vidéos et fiches
 
-À chaque lancement, Poloflix cherche les nouvelles vidéos en arrière-plan et les ajoute au catalogue, sans attendre ni interrompre une lecture. Cette recherche ne retire aucune vidéo absente du serveur, car un disque peut être débranché ; seule exception, une vidéo absente dont le lien est désormais celui d’un autre fichier. Un fichier renommé garde sa fiche et son historique si sa taille est inchangée. Si la recherche échoue, « Ma Freebox » indique pourquoi.
+À chaque lancement, Poloflix cherche les nouvelles vidéos en arrière-plan et les ajoute au catalogue, sans attendre ni interrompre une lecture. Cette recherche ne retire aucune vidéo absente du serveur, car un disque peut être débranché ; seule exception, une vidéo absente dont le lien est désormais celui d’un autre fichier. Un fichier renommé garde sa fiche et son historique si sa taille est inchangée. Pendant la recherche, le personnage du logo, en haut à gauche, se gratte la tête. Il s’arrête sans message s’il n’y a rien de nouveau. Sinon, les ajouts s’affichent 9 secondes en bas de l’écran, après la vidéo si une lecture est en cours. Si la recherche échoue, « Ma Freebox » indique pourquoi.
 
 Pour retirer les vidéos supprimées du disque ou lancer la recherche à la main, choisis « Actualiser les vidéos » dans « Ma Freebox » pour relire les titres et les liens UPnP AV, même sans catalogue préparé. Cette action met à jour la liste sur la TV à partir des vidéos actuellement visibles. Les fiches existantes sont conservées pour les fichiers reconnus. Lance-la quand tous tes dossiers sont disponibles. Sans import, seul un profil local par défaut est disponible.
 
@@ -181,7 +191,7 @@ La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adres
 
 ## Démarrage du service
 
-La version 0.9.23 utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+La version 0.9.25 utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
 
 ## Tests

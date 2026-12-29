@@ -36,7 +36,8 @@ const tvmaze={
   const x=await askJSON(previewHost+'shows/'+Number(id)+'?embed=cast'),place=x.network||x.webChannel||{};
   const photo=p=>p&&p.image&&String(p.image.medium||'').startsWith(previewImages)?p.image.medium:'';
   return {imdb:x.externals&&x.externals.imdb||'',story:'',country:place.country?countryName(place.country.code):'',
-   year:Number(String(x.premiered||'').slice(0,4))||'',rating:x.rating&&x.rating.average||0,backdrop:'',
+   year:Number(String(x.premiered||'').slice(0,4))||'',rating:x.rating&&x.rating.average||0,ratingBy:'TVmaze',backdrop:'',
+   art:x.image&&String(x.image.original||'').startsWith(previewImages)?x.image.original:'',genres:x.genres||[],language:'',
    people:(x._embedded&&x._embedded.cast||[]).slice(0,12).map(c=>castMember(c.person.name,c.character&&c.character.name,photo(c.person)))}
  },
  search:async name=>(await askJSON(previewHost+'search/shows?q='+encodeURIComponent(name))).map(({show:x})=>({id:x.id,names:[x.name],date:x.premiered})),
@@ -56,7 +57,8 @@ const tmdb={
  sheet:async id=>{
   const x=await askTMDB('tv/'+Number(id)+'?append_to_response=aggregate_credits,external_ids');
   return {imdb:x.external_ids&&x.external_ids.imdb_id||'',story:String(x.overview||'').trim(),country:(x.origin_country||[]).map(countryName).filter(Boolean).join(', '),
-   year:Number(String(x.first_air_date||'').slice(0,4))||'',rating:Math.round((x.vote_average||0)*10)/10,backdrop:tmdbImage('w1280',x.backdrop_path),
+   year:Number(String(x.first_air_date||'').slice(0,4))||'',rating:Math.round((x.vote_average||0)*10)/10,ratingBy:'TMDB',backdrop:tmdbImage('w1280',x.backdrop_path),
+   art:tmdbImage('w500',x.poster_path),genres:(x.genres||[]).map(g=>g.name),language:spokenName(x.original_language),
    people:(x.created_by||[]).map(p=>({name:p.name,role:'Création',category:'creator',photo:tmdbImage('w185',p.profile_path),tmdb:p.id}))
     .concat((x.aggregate_credits&&x.aggregate_credits.cast||[]).slice(0,12).map(p=>castMember(p.name,p.roles&&p.roles[0]&&p.roles[0].character,tmdbImage('w185',p.profile_path),p.id)))}
  },
@@ -136,6 +138,11 @@ async function gatherPreviews(items){
 async function gatherSheet(source,id,items){
  if(!id)return {};
  const sheet=await source.sheet(id);
+ if(!sheet.art||!sheet.backdrop)try{
+  const more=await cinemeta('series',sheet.imdb);
+  for(const k of ['art','backdrop'])if(!sheet[k])sheet[k]=more[k]||'';
+  if(!sheet.genres.length)sheet.genres=more.genres||[]
+ }catch(e){}
  if(!sheet.story&&!items.some(f=>f.story&&f.story!==f.file)){
   // Sans réponse de Wikipédia, le reste de la fiche sert quand même. Nouvel essai le lendemain.
   try{Object.assign(sheet,await wikiStory(sheet.imdb))}catch(e){sheet.partial=true}
@@ -144,7 +151,7 @@ async function gatherSheet(source,id,items){
 }
 // Une fiche complète est relue chaque mois. S'il manque un épisode, chaque jour.
 function previewExpired(saved,items){
- if(!saved||!('sheet' in saved)||tmdbKey()&&!saved.french)return true;
+ if(!saved||!('sheet' in saved)||saved.sheet&&saved.sheet.people&&!('art' in saved.sheet)||tmdbKey()&&!saved.french)return true;
  const age=Date.now()-saved.stamp;
  const complete=saved.sheet&&!saved.sheet.partial&&items.every(f=>{const e=saved.entries[f.sn+'-'+f.en];return !f.sn||e&&e.image&&e.story});
  return age<0||age>(complete?30:1)*dayMs
@@ -221,7 +228,7 @@ async function saveTmdbKey(){
  try{
   await askTMDB('configuration',key);
   localStorage.setItem(tmdbSlot,key);
-  previewLoads.clear();teamLoads.clear();if(show)loadTeam(seriesSheet(shownEpisodes()));
+  previewLoads.clear();teamLoads.clear();completeSheets();if(show)loadTeam(seriesSheet(shownEpisodes()));
   loadReleases();loadSagas();
   if(state.isConnected)back();
   notify('TMDB activé')

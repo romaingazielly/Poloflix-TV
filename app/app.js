@@ -119,6 +119,14 @@ for(const f of localMedia){
  f.genres=cleanGenres([...f.genres,...originGenres(f)]);
  films.push(f);available[f.id]=f.url;lookup.set(f.id,f)}
 const by=id=>lookup.get(id),genres=cleanGenres(films.flatMap(f=>f.genres)).sort((a,b)=>a.localeCompare(b,'fr'));
+// Un genre apparu avec une nouvelle fiche devient un filtre de « Films ».
+function learnGenres(items){
+ const known=new Set(genres),size=known.size;
+ for(const f of items)for(const g of f.genres)known.add(g);
+ if(known.size===size)return;
+ // La liste est rangée : le filtre actif est retenu par son nom, pas par sa place.
+ genres.splice(0,genres.length,...cleanGenres(Array.from(known)).sort((a,b)=>a.localeCompare(b,'fr')))
+}
 // Vidéos ajoutées ou modifiées par la recherche au lancement, sans recharger l'application.
 let stale=false;
 function updateMedia(changed,lost=[]){
@@ -134,6 +142,7 @@ function updateMedia(changed,lost=[]){
   const i=films.findIndex(f=>f.id===id);
   if(i>=0&&active!==films[i]){films.splice(i,1);lookup.delete(id);delete available[id]}
  }
+ applySheets(changed);learnGenres(changed);
  shown=advice=tokenWeights=netflixIndex=null;vectors.clear();netflixCache.clear();
  applyNetflix();
  if(mode||page==='search')stale=true;else refreshPage()
@@ -396,7 +405,19 @@ function episodeKeys(el,key){
 
 const sortedSeries=items=>uniqueShows(items).sort((a,b)=>a.serial.localeCompare(b.serial,'fr'));
 const save=()=>{shown=null;try{localStorage.setItem(profileKey,JSON.stringify(state))}catch(e){notify('Mémoire locale indisponible')}};
-function notify(t){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',2700)}
+function notify(t,ms=2700){const el=$('#toast');el.textContent=t;el.className='show';clearTimeout(timer);timer=setTimeout(()=>el.className='',ms)}
+// Travail en arrière-plan : le personnage du logo de l'en-tête se gratte la tête.
+// L'image est chargée avant, pour que le logo ne disparaisse jamais.
+let working=false,scratching=null;
+function activity(on){
+ working=on;
+ if(!on){topbar.classList.remove('working');return}
+ if(!scratching){scratching=new Image();scratching.src='logo-gratte.webp'}
+ scratching.decode().then(()=>{if(working)topbar.classList.add('working')},()=>{scratching=null})
+}
+// Une annonce importante reste à l'écran, et attend la fin de la vidéo en cours.
+let news='';
+function announce(t){if(mode==='video')news=t;else{news='';notify(t,9000)}}
 function toggle(a,v){let i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)}
 const showFilm=f=>!!f&&(!user.hideSeen||f.serial||!user.seen[f.id]||!!user.resume[f.id]);
 // Gardé jusqu’au prochain enregistrement du profil. Ne pas modifier ce tableau.
@@ -1014,6 +1035,7 @@ function closeBox(){
  overlay.hidden=true;overlay.innerHTML='';document.body.classList.remove('lock','readingFilm');mode='';
  sagaShown=0;sagaBack=null;filmSaga=0;
  if(stale&&user&&page!=='search')refreshPage();
+ if(news)announce(news);
  if(last&&last.isConnected){
   if(fromFilm)last.focus({preventScroll:true});else focusOn(last)
  }else if(last&&last.dataset&&last.dataset.a)focusOn(returnTarget(positionOf(last)));
@@ -1087,7 +1109,7 @@ function restoreTitles(id,button){
 function settings(selector='[data-a="tmdb"]'){
  const on=!!tmdbKey();
  modal('settings','<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
-  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies, résumés en français, sagas et nouveautés</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
+  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies, résumés en français, sagas et nouveautés</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+sheetsNote()+
   '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Personnes : Wikidata, Wikimedia Commons. Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
 }
 function chooseLanguage(c){

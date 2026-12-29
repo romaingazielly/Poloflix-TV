@@ -352,3 +352,13 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 .sagaBadge{display:inline-flex;align-items:center;position:absolute;top:.52rem;left:.52rem;background:#101014d9;border-radius:.42rem;padding:.22rem .5rem;font-size:.8rem;font-weight:700}
 .sagaBadge svg{width:.9rem;height:.9rem;margin-right:.3rem}
 
+/* Import en cours : le personnage du logo se gratte la tête. Cinq positions de la main
+   côte à côte dans logo-gratte.webp : trois allers-retours, puis une pause. */
+.brand{position:relative}
+.brand:after{content:'';position:absolute;left:0;top:50%;width:2.55em;height:2.55em;margin-top:-1.275em;opacity:0;pointer-events:none;transform-origin:0 50%}
+.working .brand img{opacity:0}
+.working .brand:after{opacity:1;transform:scale(1.15);background:url(logo-gratte.webp) 50% 0/500% 100% no-repeat;animation:logoGratte 2.4s step-end infinite}
+@keyframes logoGratte{0%{background-position:50% 0}2.9%{background-position:75% 0}5.9%{background-position:100% 0}8.8%{background-position:75% 0}11.8%{background-position:50% 0}14.7%{background-position:25% 0}17.6%{background-position:0% 0}20.6%{background-position:25% 0}23.5%{background-position:50% 0}26.5%{background-position:75% 0}29.4%{background-position:100% 0}32.4%{background-position:75% 0}35.3%{background-position:50% 0}38.2%{background-position:25% 0}41.2%{background-position:0% 0}44.1%{background-position:25% 0}47.1%{background-position:50% 0}50%{background-position:75% 0}52.9%{background-position:100% 0}55.9%{background-position:75% 0}58.8%{background-position:50% 0}61.8%{background-position:25% 0}64.7%{background-position:0% 0}67.6%{background-position:25% 0}70.6%{background-position:50% 0}}
+@media(prefers-reduced-motion:reduce){.working .brand:after{animation:none}}
+#toast{font-size:1.1rem;max-width:80vw}
+.sheetsNote{margin:1.4rem 0}
