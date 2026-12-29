@@ -21,6 +21,24 @@ La tuile peut encore indiquer un ancien numéro. La version effective apparaît 
 
 Pour publier une version, mettre à jour ensemble le numéro du paquet, le numéro de l’interface et les fichiers associés sur la branche principale. Conserver les pages de démarrage des versions précédentes et le marqueur de compatibilité de la page active. La tâche de publication demande à jsDelivr de rafraîchir le manifeste des deux canaux. La vérification de l’interface au lancement reste indépendante de cette tâche.
 
+## Accueil et reprise de lecture
+
+L’accueil met en avant des films et des séries de ta Freebox. Sur une série, le bouton de lecture indique la saison et l’épisode à lancer. « Ma liste » enregistre la série entière. Depuis ce bouton, appuie sur **Droite** pour atteindre les points du carrousel, puis choisis un autre titre avec les flèches et **OK**. **Haut** ramène à la lecture. Sur les affiches de films, la sélection révèle le titre, l’année et la durée quand elles sont connues.
+
+Le premier catalogue sert de référence. Au lancement, à chaque import ou actualisation, la TV repère les nouveaux fichiers et mémorise leur date d’ajout en local. « Ajouts récents » présente jusqu’à 24 titres découverts au cours des 30 derniers jours, en regroupant les nouveaux épisodes par série. Les titres masqués pour le profil restent invisibles. Un fichier retiré du catalogue puis ajouté de nouveau peut réapparaître dans ce rayon.
+
+Dans « Reprendre la lecture », chaque vignette indique le temps restant ou l’épisode suivant. Sur une affiche ou une vignette, **OK** ouvre la fiche. La touche **Lecture** ou **Lecture/Pause** de la télécommande lance directement le film ou la suite de la série.
+
+Sur la fiche d’un film ou d’une série en cours, descends sous le bouton de lecture. « Depuis le début » relance le film ou l’épisode en cours. « Retirer des reprises » enlève le titre du rayon pour ton profil et conserve ta position, ton historique et ta liste. La fiche permet de le remettre. Il revient aussi quand tu recommences à regarder le titre. Pour une série, le retrait porte sur toute la série, y compris si le rayon proposait déjà l’épisode suivant.
+
+## Ma liste et recherche
+
+Dans « Ma liste », choisis « Enregistrés », « À reprendre », « J’aime » ou « Déjà vus ». Chaque série compte une seule fois. Un épisode terminé suffit pour que la série figure dans « Déjà vus ». Les masquages du profil restent actifs dans ces quatre vues.
+
+Ouvre la loupe, puis appuie sur **Bas** pour parcourir les filtres sans saisir de texte. Choisis les films, les séries ou les films de 90 minutes ou moins, puis éventuellement un genre. Le filtre de durée est proposé si la TV connaît au moins un film correspondant. Il exclut les durées inconnues. Les pages « Films » et « Séries » permettent aussi de choisir un genre.
+
+Tu peux combiner les mots dans le désordre, par exemple un nom d’acteur et une année. La recherche donne la priorité aux titres, y compris dans leur langue originale, et consulte aussi les fiches, les noms de fichiers et les dossiers. Appuie sur **OK** dans le champ pour passer au premier résultat. Les recherches restent sur la TV.
+
 ## Navigation dans les fiches
 
 La fiche d’un film ou d’un épisode occupe tout l’écran. OK lance la lecture. Appuie sur la flèche haut depuis les commandes pour sélectionner « Retour », puis sur OK. La touche Retour de la télécommande te ramène directement au catalogue ou à la liste des épisodes. Les flèches bas et haut permettent aussi de parcourir la distribution et les informations détaillées.
@@ -37,7 +55,7 @@ En l’absence de mesure ou de durée fournie par le serveur, la TV peut utilise
 
 Une série s’ouvre sur son image, son résumé, sa réalisation, son pays, sa note et ses acteurs. Le bouton rouge lance le bon épisode : « Reprendre » pour un épisode commencé, « Continuer » pour le suivant, « Voir » pour une série jamais vue, « Revoir » quand tout est vu. À sa droite, « Ma liste » et « J’aime » portent sur la série entière.
 
-La flèche bas mène aux acteurs, puis aux épisodes. OK sur un acteur ouvre sa fiche, où se trouve son « J’aime ». Flèche haut depuis le premier épisode ou la première saison ramène à la présentation.
+La flèche bas mène aux options de reprise lorsqu’elles sont disponibles, puis aux acteurs et aux épisodes. OK sur un acteur ouvre sa fiche, où se trouve son « J’aime ». Flèche haut depuis le premier épisode ou la première saison ramène à la présentation.
 
 ## Fiches des nouvelles vidéos
 
@@ -77,7 +95,9 @@ Barre masquée, OK met en pause et les flèches gauche et droite déplacent la l
 
 Un film ou un épisode est considéré comme vu à partir de 95 % de sa durée. Il quitte alors « Reprendre la lecture ». Les titres quittés au générique avec une version précédente sont corrigés au lancement.
 
-À la fin d’un épisode, la TV propose le suivant et le lance après 10 secondes. Retour ou « Arrêter » ramène aux épisodes. Pendant les 40 dernières secondes, OK passe directement à la suite si la barre du lecteur est masquée. Après trois enchaînements sans utiliser la télécommande, la TV attend une confirmation. Un épisode hors-série n’enchaîne pas sur la saison 1.
+À la fin d’un épisode, la TV propose le suivant et le lance par défaut après 10 secondes. Pour décider à chaque fois, ouvre « Qui regarde ? », choisis les préférences de ton profil, décoche « Lecture automatique de l’épisode suivant » et sélectionne « Enregistrer ». La TV te proposera toujours la suite et attendra ton **OK**.
+
+Retour ou « Arrêter » ferme la proposition. Pendant les 40 dernières secondes, OK passe directement à la suite si la barre du lecteur est masquée. Après trois enchaînements sans utiliser la télécommande, la TV attend une confirmation. Un épisode hors-série n’enchaîne pas sur la saison 1.
 
 « Reprendre la lecture » affiche l’épisode en cours d’une série ou celui qui suit le dernier épisode vu.
 
@@ -154,7 +174,7 @@ La capacité du stockage et la compatibilité des formats dépendent du télévi
 
 ## Tests
 
-Le dossier `tests` ouvre l’application dans Chromium avec un catalogue fictif, sans TV ni Freebox. Il ne vérifie pas AVPlay ni TizenBrew.
+Le dossier `tests` ouvre l’application dans Chromium avec un catalogue fictif, sans TV ni Freebox. Il simule quelques commandes AVPlay pour tester la reprise. La lecture réelle sur Samsung et l’intégration TizenBrew restent à vérifier sur la TV.
 
 ```
 cd tests

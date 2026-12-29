@@ -49,7 +49,7 @@ function details(f,sel){
  const r=user.resume[f.id],pic=filmPic(f),wide=landscape(f),team=credits(f);
  const picture=wide||pic;
  const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" '+pictureAttr(picture)+'></div>':'';
- const resume=r?'Reprendre à '+Math.floor(r.t/60)+':'+String(Math.floor(r.t%60)).padStart(2,'0'):'';
+ const resume=r?'Reprendre à '+resumeTime(r):'';
  const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
  const synopsis=synopsisOf(f);
  const directors=team.filter(x=>x.category==='director'||x.category==='creator');
@@ -59,7 +59,8 @@ function details(f,sel){
  const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
  '<p class="plot">'+esc(shortStory(f))+'</p>'+
- '<div class="actions" data-row>'+btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre')+'</div></div></div>';
+ '<div class="actions" data-row>'+btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre')+'</div>'+
+ watchTools(f)+'</div></div>';
  const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+pictureAttr(pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
  (synopsis&&(f.serial||synopsis.length>300)?'<p>'+esc(synopsis)+'</p>':'')+
@@ -74,7 +75,7 @@ function details(f,sel){
 function focusFilmControl(el){
  const panel=el.closest('.filmPanel');
  if(el.classList.contains('filmBack')){panel.scrollTop=0;return}
- if(el.closest('.actions'))panel.scrollTop=0;
+ if(el.closest('.actions,.watchTools'))panel.scrollTop=0;
  const row=el.closest('.team');
  if(row){
   const item=el.getBoundingClientRect(),box=row.getBoundingClientRect();
@@ -94,16 +95,17 @@ function filmKeys(el,key){
   if(down||key===39)focusOn(play);
   return true
  }
+ const tools=panel.querySelector('.watchTools button'),person=panel.querySelector('.team .personTile');
  if(el.classList.contains('extra')){
   const step=Math.round(innerHeight*.55);
-  if(up&&el.getBoundingClientRect().top>=$('.filmBack').getBoundingClientRect().bottom)focusOn($('.team .personTile')||play);
+  if(up&&el.getBoundingClientRect().top>=$('.filmBack').getBoundingClientRect().bottom)focusOn(person||tools||play);
   else if(up||down)panel.scrollTop+=up?-step:step;
   return true
  }
  if(!up&&!down)return false;
  if(el.closest('.actions')&&up){focusOn($('.filmBack'));return true}
- if(el.closest('.team')&&up){focusOn(play);return true}
- if(down){focusOn(el.closest('.actions')&&$('.team .personTile')||$('.filmPanel .extra'));return true}
+ if(up){focusOn(el.closest('.team')&&tools||play);return true}
+ if(down){focusOn(el.closest('.actions')&&tools||!el.closest('.team')&&person||panel.querySelector('.extra'));return true}
  return false
 }
 let currentPerson=null,personFrom='detail';
@@ -126,14 +128,11 @@ function returnToFilm(){
 document.addEventListener('error',e=>{
  const image=e.target;
  if(image.tagName!=='IMG')return;
+ revealPoster(image);
  const card=image.closest('.poster');
- // Affiche en ligne inaccessible : le titre reste lisible.
- if(card&&!card.querySelector('.caption')){
-  const label=document.createElement('span');
-  label.className='caption';label.textContent=image.alt||card.getAttribute('aria-label');
-  card.appendChild(label);card.style.minHeight='calc(var(--w)*1.47)'
- }
- if(card||image.closest('.cover,.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
+ // Affiche en ligne inaccessible : la carte garde sa taille.
+ if(card&&!image.closest('.watchImage'))card.style.minHeight='calc(var(--w)*1.47)';
+ if(image.closest('.poster,.cover,.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
 },true)
 
 function artwork(f){return '<img loading="lazy" '+pictureAttr(f.art)+' alt="'+esc(f.title)+'">'+(f.serial?'<span class="epno">S'+Number(f.sn)+' · E'+Number(f.en)+'</span>':'')}

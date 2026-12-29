@@ -72,7 +72,9 @@ test('Actualiser : une nouvelle vidéo ne prend pas l’identité d’une ancien
   await page.waitForFunction(()=>window.POLOFLIX_MEDIA&&document.querySelector('#setup').hidden);
   const v=await videosTV(page),A=v.find(x=>x.file==='A.mkv'),B=v.find(x=>x.file==='B.mkv');
   assert.equal(A.id,idTV(a),'A garde son historique');
-  assert.notEqual(B.id,A.id)
+  assert.notEqual(B.id,A.id);
+  const ajouts=page.locator('.rail[aria-label="Ajouts récents"] .poster');
+  assert.deepEqual(await ajouts.evaluateAll(nodes=>nodes.map(el=>el.dataset.a)),['open-'+B.id])
  })
 });
 test('fichier de l’application introuvable : le message ne parle pas d’espace libre',async()=>{
@@ -108,7 +110,9 @@ test('lancement : une nouvelle série est ajoutée seule, rien n’est retiré',
   await page.waitForFunction(()=>/2 nouvelles vidéos · IT Welcome to Derry/.test(document.querySelector('#toast').textContent));
   assert.equal(await page.evaluate(()=>window.memePage),true,'aucun rechargement');
   assert.ok(page.appels.includes('/serveur/'+box+':52424,'+box),'adresse des vidéos du catalogue essayée en premier');
-  assert.ok(await page.isVisible('.rail .serie'));
+  const recents=page.locator('.rail[aria-label="Ajouts récents"] .serie');
+  assert.equal(await recents.count(),1);
+  assert.match(await recents.innerText(),/2 épisodes ajoutés/);
   assert.notEqual(await focus(page),'','la sélection est conservée');
   await page.click('.rail .serie');
   assert.equal(await page.textContent('.epHeading h1'),'IT Welcome to Derry');
@@ -125,6 +129,7 @@ test('lancement : un fichier renommé garde son historique et ne crée pas de do
   assert.equal(await page.evaluate(()=>films.length),1);
   assert.equal(await page.evaluate(()=>films[0].id),idTV(v));
   assert.equal(await page.evaluate(()=>available[films[0].id]),lienDe('x'))
+  assert.equal(await page.locator('.rail[aria-label="Ajouts récents"]').count(),0)
  })
 });
 test('lancement : l’ajout pendant une fiche ouverte attend sa fermeture',async()=>{
