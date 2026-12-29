@@ -101,6 +101,7 @@ async function tmdbTeam(f){
  return []
 }
 async function loadTeam(f){
+ if(f.remote)return loadRelease(f);
  if(f.serial){
   await loadPreviews(f.serial);
   f=seriesSheet(films.filter(x=>x.serial===f.serial))

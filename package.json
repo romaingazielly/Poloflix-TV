@@ -1,6 +1,6 @@
 {
   "name": "poloflix-tv",
-  "version": "0.9.22",
+  "version": "0.9.23",
   "description": "Accès direct au catalogue et aux vidéos de la Freebox",
   "packageType": "app",
   "appName": "Poloflix",

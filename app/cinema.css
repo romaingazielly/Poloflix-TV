@@ -53,3 +53,6 @@ body.readingFilm header,body.readingFilm main{visibility:hidden}
 .likedPerson svg{width:.85em;height:.85em;vertical-align:-.08em;color:var(--accent)}
 .likedPerson path,.personBox [data-a="likeperson"].on path{fill:currentColor}
 .originNote{margin-top:.8rem}
+.filmPanel .primary.absent{background:#ffffff1f;color:#ffffff73;cursor:default;backdrop-filter:none}
+body.keys .filmPanel .primary.absent:focus{outline-color:#ffffff8c}
+.absentNote{color:#c6c7ce;font-size:.94rem;margin-left:.35rem}

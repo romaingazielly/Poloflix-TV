@@ -56,19 +56,28 @@ function details(f,sel){
  const tags=()=>[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('');
  const rating=Number(f.rating)>0?'<span class="score">★ '+esc(String(f.rating).replace('.',','))+' / 10</span>':'';
  const label=directors.length&&directors[0].category==='creator'?'Création':'Réalisation';
- const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
+ // Une nouveauté n'est pas sur la Freebox : lecture grisée, ni liste, ni J'aime, ni masquage.
+ const controls=f.remote?'<button class="btn primary absent" data-a="play" aria-disabled="true" aria-describedby="absentNote">'+icon('play')+'Lecture</button><span class="absentNote" id="absentNote">'+absentLabel+'</span>':
+  btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre');
+ const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],[f.remote?'Note TMDB':'Note IMDb',Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
+ const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?'Film · Nouveauté':'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
  '<p class="plot">'+esc(shortStory(f))+'</p>'+
- '<div class="actions" data-row>'+btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre')+'</div>'+
+ '<div class="actions" data-row>'+controls+'</div>'+
  watchTools(f)+'</div></div>';
  const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+pictureAttr(pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
  (synopsis&&(f.serial||synopsis.length>300)?'<p>'+esc(synopsis)+'</p>':'')+
- [['Titre original',f.original!==f.title?f.original:''],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Note IMDb',Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('')+
- '</div></div></div>';
+ '<div class="specRows">'+facts()+'</div></div></div></div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
  openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||'[data-a="play"]');
- loadTeam(f);
+ const loading=loadTeam(f);
+ // La durée et le pays d'une nouveauté arrivent avec son équipe.
+ if(f.remote)loading.then(()=>{
+  if(mode!=='detail'||active!==f)return;
+  $('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts();
+  if(!synopsis)$('.plot').textContent=shortStory(f)
+ });
  probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
 }
 // Le bouton Retour reste accessible même au bas d’une longue fiche.

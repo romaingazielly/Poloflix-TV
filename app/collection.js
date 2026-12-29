@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.22';
+ window.POLO_VERSION='0.9.23';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -180,6 +180,7 @@
    try{const logo=await record(doc.logo);if(logo)window.POLO_LOGO=URL.createObjectURL(logo)}catch(e){}
   }
   try{window.POLO_NETFLIX=await record('netflix')||[]}catch(e){window.POLO_NETFLIX=[]}
+  try{window.POLO_RELEASES=await record('nouveautes')||null}catch(e){window.POLO_RELEASES=null}
   try{
    const stored=new Map(await record('durees')||[]);
    for(const item of doc.videos){
@@ -195,7 +196,7 @@
   window.PoloRecord=record;
   window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','episodes','netflix','personnes','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','netflix','personnes','nouveautes','cinema','lecteur'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));

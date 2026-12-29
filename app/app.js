@@ -729,11 +729,11 @@ function poster(f){
  const tick=user.list.includes(f.id)?'<span class="tick">'+icon('check')+'</span>':'';
  return btn('open-'+f.id,(f.art?artwork(f):posterInfo(f))+tick+progressBar(user.resume[f.id]),'poster filmPoster',f.title)
 }
-function rail(title,arr,card=poster){
+function rail(title,arr,card=poster,note=''){
  arr=uniqueShows(arr);
  if(!arr.length)return '';
  const resume=card===resumeCard;
- const hint=resume?'<span class="watchHint"><kbd>OK</kbd> Fiche <kbd>'+icon('play')+'</kbd> Lecture directe</span>':'';
+ const hint=resume?'<span class="watchHint"><kbd>OK</kbd> Fiche <kbd>'+icon('play')+'</kbd> Lecture directe</span>':note?'<span class="railNote">'+esc(note)+'</span>':'';
  return '<section'+(resume?' class="watchRow"':'')+'><div class="line"><h2>'+esc(title)+'</h2>'+hint+(arr.length>3?'<div class="pager">'+btn('prev',icon('prev'),'','Précédents')+btn('next',icon('next'),'','Suivants')+'</div>':'')+'</div><div class="rail" data-row aria-label="'+esc(title)+'">'+arr.map(card).join('')+'</div></section>'
 }
 function hero(){
@@ -771,7 +771,7 @@ function home(){
  const filmsOnly=arr.filter(f=>!f.serial);
  return (hero()||'<div class="intro"><h1>Pour '+esc(user.name)+'</h1><p>'+countLabel(filmsOnly.length,'film')+' · '+countLabel(shows.length,'série')+' · '+countLabel(arr.length-filmsOnly.length,'épisode')+'</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
  rail('Reprendre la lecture',resumed,resumeCard)+rail('Ma liste',favs)+recentRail(arr)+
- adviceRails()+
+ adviceRails()+releasesRail()+
  rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shows.slice(0,36))+
  '<div class="entry local" data-row>'+btn('films','Tous les films')+btn('series','Toutes les séries')+localBtn()+'</div>'
 }
@@ -1083,7 +1083,7 @@ function restoreTitles(id,button){
 function settings(selector='[data-a="tmdb"]'){
  const on=!!tmdbKey();
  modal('settings','<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
-  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies et résumés en français</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
+  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies, résumés en français et nouveautés</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+
   '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Personnes : Wikidata, Wikimedia Commons. Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
 }
 function chooseLanguage(c){
@@ -1206,6 +1206,7 @@ document.addEventListener('click',e=>{
  case 'restart':play(by(i),true);break;
  case 'dismiss':toggleResume(by(i),b.dataset.a);break;
  case 'open':details(by(i));break;
+ case 'new':openRelease(i);break;
  case 'close':back();break;
  case 'profiles':profiles();break;
  case 'prefs':if(user)prefs();break;
@@ -1231,7 +1232,7 @@ document.addEventListener('click',e=>{
   focusOn(show?$('.epPlay')||$('.goBack'):returnTarget(place));
   notify((active.serial?'Épisode':'Film')+' masqué pour '+user.name);break
  }
- case 'play':play(active);break;
+ case 'play':if(active.remote)absentNotice();else play(active);break;
  case 'library':page='films';genre='Mes vidéos';render(true);focusOn($('.poster')||$('.chip'));break;
  case 'import':pending=null;input.multiple=true;input.click();break;
  case 'shelf':libraryTab=i;gridCount=gridStep;render();focusOn($('.libraryTabs .on'));break;
@@ -1255,6 +1256,7 @@ document.addEventListener('keydown',e=>{
  // OK garde son rôle habituel d'ouverture de la fiche.
  if(!mode&&(k===415||k===10252)&&el.classList.contains('poster')){
   e.preventDefault();
+  if(el.classList.contains('releasePoster')){if(!e.repeat)absentNotice();return}
   const f=by(Number(el.dataset.a.split('-')[1]));
   if(f&&!e.repeat)play(f.serial?upNext(seriesItems(f.serial)):f);
   return
