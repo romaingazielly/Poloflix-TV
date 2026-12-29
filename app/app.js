@@ -16,7 +16,8 @@ const paths={
  heart:'<path d="M12 21 3.8 13C-2 6 7 0 12 6c5-6 14 0 8.2 7Z"/>',hide:'<path d="m3 3 18 18M10 5C16 3 21 10 22 12c-.3.7-1.6 2.5-3 3.8M6 6Q3 8 2 12c2 4 7 9 14 6M10 10a3 3 0 0 0 4 4"/>',
  folder:'<path d="M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z"/>',
  stack:'<path d="m12 3 9 5-9 5-9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
- tune:'<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>'
+ tune:'<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
+ settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
 };
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+paths[k]+'</svg>';
 const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -234,7 +235,7 @@ const resumeTime=r=>r.t<3600?Math.floor(r.t/60)+':'+twoDigits(r.t%60):Math.floor
 function remaining(r){
  if(!r||!(r.d>r.t))return '';
  const minutes=Math.ceil((r.d-r.t)/60);
- return 'Encore '+(minutes<60?minutes+' min':Math.floor(minutes/60)+' h'+(minutes%60?' '+twoDigits(minutes%60):''))
+ return 'Encore '+(minutes<60?minutes+' min':Math.floor(minutes/60)+'h'+(minutes%60?twoDigits(minutes%60):''))
 }
 function progressBar(r){
  if(!r||!(r.d>0&&r.t>0))return '';
@@ -624,7 +625,7 @@ function adviceRails(){
 }
 const avatar=(u,i)=>'<span class="avatar av'+(i%4)+'" aria-hidden="true">'+esc(u.name[0].toUpperCase())+'</span>';
 function header(){
- topbar.innerHTML=btn('home','<img src="'+esc(window.POLO_LOGO||'logo.webp')+'" alt="">'+'<span><b>POLO</b>FLIX</span>','brand','Poloflix, accueil')+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
+ topbar.innerHTML='<div class="brand"><img src="'+esc(window.POLO_LOGO||'logo.webp')+'" alt=""><span><b>POLO</b>FLIX</span></div>'+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
  const current=page==='search'?$('.search'):$('.nav.active');
  current.classList.add('active');current.setAttribute('aria-current','page');
  shade()
@@ -646,7 +647,7 @@ function runtime(f){
 }
 function timeLabel(f){
  const n=runtime(f);
- return !n?'':n<60?n+' min':Math.floor(n/60)+' h '+String(n%60).padStart(2,'0')
+ return !n?'':n<60?n+' min':Math.floor(n/60)+'h'+String(n%60).padStart(2,'0')
 }
 function meta(f){
  const length=f.serial?seasonSpan(seriesItems(f.serial)):timeLabel(f);
@@ -1023,10 +1024,11 @@ function profiles(){
  const who=user?state.who:0;pickerIndex=who;
  const choices=state.users.map((u,i)=>btn('user-'+i,avatar(u,i)+'<strong>'+esc(u.name)+'</strong>'+
    (i===state.who?'<small>'+icon('check')+' Profil actuel</small>':''),'chooseUser',u.name)).join('');
- const sync=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>'+localBtn():localBtn();
- const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser'):'';
+ const note=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>':'';
+ // Une seule ligne : préférences du profil, réglages communs, Freebox.
+ const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser')+btn('settings',icon('settings')+'Réglages PoloFlix'):'';
  const content='<img class="pickerBrand" src="logo.webp" alt="Poloflix"><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
-  '<div class="pickerActions">'+manage+(user?btn('settings',icon('tune')+'Réglages PoloFlix'):'')+sync+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'</small>';
+  note+'<div class="pickerActions">'+manage+localBtn()+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'</small>';
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }
 let draftHideSeen=false,draftAutoNext=true,draftOptions=[],draftLanguages=[],languageColumn=0;
@@ -1302,15 +1304,18 @@ document.addEventListener('keydown',e=>{
   pickerIndex=i;
   if((k===37&&i%columns===0)||(k===39&&i%columns===columns-1))return;
   const j=i+(k===37?-1:k===39?1:k===38?-columns:columns);
-  focusOn(overlay.querySelector('[data-a="user-'+j+'"]')||(j<0&&user?$('.close'):j>=state.users.length?$('.pickerActions button'):null));return
+  // Vers le bas : le bouton de la ligne le plus proche du profil quitté.
+  const middle=x=>{const r=x.getBoundingClientRect();return r.left+r.width/2},from=middle(el);
+  const under=()=>$$('.pickerActions button').sort((a,b)=>Math.abs(middle(a)-from)-Math.abs(middle(b)-from))[0];
+  focusOn(overlay.querySelector('[data-a="user-'+j+'"]')||(j<0&&user?$('.close'):j>=state.users.length?under():null));return
  }
  if(mode==='profiles'&&k>=37&&k<=40){
   e.preventDefault();
   const buttons=$$('.pickerActions button'),index=buttons.indexOf(el);
   const target=overlay.querySelector('[data-a="user-'+pickerIndex+'"]');
   if(index<0){if(k===40)focusOn(target)}
-  else if(k===38)focusOn(buttons[index-1]||target);
-  else if(k===40)focusOn(buttons[index+1]);
+  else if(k===38)focusOn(target);
+  else if(k!==40)focusOn(buttons[index+(k===37?-1:1)]);
   return
  }
  if(mode==='language'&&k>=37&&k<=40){

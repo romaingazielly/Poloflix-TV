@@ -67,7 +67,7 @@ cas('fiche d’une nouveauté : lecture grisée, équipe et durée',{avant:tmdb(
  assert.match(await page.innerText('.filmType'),/nouveauté/i);
  assert.match(await page.innerText('.plot'),/Résumé de Film Nouveau/);
  await page.waitForSelector('.personTile[data-who="Jeanne Réal"]');
- assert.match(await page.innerText('.filmMeta'),/7,3 \/ 10[\s\S]*2 h 12[\s\S]*Science-fiction/);
+ assert.match(await page.innerText('.filmMeta'),/7,3 \/ 10[\s\S]*2h12[\s\S]*Science-fiction/);
  assert.match(await page.innerText('.specs'),/Pays\s+France[\s\S]*Note TMDB\s+7,3 \/ 10/);
  // OK sur le bouton grisé : un message, aucune lecture.
  await page.keyboard.press('Enter');

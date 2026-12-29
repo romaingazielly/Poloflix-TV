@@ -91,6 +91,18 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 /* Recherche et espace personnel */
 .search{position:relative}
 .search.active:after{bottom:-.65rem;left:15%;width:70%}
+/* En-tête : le logo n'est pas une commande, « Accueil » suffit. À la télécommande, la sélection
+   est une pastille claire qui se pose sur l'entrée, comme dans les menus du lecteur. */
+.brand{display:inline-flex;align-items:center;flex-shrink:0;white-space:nowrap}
+header button{position:relative;z-index:0;transition:color .1s}
+header button:before{content:'';position:absolute;z-index:-1;top:.3em;bottom:.3em;left:-.85em;right:-.85em;border-radius:99rem;background:#fff;box-shadow:0 .3rem 1.1rem #00000073;opacity:0;transform:scale(.84);transition:opacity .1s,transform .1s}
+header .search:before{top:-.42em;bottom:-.42em;left:-.42em;right:-.42em}
+header .profile:before{top:-.32em;bottom:-.32em;left:-.38em;right:-.8em}
+header .active:after{transition:opacity .1s}
+body.keys header button:focus{outline:none;color:#101115}
+body.keys header button:focus:before{opacity:1;transform:none;transition:opacity .16s,transform .28s cubic-bezier(.16,1,.3,1)}
+body.keys header button.active:focus:after{opacity:0}
+@media(prefers-reduced-motion:reduce){header button:before{transform:none}}
 .profile span+span{max-width:15vw;overflow:hidden;text-overflow:ellipsis}
 .page .entry h1{margin:0 auto 0 0}
 .page .entry .btn{font-size:.92rem;height:2.7rem}
@@ -258,9 +270,11 @@ body.choosingEpisode #sauvegarde{display:none}
 .chooseUser small svg{color:#ff7378;margin-right:.22rem}
 body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.profilePicker .chooseUser:focus{color:white;outline:none}
 .chooseUser:focus .avatar,.chooseUser:hover .avatar{transform:scale(1.05);box-shadow:0 0 0 .19rem #111217,0 0 0 .35rem white}
-.pickerActions{display:flex;flex-direction:column;align-items:center;margin-top:4.7vh;gap:.85rem}
+.pickerActions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:4.7vh;gap:.85rem}
+.profilePicker>.muted{margin-top:4.7vh}
+.profilePicker>.muted+.pickerActions{margin-top:.85rem}
 .pickerActions .btn{font-size:.92rem}
-.pickerActions .settingsUser{max-width:86vw;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.pickerActions .settingsUser{max-width:40vw;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 .pickerVersion{color:#9698a3;font-size:.78rem;position:absolute;bottom:3.3vh;right:4.2vw}
 .settingsTitle{display:flex;align-items:center;margin-bottom:1.3rem;padding-right:2rem}
 .settingsTitle .avatar{flex:none}
