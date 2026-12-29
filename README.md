@@ -124,7 +124,7 @@ Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » 
 
 ## Détection de la Freebox
 
-La version 0.9.21 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+La version 0.9.23 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
 La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. La TV le contacte directement, à l’adresse des vidéos du catalogue puis sur le port 52424 de la Freebox, en même temps qu’elle écoute les annonces du réseau. Si Freebox OS répond mais pas le serveur multimédia, le message le dit : vérifie que « UPnP AV » est activé dans Freebox OS.
 
@@ -137,7 +137,7 @@ La TV vérifie la présence de Freebox OS avant de demander une autorisation. La
 
 ## Vidéos et fiches
 
-À chaque lancement, Poloflix cherche les nouvelles vidéos en arrière-plan et les ajoute au catalogue, sans attendre ni interrompre une lecture. Cette recherche ne retire aucune vidéo absente du serveur, car un disque peut être débranché ; seule exception, une vidéo absente dont le lien est désormais celui d’un autre fichier. Un fichier renommé garde sa fiche et son historique si sa taille est inchangée. Si la recherche échoue, « Ma Freebox » indique pourquoi.
+À chaque lancement, Poloflix cherche les nouvelles vidéos en arrière-plan et les ajoute au catalogue, sans attendre ni interrompre une lecture. Cette recherche ne retire aucune vidéo absente du serveur, car un disque peut être débranché ; seule exception, une vidéo absente dont le lien est désormais celui d’un autre fichier. Un fichier renommé garde sa fiche et son historique si sa taille est inchangée. Pendant la recherche, le logo en haut à gauche s’anime. Il s’arrête sans message s’il n’y a rien de nouveau. Sinon, les ajouts s’affichent 9 secondes en bas de l’écran, après la vidéo si une lecture est en cours. Si la recherche échoue, « Ma Freebox » indique pourquoi.
 
 Pour retirer les vidéos supprimées du disque ou lancer la recherche à la main, choisis « Actualiser les vidéos » dans « Ma Freebox » pour relire les titres et les liens UPnP AV, même sans catalogue préparé. Cette action met à jour la liste sur la TV à partir des vidéos actuellement visibles. Les fiches existantes sont conservées pour les fichiers reconnus. Lance-la quand tous tes dossiers sont disponibles. Sans import, seul un profil local par défaut est disponible.
 
@@ -149,7 +149,7 @@ La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adres
 
 ## Démarrage du service
 
-La version 0.9.21 utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+La version 0.9.23 utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
 
 ## Tests

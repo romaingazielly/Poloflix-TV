@@ -607,6 +607,7 @@
   try{
    await delay(1500);
    if(busy||stopSilent)return;
+   activity(true);
    await connectBest();
    if(stopSilent)return;
    const {ip,rows}=await readServer(true),{doc,added}=await merge(ip,rows,true);
@@ -618,11 +619,12 @@
    try{await promote(doc)}catch(e){throw Error('stockage')}
    current=doc;
    updateMedia(changed.map(toMedia),lost.map(x=>toMedia(x).id));
-   if(added.length&&mode!=='video'){
+   if(added.length){
     const names=Array.from(new Set(added.map(x=>x.serial||x.title)));
-    notify(added.length+(added.length>1?' nouvelles vidéos':' nouvelle vidéo')+' · '+names.slice(0,2).join(', ')+(names.length>2?'…':''))
+    announce(added.length+(added.length>1?' nouvelles vidéos':' nouvelle vidéo')+' · '+names.slice(0,2).join(', ')+(names.length>2?'…':''))
    }
   }catch(e){if(e.message!=='arret')silentError=messages[e.message]||'connexion interrompue.'}
+  finally{if(typeof activity==='function')activity(false)}
  }
  async function run(source){
   if(busy||!database)return;

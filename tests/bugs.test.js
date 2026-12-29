@@ -160,3 +160,34 @@ test('Actualiser : un fichier renommé sur le même lien garde son historique',a
   assert.deepEqual(await page.evaluate(()=>films.map(f=>f.id)),[idTV(v)])
  })
 });
+test('lancement : logo animé pendant la recherche, puis annonce qui reste lisible',async()=>{
+ const a=video('A',{size:11});
+ const page=await app.ouvrir(doc([a]),{etat:etat(),avant:async p=>{
+  await auLancement([entree(a),{name:'B.mkv',size:5,url:lienDe('b')}])(p);
+  await p.route(/1855[03]\/dossier/,async r=>{await new Promise(ok=>p.suite=ok);await r.fallback()})
+ }});
+ await cas(page,async()=>{
+  const anime=()=>page.evaluate(()=>getComputedStyle(document.querySelector('.brand img')).animationName);
+  await page.waitForSelector('#top.working');
+  assert.equal(await anime(),'logoBeat');
+  await page.click('[data-a="films"]');assert.equal(await anime(),'logoBeat','continue sur un autre écran');
+  while(!page.suite)await page.waitForTimeout(50);
+  if(process.env.CAPTURE)for(let i=0;i<4;i++){await page.screenshot({path:process.env.CAPTURE+i+'.png',clip:{x:60,y:0,width:480,height:130}});await page.waitForTimeout(170)}
+  page.suite();
+  await page.waitForSelector('#toast.show');
+  // Le logo continue pendant la recherche des fiches, puis s'arrête.
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.brand img')).animationName==='none');
+  if(process.env.CAPTURE){await page.waitForTimeout(300);await page.screenshot({path:process.env.CAPTURE+'fin.png'})}
+  await page.waitForTimeout(4000);
+  assert.equal(await page.isVisible('#toast.show'),true)
+ })
+});
+test('annonce pendant une lecture : montrée à la fermeture',async()=>{
+ const page=await app.ouvrir(doc(films),{etat:etat()});
+ await cas(page,async()=>{
+  await page.evaluate(()=>{play(films[0]);announce('Du nouveau')});
+  assert.equal(await page.textContent('#toast'),'');
+  await page.evaluate(()=>closeBox());
+  assert.equal(await page.textContent('#toast'),'Du nouveau')
+ })
+});

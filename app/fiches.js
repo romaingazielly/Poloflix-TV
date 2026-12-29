@@ -86,19 +86,17 @@ async function tmdbMovie(wanted,seconds){
 async function cinemeta(kind,imdb){
  if(!/^tt\d+$/.test(imdb||''))return {};
  const x=(await askJSON(cinemetaHost+kind+'/'+imdb+'.json')).meta||{},names=v=>Array.isArray(v)?v.filter(n=>typeof n==='string'&&n):[];
- return {art:webImage(x.poster),backdrop:webImage(x.background),genres:names(x.genres||x.genre),cast:names(x.cast),director:names(x.director),writer:names(x.writer),
+ return {art:webImage(x.poster).replace('/poster/small/','/poster/medium/'),backdrop:webImage(x.background),genres:names(x.genres||x.genre),cast:names(x.cast),director:names(x.director),writer:names(x.writer),
   rating:Number(x.imdbRating)||0}
 }
-const filmKinds=['Q11424','Q29168811','Q202866','Q506240','Q93204','Q24862','Q229390','Q20667187'];
+const filmKinds=['Q11424','Q29168811','Q202866','Q506240','Q93204','Q24862','Q229390','Q20650540'];
 async function wikidataMovie(wanted,seconds){
- const search='https://www.wikidata.org/w/api.php?format=json&origin=*&action=query&list=search&srlimit=20&srsearch=';
- const ids=(await askJSON(search+encodeURIComponent(wanted.title+' haswbstatement:'+filmKinds.map(k=>'P31='+k).join('|')))).query.search.map(x=>x.title).filter(x=>/^Q\d+$/.test(x));
- if(!ids.length)return null;
- const found=new Map();
- for(const row of await sparql('?t ?l ?lang ?d ?min ?imdb ?links WHERE{VALUES ?t {'+values(ids)+'} ?t wikibase:sitelinks ?links. '+
+ const search='inlabel:"'+wanted.title.replace(/["\\:|]/g,' ')+'" haswbstatement:'+filmKinds.map(k=>'P31='+k).join('|'),found=new Map();
+ for(const row of await sparql('?t ?rank ?l ?lang ?d ?min ?imdb ?links WHERE{hint:Query hint:optimizer "None". SERVICE wikibase:mwapi{bd:serviceParam wikibase:endpoint "www.wikidata.org";wikibase:api "Search";mwapi:srsearch '+
+  JSON.stringify(search)+';mwapi:srlimit "20";wikibase:limit "20". ?t wikibase:apiOutputItem mwapi:title. ?rank wikibase:apiOrdinal true} ?t wikibase:sitelinks ?links. '+
   '{?t rdfs:label ?l. BIND(LANG(?l) AS ?lang) FILTER(?lang IN ("fr","en","mul"))} UNION {?t wdt:P1476 ?l. BIND("titre" AS ?lang)} UNION {?t skos:altLabel ?l. BIND("autre" AS ?lang) FILTER(LANG(?l) IN ("fr","en"))} '+
   'OPTIONAL{?t wdt:P577 ?d} OPTIONAL{?t wdt:P2047 ?min} OPTIONAL{?t wdt:P345 ?imdb}}')){
-  const x=found.get(row.t)||{id:row.t,titles:[],year:0,minutes:0,votes:Number(row.links)||0,imdb:row.imdb||'',names:{}},year=yearOf(row.d);
+  const x=found.get(row.t)||{id:row.t,titles:[],year:0,minutes:0,votes:Number(row.links)||0,rank:Number(row.rank)||0,imdb:row.imdb||'',names:{}},year=yearOf(row.d);
   if(!x.titles.includes(row.l))x.titles.push(row.l);
   if(!x.names[row.lang])x.names[row.lang]=row.l;
   // Première sortie : les dates suivantes sont celles des autres pays.
@@ -106,7 +104,7 @@ async function wikidataMovie(wanted,seconds){
   if(Number(row.min))x.minutes=Number(row.min);
   found.set(row.t,x)
  }
- const hit=await chooseMovie(ids.map(id=>found.get(id)).filter(Boolean),wanted,seconds);
+ const hit=await chooseMovie(Array.from(found.values()).sort((a,b)=>a.rank-b.rank),wanted,seconds);
  if(!hit)return null;
  let partial=false;
  const optional=(work,other)=>work.catch(()=>{partial=true;return other});
@@ -115,9 +113,11 @@ async function wikidataMovie(wanted,seconds){
  let people=(more.director||[]).map(name=>({name,role:makerRoles.director,category:'director',photo:''}))
   .concat((more.writer||[]).slice(0,4).map(name=>({name,role:makerRoles.writer,category:'writer',photo:''})),(more.cast||[]).map(name=>castMember(name,'','')));
  if(!people.length)people=(await optional(workTeam('VALUES ?t {wd:'+hit.id+'}'),[])).filter(p=>p.category!=='creator').slice(0,20).map(p=>({name:p.name,role:p.role,category:p.category,photo:''}));
- const list=k=>Array.from(new Set(facts.map(r=>r[k]).filter(Boolean))).join(', '),names=hit.names;
+ const list=k=>Array.from(new Set(facts.map(r=>r[k]).filter(Boolean))),names=hit.names,country=list('c'),spoken=list('o');
+ // Wikidata ne dit pas laquelle de plusieurs langues domine. Le lecteur s'en sert pour la version originale.
+ const language=spoken.length<2?spoken[0]||'':spoken.includes('anglais')&&country.some(c=>/États-Unis|Royaume-Uni/.test(c))?'anglais':'';
  return {title:names.fr||names.mul||names.en||names.titre||wanted.title,original:names.titre||'',year:hit.year,min:Math.round(hit.minutes),story:wiki.story||'',wiki:wiki.wiki||'',
-  art:more.art||'',backdrop:more.backdrop||'',genres:more.genres||[],country:list('c'),language:list('o'),rating:more.rating||0,ratingBy:'IMDb',people,partial}
+  art:more.art||'',backdrop:more.backdrop||'',genres:more.genres||[],country:country.join(', '),language,rating:more.rating||0,ratingBy:'IMDb',people,partial}
 }
 async function movieSheet(f){
  const seconds=Number(f.measured||f.mediaSeconds)||0,wanted=fileTitles(f.file);
@@ -183,7 +183,7 @@ function sheetExpired(saved){
 }
 let completing=null;
 function completeSheets(){
- if(!completing)completing=fillSheets().catch(()=>{}).then(()=>{completing=null});
+ if(!completing)completing=fillSheets().catch(()=>{}).then(()=>{completing=null;activity(false)});
  return completing
 }
 async function fillSheets(){
@@ -191,15 +191,16 @@ async function fillSheets(){
  for(const f of films)if(f.serial&&!needsSheet(f))jobs.set('s:'+f.serial,null);
  for(const f of films){const key=needsSheet(f)&&sheetKey(f);if(key&&!jobs.has(key))jobs.set(key,sheetExpired(webSheets[key])?f:null)}
  const queue=Array.from(jobs).filter(x=>x[1]);
- let failures=0,news=[];
+ let failures=0,found=[];
  const flush=async()=>{
-  if(!news.length)return;
-  const keys=new Set(news);news=[];
+  if(!found.length)return;
+  const keys=new Set(found);found=[];
   await window.PoloRecord('fiches',webSheets).catch(()=>{});
   const changed=applySheets(films.filter(f=>needsSheet(f)&&keys.has(sheetKey(f))));
   if(changed.length)updateMedia(changed);
   done.push(...uniqueShows(changed))
  };
+ if(queue.length)activity(true);
  for(const [key,f] of queue){
   // La lecture garde tout le réseau et le processeur de la TV.
   while(mode==='video')await wait(5000);
@@ -207,16 +208,16 @@ async function fillSheets(){
   try{
    const sheet=f.serial?await serialSheet(f):await movieSheet(f);
    webSheets[key]={stamp:Date.now(),tmdb:hasKey,sheet:sheet||old&&old.sheet||null};
-   news.push(key);failures=0
+   found.push(key);failures=0
   }catch(e){if(++failures>2)break}
-  if(news.length>11)await flush();
+  if(found.length>11)await flush();
   // Les services de Wikimedia limitent les demandes rapprochées.
   await wait(hasKey?250:1200)
  }
  await flush();
- if(done.length&&mode!=='video'){
+ if(done.length){
   const names=done.map(f=>f.serial?seriesName(f):f.title);
-  notify((names.length>1?names.length+' fiches complétées':'Fiche complétée')+' · '+names.slice(0,2).join(', ')+(names.length>2?'…':''))
+  announce((names.length>1?names.length+' fiches complétées':'Fiche complétée')+' · '+names.slice(0,2).join(', ')+(names.length>2?'…':''))
  }
 }
 // Dans les réglages : ce qui reste sans fiche et comment y remédier.
