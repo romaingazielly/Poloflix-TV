@@ -145,3 +145,9 @@ cas('série loin dans la grille : Retour retrouve sa place',{catalogue:doc(Array
  assert.equal(await focus(page),avant);
  assert.equal(await page.evaluate(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}),true)
 });
+cas('le logo officiel s’affiche au choix du profil et dans l’en-tête',{etat:null},async page=>{
+ const charge=s=>page.waitForFunction(s=>{const i=document.querySelector(s);return i&&i.complete&&i.naturalWidth>0},s);
+ await charge('.pickerBrand');
+ await touches(page,OK);
+ await charge('.brand img')
+});
