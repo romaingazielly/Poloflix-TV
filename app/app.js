@@ -795,8 +795,7 @@ function home(){
  return (hero()||'<div class="intro"><h1>Pour '+esc(user.name)+'</h1><p>'+countLabel(filmsOnly.length,'film')+' · '+countLabel(shows.length,'série')+' · '+countLabel(arr.length-filmsOnly.length,'épisode')+'</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
  rail('Reprendre la lecture',resumed,resumeCard)+rail('Ma liste',favs)+recentRail(arr)+
  adviceRails()+sagasRail()+releasesRail()+
- rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shows.slice(0,36))+
- '<div class="entry local" data-row>'+btn('films','Tous les films')+btn('series','Toutes les séries')+localBtn()+'</div>'
+ rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shows.slice(0,36))
 }
 function filterButton(action,label,on,count){
  return '<button class="chip'+(on?' on':'')+'" data-a="'+action+'" aria-pressed="'+on+'">'+esc(label)+
