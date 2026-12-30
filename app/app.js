@@ -666,8 +666,8 @@ function adviceRails(){
 }
 const avatar=(u,i)=>'<span class="avatar av'+(i%4)+'" aria-hidden="true">'+esc(u.name[0].toUpperCase())+'</span>';
 function header(){
- topbar.innerHTML='<div class="brand"><img src="'+esc(window.POLO_LOGO||'logo.webp')+'" alt=""><span><b>POLO</b>FLIX</span></div>'+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
- $('.search').insertAdjacentHTML('beforebegin','<span class="offlineNote" role="status">Hors ligne</span>');
+ topbar.innerHTML='<div class="brand"><img src="logo.webp" alt=""></div>'+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+
+  '<span class="offlineNote" role="status">Hors ligne</span>'+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
  const current=page==='search'?$('.search'):$('.nav.active');
  current.classList.add('active');current.setAttribute('aria-current','page');
  shade()
@@ -816,8 +816,7 @@ function home(){
  return (hero()||'<div class="intro"><h1>Pour '+esc(user.name)+'</h1><p>'+countLabel(filmsOnly.length,'film')+' · '+countLabel(shows.length,'série')+' · '+countLabel(arr.length-filmsOnly.length,'épisode')+'</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
  rail('Reprendre la lecture',resumed,resumeCard)+rail('Ma liste',favs)+recentRail(arr)+
  adviceRails()+sagasRail()+releasesRail()+
- rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shows.slice(0,36))+
- '<div class="entry local" data-row>'+btn('films','Tous les films')+btn('series','Toutes les séries')+localBtn()+'</div>'
+ rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shows.slice(0,36))
 }
 function filterButton(action,label,on,count){
  return '<button class="chip'+(on?' on':'')+'" data-a="'+action+'" aria-pressed="'+on+'">'+esc(label)+
@@ -1071,7 +1070,7 @@ function profiles(){
  const note=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>':'';
  // Une seule ligne : préférences du profil, réglages communs, Freebox.
  const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser')+btn('settings',settingsLabel()):'';
- const content='<img class="pickerBrand" src="logo.webp" alt="Poloflix"><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
+ const content='<img class="pickerBrand" src="logo.webp" alt=""><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
   note+'<div class="pickerActions">'+manage+localBtn()+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'<span class="offlineNote"> · Hors ligne</span></small>';
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }

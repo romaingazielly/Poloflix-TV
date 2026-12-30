@@ -175,6 +175,20 @@ test('lancement : logo animé pendant la recherche, puis annonce qui reste lisib
   const anime=()=>page.evaluate(()=>getComputedStyle(document.querySelector('.brand'),':after').animationName);
   await page.waitForSelector('#top.working');
   assert.equal(await anime(),'logoGratte');
+  async function verifierLogo(){
+   const {fixe,anime,fond}=await page.evaluate(()=>{
+    const logo=document.querySelector('.brand'),pose=getComputedStyle(logo,':after');
+    const taille=s=>[s.width,s.height,s.transform];
+    return {fixe:taille(getComputedStyle(logo.querySelector('img'))),anime:taille(pose),fond:pose.backgroundSize}
+   });
+   assert.deepEqual(anime,fixe,'le personnage garde la même taille sans zoom');
+   assert.equal(fond,'500% 125%','cinq poses sans le bandeau du bas')
+  }
+  await verifierLogo();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await anime(),'none');
+  await verifierLogo();
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.click('[data-a="films"]');assert.equal(await anime(),'logoGratte','continue sur un autre écran');
   while(!page.suite)await page.waitForTimeout(50);
   if(process.env.CAPTURE)for(let i=0;i<4;i++){await page.screenshot({path:process.env.CAPTURE+i+'.png',clip:{x:60,y:0,width:480,height:130}});await page.waitForTimeout(170)}

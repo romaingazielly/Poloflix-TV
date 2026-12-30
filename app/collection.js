@@ -78,7 +78,7 @@
   }finally{clearTimeout(timer)}
  }
  function refs(doc){
-  const names=[doc.logo];
+  const names=[];
   for(const x of doc.videos)names.push(x.art);
   for(const x of doc.videos)names.push(x.backdrop);
   for(const x of doc.videos)for(const p of x.people)names.push(p.photo);
@@ -289,10 +289,6 @@
   current=doc;status.textContent='Ouverture du catalogue…';
   window.POLO_PROFILES=doc.profiles;
   setupPictures();
-  window.POLO_LOGO='';
-  if(image(doc.logo)){
-   try{const logo=await record(doc.logo);if(logo)window.POLO_LOGO=URL.createObjectURL(logo)}catch(e){}
-  }
   try{window.POLO_NETFLIX=await record('netflix')||[]}catch(e){window.POLO_NETFLIX=[]}
   try{window.POLO_RELEASES=await record('nouveautes')||null}catch(e){window.POLO_RELEASES=null}
   try{window.POLO_SAGAS=await record('sagas')||null}catch(e){window.POLO_SAGAS=null}
