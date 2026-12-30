@@ -5,12 +5,14 @@
 // La clé est gardée dans tests/.apercu/cle-tmdb, hors du dépôt, pour le lancement suivant.
 //   npm run apercu               fenêtre à piloter au clavier
 //   npm run apercu -- --controle sans fenêtre : lance une lecture et enregistre des captures
+//   npm run apercu -- --hors-ligne pour simuler une coupure Internet, Freebox accessible
 const http=require('http'),fs=require('fs'),path=require('path');
 const {chromium}=require('playwright');
 const {demarrer,grandCatalogue,etat,idTV,box,racine}=require('./outils');
 const dossier=path.join(__dirname,'.apercu'),film=path.join(dossier,'essai.mkv'),fichierCle=path.join(dossier,'cle-tmdb');
 const cleGardee=()=>{try{const k=fs.readFileSync(fichierCle,'utf8').trim();return /^[\w.-]{16,400}$/.test(k)?k:''}catch(e){return ''}};
 const controle=process.argv.includes('--controle');
+const horsLigne=process.argv.includes('--hors-ligne');
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 
 // Vidéo d'essai fabriquée par Chromium : image VP8, deux pistes audio (français grave,
@@ -143,7 +145,8 @@ function freebox(){
  })
 }
 
-(async()=>{
+module.exports={generer};
+if(require.main===module)(async()=>{
  let app;
  try{
   // Sans le Chromium complet de Playwright, la fenêtre est celle de Google Chrome, avec un profil provisoire.
@@ -167,6 +170,10 @@ function freebox(){
   etat:etat({genres:['Aventure'],list:[5,12].map(id),resume:{[id(2)]:{t:95,d:330,stamp:Date.now()}}}),
   avant:async p=>{
    await p.route('http://'+box+':52424/**',r=>r.continue({url:'http://127.0.0.1:'+local.port+'/film.mkv'}));
+   if(horsLigne){
+    await p.addInitScript(()=>Object.defineProperty(navigator,'onLine',{value:false}));
+    return
+   }
    if(controle)return;
    await p.route(/^https:\/\/(api\.themoviedb\.org|image\.tmdb\.org)\//,r=>r.continue());
    const cle=cleGardee();
@@ -175,9 +182,10 @@ function freebox(){
  // Au lancement, Google Chrome recharge parfois l'onglet pendant la préparation du catalogue : nouvel essai.
  const page=await ouvrir().catch(e=>{if(!/context was destroyed/.test(e.message))throw e;return ouvrir()});
  if(controle){
-  const capture=nom=>page.screenshot({path:path.join(dossier,nom+'.png')});
+  const capture=nom=>page.screenshot({path:path.join(dossier,horsLigne?'hors-ligne':'',nom+'.png')});
   const etatLecteur=()=>page.evaluate(()=>{const v=document.querySelector('.player video');return {temps:Math.round(v.currentTime),duree:Math.round(v.duration),source:v.currentSrc.replace(/[a-f0-9]{40}/,'CLE'),texte:document.querySelector('.player .subtitles').textContent,statut:document.querySelector('.playStatus').textContent}});
   const lecture=apres=>page.waitForFunction(t=>{const v=document.querySelector('.player video');return v&&!v.paused&&v.videoWidth>0&&v.currentTime>t},apres,{timeout:20000});
+  if(horsLigne)await page.waitForSelector('header .offlineNote');
   await capture('1-accueil');
   await page.evaluate(n=>details(by(n)),id(7));await pause(600);await capture('2-fiche');
   await page.evaluate(()=>play(active));await lecture(2);
@@ -197,12 +205,12 @@ function freebox(){
  console.log(['','Poloflix est ouvert dans une fenêtre du navigateur.',
   'Flèches : se déplacer · Entrée : OK · Échap : Retour · Espace : lecture ou pause.',
   'Toutes les vidéos sont la même vidéo d’essai de 5 min 30, lue par le service MKV comme sur la TV.',
-  cleGardee()?'Clé TMDB reprise du dernier aperçu : le rayon « Nouveautés » arrive quelques secondes après l’accueil.':
+  horsLigne?'Internet coupé, Freebox accessible.':cleGardee()?'Clé TMDB reprise du dernier aperçu : le rayon « Nouveautés » arrive quelques secondes après l’accueil.':
    'Pour le rayon « Nouveautés » : profil en haut à droite, « Réglages PoloFlix », puis saisis ta clé TMDB (gardée pour la prochaine fois).',
   'Ferme la fenêtre pour arrêter.',''].join('\n'));
  // La clé TMDB saisie ou retirée dans la fenêtre est reportée dans le fichier.
- let connue=cleGardee();
- const veille=setInterval(async()=>{
+ let connue=horsLigne?'':cleGardee();
+ const veille=horsLigne?null:setInterval(async()=>{
   try{
    const cle=await page.evaluate(()=>localStorage.getItem('poloflix.tmdb')||'');
    if(cle===connue)return;

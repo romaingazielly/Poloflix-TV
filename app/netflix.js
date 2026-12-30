@@ -37,7 +37,7 @@ function netflixOwner(name){
  const found=state.users.filter(u=>norm(u.name)&&(rest===norm(u.name)||words.includes(norm(u.name))));
  return found.length===1?found[0].name:''
 }
-const netflixFiles=Array.isArray(window.POLO_NETFLIX)?window.POLO_NETFLIX.map(f=>({...f,owner:/\.csv$/i.test(f.nom)?netflixOwner(f.nom):''})):[];
+let netflixFiles=[];
 const seasonMark=/^(saison|season|partie|part|volume|vol|chapitre|chapter|livre|book|tome|mini-?s[eé]rie|limited series|s[eé]rie limit[eé]e|[eé]p\.|[eé]pisode|collection)(?=[\s.]|\d|$)/i;
 // Netflix sépare par « : » collé au mot. Précédé d'une espace, il fait partie du titre français.
 function netflixParts(title){
@@ -80,19 +80,25 @@ function catalogueIndex(){
 // Fiches des titres absents de la Freebox : { "s:maserie": {title, genres, director, cast, country, language}, … }
 // Un même genre porte plusieurs noms selon la source : prendre celui du catalogue.
 const sameGenres=['crime policier','fantastique fantasy','histoire historique history','mystere mystery','musique musical music','familial famille family','drame drama','comedie comedy','horreur horror','guerre war','aventure adventure','documentaire documentary','romance romantique'].map(x=>x.split(' '));
-const catalogueGenres=new Map(genres.map(g=>[norm(g),g]));
+const catalogueGenres=new Map();
 function localGenre(name){
  const key=norm(name),group=sameGenres.find(x=>x.includes(key))||[];
  return catalogueGenres.get(key)||catalogueGenres.get(group.find(k=>catalogueGenres.has(k)))||name
 }
 const netflixSheets=new Map();
-for(const file of netflixFiles.filter(f=>/\.json$/i.test(f.nom)))try{
- const text=v=>typeof v==='string'?v:'';
- for(const [key,x] of Object.entries(JSON.parse(file.texte)))if(x&&Array.isArray(x.genres)){
-  const f={id:'netflix:'+key,serial:'',title:text(x.title),director:text(x.director),cast:text(x.cast),country:text(x.country),language:text(x.language)};
-  f.genres=cleanGenres([...x.genres.filter(g=>typeof g==='string').map(localGenre),...originGenres(f)]);netflixSheets.set(key,f)
- }
-}catch(e){}
+function readNetflix(){
+ netflixFiles=Array.isArray(window.POLO_NETFLIX)?window.POLO_NETFLIX.map(f=>({...f,owner:/\.csv$/i.test(f.nom)?netflixOwner(f.nom):''})):[];
+ catalogueGenres.clear();netflixSheets.clear();
+ for(const genre of genres)catalogueGenres.set(norm(genre),genre);
+ for(const file of netflixFiles.filter(f=>/\.json$/i.test(f.nom)))try{
+  const text=v=>typeof v==='string'?v:'';
+  for(const [key,x] of Object.entries(JSON.parse(file.texte)))if(x&&Array.isArray(x.genres)){
+   const f={id:'netflix:'+key,serial:'',title:text(x.title),director:text(x.director),cast:text(x.cast),country:text(x.country),language:text(x.language)};
+   f.genres=cleanGenres([...x.genres.filter(g=>typeof g==='string').map(localGenre),...originGenres(f)]);netflixSheets.set(key,f)
+  }
+ }catch(e){}
+}
+readNetflix();
 const netflixCache=new Map();
 function netflixHistory(u=user){
  if(netflixCache.has(u.name))return netflixCache.get(u.name);

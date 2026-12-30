@@ -30,6 +30,10 @@
   location.replace(path+(manual?'?controle='+status:''))
  }
  if(location.origin!==origin){go('run.html','indisponible');return}
+ if(navigator.onLine===false){
+  info.textContent='Ouverture hors ligne…';
+  go('run.html','indisponible');return
+ }
  let head='';
  try{
   const result=JSON.parse(await read('https://api.github.com/repos/'+repo+'/git/ref/heads/main',3500));

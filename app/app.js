@@ -1,7 +1,7 @@
 'use strict';
 const api=path=>path;
-function pictureAttr(value){
- return (/^[0-9a-f]{64}\.(?:webp|jpg|png)$/.test(value)?'data-art="':'src="')+esc(value)+'"'
+function pictureAttr(value,fallback){
+ return 'data-art="'+esc(value)+'"'+(fallback&&fallback!==value?' data-fallback="'+esc(fallback)+'"':'')
 }
 const films=[],photos={};
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s)), topbar=$('#top'), main=$('#main'), overlay=$('#overlay'), input=$('#file');
@@ -112,13 +112,18 @@ function loadProfiles(){
 }
 let state=loadProfiles();
 let user=state.users[state.who]||null, page='home',genre='',query='',slide=0,active=null,last=null,mode='',draft=[],pending=null,timer;
-const localMedia=window.POLOFLIX_MEDIA;
-films.length=0;
-const available={},lookup=new Map();
-for(const f of localMedia){
- f.genres=cleanGenres([...f.genres,...originGenres(f)]);
- films.push(f);available[f.id]=f.url;lookup.set(f.id,f)}
-const by=id=>lookup.get(id),genres=cleanGenres(films.flatMap(f=>f.genres)).sort((a,b)=>a.localeCompare(b,'fr'));
+const available={},lookup=new Map(),genres=[];
+const by=id=>lookup.get(id);
+function indexCatalogue(){
+ for(const f of films)delete available[f.id];
+ films.length=genres.length=0;lookup.clear();
+ for(const f of window.POLOFLIX_MEDIA){
+  f.genres=cleanGenres([...f.genres,...originGenres(f)]);
+  films.push(f);available[f.id]=f.url;lookup.set(f.id,f)
+ }
+ learnGenres(films)
+}
+indexCatalogue();
 // Un genre apparu avec une nouvelle fiche devient un filtre de « Films ».
 function learnGenres(items){
  const known=new Set(genres),size=known.size;
@@ -142,10 +147,25 @@ function updateMedia(changed,lost=[]){
   const i=films.findIndex(f=>f.id===id);
   if(i>=0&&active!==films[i]){films.splice(i,1);lookup.delete(id);delete available[id]}
  }
- applySheets(changed);learnGenres(changed);
+ // Une nouvelle adresse UPnP peut remplacer les champs d'une fiche en mémoire.
+ // Restaurer la fiche sur l'objet utilisé par les cartes et le lecteur.
+ const updated=changed.map(f=>by(f.id));
+ applySheets(updated);learnGenres(updated);
  shown=advice=tokenWeights=netflixIndex=null;vectors.clear();netflixCache.clear();
  applyNetflix();
  if(mode||page==='search')stale=true;else refreshPage()
+}
+// TizenBrew peut télécharger à nouveau tous les scripts sur location.reload().
+// Après un import hors ligne, réinitialiser seulement les données en mémoire.
+function replaceCatalogue(){
+ if(mode)closeBox();
+ state=loadProfiles();user=state.users[state.who]||null;
+ active=last=shown=advice=tokenWeights=netflixIndex=null;stale=false;
+ for(const cache of [vectors,searchText,searchNames,filmTokens,filmPeople,previewLoads,teamLoads,previews,sheets,teams,netflixCache])cache.clear();
+ sagaDone={count:-1,at:0};
+ indexCatalogue();readNetflix();applySheets();learnGenres(films);applyNetflix();
+ topbar.innerHTML=main.innerHTML='';
+ navigate('home')
 }
 function refreshPage(){
  stale=false;
@@ -647,6 +667,7 @@ function adviceRails(){
 const avatar=(u,i)=>'<span class="avatar av'+(i%4)+'" aria-hidden="true">'+esc(u.name[0].toUpperCase())+'</span>';
 function header(){
  topbar.innerHTML='<div class="brand"><img src="'+esc(window.POLO_LOGO||'logo.webp')+'" alt=""><span><b>POLO</b>FLIX</span></div>'+[['home','Accueil'],['films','Films'],['series','Séries'],['list','Ma liste']].map(([a,t])=>btn(a,t,'nav '+(a===page?'active':''))).join('')+btn('search',icon('search'),'search','Rechercher')+btn('profiles',avatar(user,state.who)+'<span>'+esc(user.name)+'</span>'+icon('down'),'profile','Changer de profil ou de préférences');
+ $('.search').insertAdjacentHTML('beforebegin','<span class="offlineNote" role="status">Hors ligne</span>');
  const current=page==='search'?$('.search'):$('.nav.active');
  current.classList.add('active');current.setAttribute('aria-current','page');
  shade()
@@ -728,7 +749,7 @@ function resumeCard(f){
  const status=[step,r?remaining(r)||'Reprendre à '+resumeTime(r):'Épisode suivant'].filter(Boolean).join(' · ');
  const siblings=f.serial?seriesItems(f.serial):[];
  const pic=f.backdrop||(siblings.find(x=>x.backdrop)||{}).backdrop||f.art||(siblings.find(x=>x.art)||{}).art;
- const image=pic?'<img loading="lazy" '+pictureAttr(pic)+' alt="">':'';
+ const image=pic?'<img loading="lazy" '+pictureAttr(pic,f.art)+' alt="">':'';
  const fallback=r?resumeTime(r)+(r.d>r.t?' <small>/ '+resumeTime({t:r.d})+'</small>':''):esc(episodeName(f)||'Épisode '+f.en);
  const thumb='<span class="watchImage" style="--hue:'+f.id%360+'">'+image+'<span class="watchFallback">'+fallback+'</span><span class="watchPlay">'+icon('play')+'</span>'+progressBar(r)+'</span>';
  return btn((f.serial?'show-':'open-')+f.id,thumb+'<span class="watchText"><strong>'+esc(title)+'</strong><span>'+esc(status)+'</span></span>',
@@ -771,7 +792,7 @@ function hero(){
  const list=f.serial?btn('serieslist-'+f.id,icon(listed?'check':'plus')+'Ma liste','btn',listed?'Retirer de ma liste':'Ajouter à ma liste'):listbtn(f);
  const story=synopsisOf(sheet);
  const dots=a.length>1?'<div class="dots" data-row>'+a.map((m,i)=>btn('slide-'+i,'','dot '+(i===slide?'current':''),m.serial?seriesName(m):m.title)).join('')+'</div>':'';
- return '<div class="hero"><div class="cover'+(wide?'':' portrait')+'"><img '+pictureAttr(picture)+' alt=""></div><div class="copy"><h1>'+esc(f.serial?seriesName(f):f.title)+'</h1>'+meta(sheet)+
+ return '<div class="hero"><div class="cover'+(wide?'':' portrait')+'"><img '+pictureAttr(picture,sheet.art)+' alt=""></div><div class="copy"><h1>'+esc(f.serial?seriesName(f):f.title)+'</h1>'+meta(sheet)+
   (story?'<p>'+esc(story.length>240?story.slice(0,237)+'…':story)+'</p>':'')+
   '<div class="actions" data-row>'+start+open+list+'</div></div>'+dots+'</div>'
 }
@@ -1042,15 +1063,16 @@ function closeBox(){
  last=null
 }
 let pickerIndex=0;
+const settingsLabel=()=>icon(internet.online?'settings':'info')+(internet.online?'Réglages PoloFlix':'À propos');
 function profiles(){
  const who=user?state.who:0;pickerIndex=who;
  const choices=state.users.map((u,i)=>btn('user-'+i,avatar(u,i)+'<strong>'+esc(u.name)+'</strong>'+
    (i===state.who?'<small>'+icon('check')+' Profil actuel</small>':''),'chooseUser',u.name)).join('');
  const note=state.needsSync?'<p class="muted">Importe les profils depuis le disque de la Freebox.</p>':'';
  // Une seule ligne : préférences du profil, réglages communs, Freebox.
- const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser')+btn('settings',icon('settings')+'Réglages PoloFlix'):'';
+ const manage=user?btn('prefs',icon('tune')+'Préférences de '+esc(user.name),'btn settingsUser')+btn('settings',settingsLabel()):'';
  const content='<img class="pickerBrand" src="logo.webp" alt="Poloflix"><h1>Qui regarde ?</h1><div class="chooseUsers" data-row>'+choices+'</div>'+
-  note+'<div class="pickerActions">'+manage+localBtn()+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'</small>';
+  note+'<div class="pickerActions">'+manage+localBtn()+'</div><small class="pickerVersion">Poloflix '+esc(window.POLO_VERSION||'0.9')+'<span class="offlineNote"> · Hors ligne</span></small>';
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }
 let draftHideSeen=false,draftAutoNext=true,draftOptions=[],draftLanguages=[],languageColumn=0;
@@ -1108,8 +1130,10 @@ function restoreTitles(id,button){
 // Ces réglages appartiennent à la TV et non à un profil.
 function settings(selector='[data-a="tmdb"]'){
  const on=!!tmdbKey();
- modal('settings','<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
-  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies, résumés en français, sagas et nouveautés</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+sheetsNote()+
+ const content=internet.online?'<h1>Réglages PoloFlix</h1><p class="muted">Pour tous les profils de cette TV.</p>'+
+  '<div class="settingRows">'+btn('tmdb','<span><small>Photos, biographies, résumés en français, sagas et nouveautés</small><strong>'+(on?'TMDB activé':'À activer avec une clé TMDB gratuite')+'</strong></span>'+icon(on?'check':'next'),'languageBtn')+'</div>'+sheetsNote():
+  '<h1>À propos de Poloflix</h1><p class="muted">Hors ligne, tu peux regarder les vidéos de ta Freebox tant que la TV reste connectée à son réseau local.</p>';
+ modal('settings',content+
   '<p class="credits">Poloflix '+esc(window.POLO_VERSION||'')+'. Fiches et images : Cinemeta, TMDB, TVmaze (tvmaze.com). Personnes : Wikidata, Wikimedia Commons. Extraits : Wikipédia en français. Textes de TVmaze et Wikipédia sous licence CC BY-SA. Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</p>','settingsPanel',selector)
 }
 function chooseLanguage(c){
@@ -1130,6 +1154,42 @@ function savePreferences(){
 function startHome(){
  render(true);
  if(user)focusOn($('.hero button')||$('.poster')||$('.nav.active'))
+}
+// Une coupure ne doit pas refermer une fiche locale, le clavier de recherche
+// ou le lecteur. Si la sélection disparaît, la télécommande reste utilisable.
+function connectionChanged(){
+ if(!internet.online){
+  releaseTry=sagaWait=0;
+  if(mode==='tmdb')back();
+  if((mode==='detail'||mode==='person')&&active.remote){
+   if(filmSaga)returnToSaga();else closeBox()
+  }
+ }else{
+  previewLoads.clear();teamLoads.clear();
+  if(mode==='detail')loadTeam(active);
+  if(show&&mode!=='video'&&shownEpisodes().length)loadTeam(seriesSheet(shownEpisodes()))
+ }
+ if(mode==='saga'){
+  const action=document.activeElement.dataset.a;
+  sagaView(sagaShown,'[data-a="'+action+'"]')
+ }
+ if(mode==='person'){
+  const person=currentPerson;
+  loadPerson(active,person).then(sheet=>showPerson(person,sheet))
+ }
+ if(mode==='settings')settings();
+ const label=$('.pickerActions [data-a="settings"]');
+ if(label)label.innerHTML=settingsLabel();
+ const note=$('.epFrench');
+ if(note){
+  const focused=note===document.activeElement;
+  note.hidden=!needsFrenchKey();
+  if(focused&&note.hidden)focusEpisode()
+ }
+ if(!internet.online&&mode){
+  for(const rail of $$('.rail[aria-label="Nouveautés"]'))rail.closest('section').remove()
+ }
+ refreshHome()
 }
 function remember(v,done=false){
  if(!active||!v||!Number.isFinite(v.duration)||v.duration<=0)return;

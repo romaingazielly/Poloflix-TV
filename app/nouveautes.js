@@ -34,9 +34,10 @@ async function askReleases(){
 // Relue une fois par jour. Après un échec, pas de nouvel essai avant dix minutes.
 function loadReleases(){
  const now=Date.now(),age=now-releaseStamp;
- if(releaseLoad||!tmdbKey()||age>=0&&age<dayMs||now-releaseTry<6e5)return;
+ if(!internet.online||releaseLoad||!tmdbKey()||age>=0&&age<dayMs||now-releaseTry<6e5)return;
  releaseTry=now;
  releaseLoad=askReleases().then(list=>{
+  if(!internet.online)return;
   const before=releaseList.map(f=>f.tmdb).join();
   // Une fiche déjà ouverte garde sa durée et son pays.
   releaseList=list.map(f=>Object.assign(f,releases.has(f.tmdb)&&{min:releases.get(f.tmdb).min,country:releases.get(f.tmdb).country,language:releases.get(f.tmdb).language}));
@@ -67,6 +68,7 @@ function releaseCard(f){
 }
 // Un film déjà sur la Freebox garde sa jaquette et sa lecture. Masqué pour le profil, il n'apparaît pas.
 function releasesRail(){
+ if(!internet.online)return '';
  loadReleases();
  if(!tmdbKey()||!releaseList.length||Date.now()-releaseStamp>14*dayMs)return '';
  const owned=new Map(),hidden=new Set(user.hide),items=[];
@@ -106,6 +108,6 @@ async function fillRelease(f){
 }
 function openRelease(id){
  const f=releases.get(id);
- if(f)details(f)
+ if(internet.online&&f)details(f)
 }
 const absentNotice=()=>notify('Ce film n’est pas sur la Freebox');

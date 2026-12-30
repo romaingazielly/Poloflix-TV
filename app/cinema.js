@@ -45,10 +45,11 @@ function shortStory(f){
  return !text?'Résumé indisponible.':text.length>300?text.slice(0,296).replace(/\s+\S*$/,'')+'…':text
 }
 function details(f,sel){
+ if(f.remote&&!internet.online)return;
  active=f;
  const r=user.resume[f.id],pic=filmPic(f),wide=landscape(f),team=credits(f);
  const picture=wide||pic;
- const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" '+pictureAttr(picture)+'></div>':'';
+ const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" '+pictureAttr(picture,pic)+'></div>':'';
  const resume=r?'Reprendre à '+resumeTime(r):'';
  const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
  const synopsis=synopsisOf(f);
@@ -128,7 +129,7 @@ function personView(i,sel){
  const p=credits(active)[i];if(!p)return;
  currentPerson=p;
  const collection=visible().filter(f=>credits(f).some(q=>norm(q.name)===norm(p.name))).sort((a,b)=>(b.year||0)-(a.year||0));
- const content='<div class="personInfo">'+face(p)+'<div><div class="filmType">'+esc(p.role)+'</div><h1>'+esc(p.name)+'</h1><div id="personFacts"></div><p id="bio" role="status">Recherche de la fiche…</p><p id="personCredit"></p></div></div>'+
+ const content='<div class="personInfo">'+face(p)+'<div><div class="filmType">'+esc(p.role)+'</div><h1>'+esc(p.name)+'</h1><div id="personFacts"></div><p id="bio" role="status">'+(internet.online?'Recherche de la fiche…':'')+'</p><p id="personCredit"></p></div></div>'+
  '<div class="actions" data-row>'+btn('returnfilm',personFrom?'Retour à la fiche':'Retour à la série','btn primary')+btn('likeperson',icon('heart')+(likesPerson(p.name)?'Aimé':'J’aime'),'btn'+(likesPerson(p.name)?' on':''),(likesPerson(p.name)?'Retirer la mention J’aime · ':'J’aime · ')+p.name)+'</div>'+
  '<h2>Dans '+(localBox?'ta collection':'le catalogue')+'</h2><div class="works" data-row>'+uniqueShows(collection).map(f=>btn((f.serial?'show-':'fromperson-')+f.id,(filmPic(f)?'<img alt="" '+pictureAttr(filmPic(f))+'>':'')+'<strong>'+esc(f.serial?seriesName(f):f.title)+'</strong><span>'+esc(f.year||'')+'</span>','work')).join('')+'</div>';
  modal('person',content,'personBox',sel);

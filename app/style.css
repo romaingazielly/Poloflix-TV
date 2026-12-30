@@ -89,6 +89,11 @@ html{--accent:#ef3139}.brand{gap:.42em;font-size:1.55rem;letter-spacing:-.05em;f
 }
 
 /* Recherche et espace personnel */
+.offlineNote{display:none}
+.offline .offlineNote{display:inline}
+header .offlineNote{margin-left:auto;color:#e0e0e4;font-size:.86em;white-space:nowrap}
+.offline header .search{margin-left:0}
+@media(max-width:760px){.offline header .offlineNote{display:none}.offline header .search{margin-left:auto}}
 .search{position:relative}
 .search.active:after{bottom:-.65rem;left:15%;width:70%}
 /* En-tête : le logo n'est pas une commande, « Accueil » suffit. À la télécommande, la sélection

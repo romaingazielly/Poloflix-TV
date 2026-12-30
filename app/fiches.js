@@ -183,6 +183,7 @@ function sheetExpired(saved){
 }
 let completing=null;
 function completeSheets(){
+ if(!internet.online)return Promise.resolve();
  if(!completing)completing=fillSheets().catch(()=>{}).then(()=>{completing=null;activity(false)});
  return completing
 }
@@ -203,13 +204,15 @@ async function fillSheets(){
  if(queue.length)activity(true);
  for(const [key,f] of queue){
   // La lecture garde tout le réseau et le processeur de la TV.
-  while(mode==='video')await wait(5000);
+  while(internet.online&&mode==='video')await wait(5000);
+  if(!internet.online)break;
   const hasKey=!!tmdbKey(),old=webSheets[key];
   try{
    const sheet=f.serial?await serialSheet(f):await movieSheet(f);
+   if(!internet.online)break;
    webSheets[key]={stamp:Date.now(),tmdb:hasKey,sheet:sheet||old&&old.sheet||null};
    found.push(key);failures=0
-  }catch(e){if(++failures>2)break}
+  }catch(e){if(!internet.online||++failures>2)break}
   if(found.length>11)await flush();
   // Les services de Wikimedia limitent les demandes rapprochées.
   await wait(hasKey?250:1200)

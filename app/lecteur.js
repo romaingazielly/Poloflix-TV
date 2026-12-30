@@ -13,7 +13,7 @@ window.lecteur=(()=>{
   }catch(e){}
   return null
  }
- const bridge='http://127.0.0.1:18552';
+ const bridge=serviceAddress(18552);
  async function mkRequest(path,body,ms=3500){
   const c=new AbortController(),timer=setTimeout(()=>c.abort(),ms);
   try{
