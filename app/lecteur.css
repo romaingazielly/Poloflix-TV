@@ -1,5 +1,4 @@
-.brand img,.opening img,.welcome{object-fit:contain;border-radius:0;box-shadow:none}
-.brand img{width:2.55em;height:2.55em}
+.opening img,.welcome{object-fit:contain;border-radius:0;box-shadow:none}
 .opening{align-content:center;gap:1.2rem;text-align:center}
 .opening p{margin:1rem}
 body.projection #overlay{padding:0;background:#000;backdrop-filter:none}
