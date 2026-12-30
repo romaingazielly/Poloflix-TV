@@ -13,14 +13,6 @@ const episodeName=f=>episodeTitle(f)||(previewOf(f)||{}).name||'';
 const tmdbSlot='poloflix.tmdb';
 function tmdbKey(){try{return localStorage.getItem(tmdbSlot)||''}catch(e){return ''}}
 
-async function askJSON(url){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
- try{
-  const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
-  if(!r.ok)throw Object.assign(Error('réponse '+r.status),{status:r.status});
-  return await r.json()
- }finally{clearTimeout(timer)}
-}
 const askTMDB=(path,key=tmdbKey())=>askJSON('https://api.themoviedb.org/3/'+path+(path.includes('?')?'&':'?')+'language=fr-FR&api_key='+encodeURIComponent(key));
 const bareTitle=s=>String(s||'').replace(/\s*[([](?:19|20)\d\d[)\]]\s*$/,'').trim();
 function previewEntry(name,story,date,rating,image){
@@ -165,14 +157,16 @@ async function fillPreviews(serial){
  let saved=null;
  try{saved=await window.PoloRecord(key)||null}catch(e){}
  if(saved){previews.set(serial,saved.entries);sheets.set(serial,saved.sheet||{});showPreviews(serial)}
- if(!previewExpired(saved,items))return;
+ if(!internet.online||!previewExpired(saved,items))return;
  try{
   const {entries,french,source,id}=await gatherPreviews(items);
+  if(!internet.online)return;
   // Une recherche sans résultat n'efface pas une fiche déjà trouvée.
   if(!Object.keys(entries).length&&saved)Object.assign(entries,saved.entries);
   previews.set(serial,entries);showPreviews(serial);
   let sheet=null;
   try{sheet=await gatherSheet(source,id,items)}catch(e){}
+  if(!internet.online)return;
   if(sheet){sheets.set(serial,sheet);showPreviews(serial)}
   await window.PoloRecord(key,{stamp:Date.now(),entries,french,sheet:sheet||saved&&saved.sheet||null})
  }catch(e){previewLoads.delete(serial)}
@@ -206,13 +200,14 @@ const episodeHeading=f=>'Série · Saison '+Number(f.sn)+' · Épisode '+Number(
 const previewDate=e=>e&&e.date?new Date(e.date+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}):'';
 function episodePicture(f){
  const e=previewOf(f),own=f.backdrop||f.art;
- return e&&e.image?'<img class="still" loading="lazy" src="'+esc(e.image)+'" alt="">':own?'<img '+pictureAttr(own)+' alt="">':''
+ return e&&e.image?'<img class="still" loading="lazy" '+pictureAttr(e.image,own)+' alt="">':own?'<img '+pictureAttr(own)+' alt="">':''
 }
 
 // Des résumés anglais sont affichés et seule une clé TMDB peut les traduire.
-const needsFrenchKey=()=>!tmdbKey()&&shownEpisodes().some(f=>(previewOf(f)||{}).story);
+const needsFrenchKey=()=>internet.online&&!tmdbKey()&&shownEpisodes().some(f=>(previewOf(f)||{}).story);
 // Clé TMDB personnelle : elle reste dans la TV et n'est envoyée qu'à TMDB.
 function tmdbPanel(message=''){
+ if(!internet.online)return;
  const saved=tmdbKey();
  modal('tmdb','<h1>Clé TMDB</h1><p class="muted">Résumés d’épisodes, photos et biographies en français, sagas et rayon « Nouveautés » sur l’accueil. Une seule clé pour tous les profils.</p><p>Crée un compte gratuit sur themoviedb.org depuis un téléphone ou un ordinateur. Dans les paramètres du compte, ouvre « API » et copie la « clé d’API » de 32 caractères.</p>'+
   '<input class="field" id="tmdb" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Clé TMDB" placeholder="Clé TMDB">'+
@@ -221,6 +216,7 @@ function tmdbPanel(message=''){
 }
 let checkingKey=false;
 async function saveTmdbKey(){
+ if(!internet.online)return;
  const field=$('#tmdb'),state=$('#tmdbState'),key=field.value.trim().toLowerCase();
  if(checkingKey)return;
  if(!/^[0-9a-f]{32}$/.test(key)){state.textContent='La clé compte 32 caractères : des chiffres et les lettres de a à f. Ici : '+key.length+'.';focusOn(field);return}

@@ -56,6 +56,8 @@ async function demarrer({port=0,lancement={}}={}){
    const contexte=await navigateur.newContext({viewport:ecran});
    // Aucun test ne doit dépendre d’Internet. Un test peut répondre à la place d’un site.
    await contexte.route(/^https:/,route=>route.abort());
+   // Réseau disponible par défaut, même si les services simulés sont en panne.
+   await contexte.route('https://cdn.jsdelivr.net/gh/romaingazielly/Poloflix-TV@main/package.json',route=>route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*'}}));
    const page=await contexte.newPage();
    page.setDefaultTimeout(8000);
    page.erreurs=[];
@@ -101,4 +103,11 @@ async function demarrer({port=0,lancement={}}={}){
 }
 const profil=(name,extra)=>({name,genres:[],list:[],like:[],hide:[],resume:{},seen:{},pistes:{},...extra});
 const etat=(premier={},who=0)=>({who,users:[profil('Ana',premier),profil('Bob'),profil('Chloé'),profil('Dan')]});
-module.exports={demarrer,video,episode,doc,etat,idTV,grandCatalogue,racine,box};
+// L'adresse d'origine reste dans data-art quand la TV décode une copie locale.
+async function imageChargee(locator){
+ return locator.evaluate(async img=>{
+  await img.decode();
+  return img.dataset.art
+ })
+}
+module.exports={demarrer,video,episode,doc,etat,idTV,grandCatalogue,racine,box,imageChargee};

@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {demarrer,video,episode,doc,etat,idTV}=require('./outils');
+const {demarrer,video,episode,doc,etat,idTV,imageChargee}=require('./outils');
 
 let app;
 test.before(async()=>{app=await demarrer()});
@@ -51,7 +51,7 @@ test('photos, biographie, dates et titres de la collection, sans clé',async()=>
   assert.deepEqual(appels,[],'rien n’est demandé à l’accueil');
   await ouvrir(page);
   await tuile(page,'Anne Un').locator('img').waitFor();
-  assert.match(await tuile(page,'Anne Un').locator('img').getAttribute('src'),/330px-Anne%20Un%20\(2020\)\.jpg$/);
+  assert.match(await imageChargee(tuile(page,'Anne Un').locator('img[src]')),/330px-Anne%20Un%20\(2020\)\.jpg$/);
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'play','la sélection ne bouge pas');
   await tuile(page,'Anne Un').click();await bio(page,'actrice française');
   assert.match(await page.innerText('#personFacts'),/Naissance : 30 septembre 1975 à Paris · \d+ ans/);
@@ -67,7 +67,7 @@ test('photos, biographie, dates et titres de la collection, sans clé',async()=>
 });
 cas('homonymes : le titre désigne la bonne personne',{videos:[film],avant:reseau(monde)},async page=>{
  await ouvrir(page);await tuile(page,'Paul Deux').locator('img').waitFor();
- assert.match(await tuile(page,'Paul Deux').locator('img').getAttribute('src'),/Paul%20acteur/)
+ assert.match(await imageChargee(tuile(page,'Paul Deux').locator('img[src]')),/Paul%20acteur/)
 });
 cas('homonymes sans lien avec le titre : aucune photo, aucune fiche inventée',{videos:[film],avant:reseau({...monde,oeuvres:[],equipe:[]})},async page=>{
  await ouvrir(page);await tuile(page,'Anne Un').locator('img').waitFor();
@@ -127,6 +127,6 @@ cas('avec une clé TMDB : photos et biographie de TMDB, Wikidata pour le reste',
  })
 }},async page=>{
  await ouvrir(page);await tuile(page,'Anne Un').locator('img').waitFor();
- assert.equal(await tuile(page,'Anne Un').locator('img').getAttribute('src'),'https://image.tmdb.org/t/p/w185/anne.jpg');
+ assert.equal(await imageChargee(tuile(page,'Anne Un').locator('img[src]')),'https://image.tmdb.org/t/p/w185/anne.jpg');
  await tuile(page,'Anne Un').click();await bio(page,'^Biographie de TMDB\\.$')
 });

@@ -4,7 +4,9 @@
 'use strict';
 (function(){
 const http=require('http'), crypto=require('crypto'), urls=require('url');
-const origin='http://127.0.0.1:8081', port=18553, prefix='/api/v4/';
+// acceptLocal est fourni uniquement par le paquet autonome, sur un port distinct.
+const embedded=typeof acceptLocal==='function';
+const origin='http://127.0.0.1:8081', port=embedded?18555:18553, prefix='/api/v4/';
 const picture=/^[a-f0-9]{64}\.(jpg|webp|png)$/;
 const identity={app_id:'fr.poloflix.tv',app_name:'Poloflix TV',app_version:'0.9.1',device_name:'TV Samsung'};
 let box='', root='', token='', kept='', session='', ticket=null, refs=new Set(), control=null, idle, lock=false;
@@ -275,8 +277,8 @@ async function route(path){
  throw error('inconnu');
 }
 const service=http.createServer(async(req,res)=>{
- if(req.headers.host!=='127.0.0.1:'+port||req.headers.origin!==origin){res.writeHead(403);res.end();return}
- res.setHeader('Access-Control-Allow-Origin',origin);
+ if(req.headers.host!=='127.0.0.1:'+port||(embedded?!acceptLocal(req):req.headers.origin!==origin)){res.writeHead(403);res.end();return}
+ res.setHeader('Access-Control-Allow-Origin',embedded?req.headers.origin||'null':origin);
  res.setHeader('Cache-Control','no-store');
  res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='POST'||req.url.length>4096){res.writeHead(405);res.end();return}

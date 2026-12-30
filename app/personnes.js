@@ -11,7 +11,11 @@ const values=list=>list.map(x=>'wd:'+x).join(' ');
 async function sparql(query){
  const url='https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent('SELECT DISTINCT '+query);
  // Ce service public a des ratés passagers : un seul nouvel essai.
- const answer=await askJSON(url).catch(()=>new Promise(ok=>setTimeout(ok,1500)).then(()=>askJSON(url)));
+ const answer=await askJSON(url).catch(async e=>{
+  if(!internet.online)throw e;
+  await new Promise(ok=>setTimeout(ok,1500));
+  return askJSON(url)
+ });
  return answer.results.bindings.map(row=>{
   const out={};
   for(const [k,v] of Object.entries(row))out[k]=v.value.replace(/^http:\/\/www\.wikidata\.org\/entity\//,'');
@@ -115,6 +119,7 @@ async function gatherTeam(f,id){
  let saved=null;
  try{saved=await window.PoloRecord(key)||null}catch(e){}
  if(saved){teams.set(id,saved);showTeam(f)}
+ if(!internet.online)return;
  const age=saved?Date.now()-saved.stamp:-1;
  if(age>=0&&age<(saved.people.length&&!saved.partial?30:1)*dayMs&&(saved.tmdb||!hasKey))return;
  const people=hasKey&&!f.serial?await tmdbTeam(f).catch(()=>[]):[];
@@ -126,10 +131,12 @@ async function gatherTeam(f,id){
   try{const wiki=await wikidataTeam(f,names);people.push(...wiki.people);unclear=wiki.unclear}
   catch(e){if(!answered)throw e}
  }
+ if(!internet.online)return;
  const team={stamp:Date.now(),tmdb:hasKey,people,unclear};
  // Les noms et les fiches n'attendent pas les photos.
  teams.set(id,team);showTeam(f);
  try{await commonsPhotos(people)}catch(e){team.partial=true}
+ if(!internet.online)return;
  teams.set(id,team);showTeam(f);
  await window.PoloRecord(key,team).catch(()=>{})
 }
@@ -228,17 +235,19 @@ async function loadPerson(f,p){
  const key='personne:'+(known.qid||'tmdb-'+known.tmdb);
  let saved=null;
  try{saved=await window.PoloRecord(key)||null}catch(e){}
+ if(!internet.online)return saved||{photo:known.photo,offline:true};
  const age=saved?Date.now()-saved.stamp:-1;
  if(age>=0&&age<(saved.partial?1:30)*dayMs&&(saved.tmdb||!known.tmdb||!tmdbKey()))return saved;
  try{
   const sheet=await gatherPerson(known);
+  if(!internet.online)return saved||{photo:known.photo,offline:true};
   await window.PoloRecord(key,sheet).catch(()=>{});
   return sheet
  }catch(e){return saved||{photo:known.photo,offline:true}}
 }
 function showPerson(p,sheet){
  if(mode!=='person'||currentPerson!==p)return;
- $('#bio').textContent=sheet.bio||(sheet.birth||sheet.death?'':sheet.unclear?'Plusieurs personnes portent ce nom et rien ne permet de savoir laquelle a travaillé sur ce titre.':
+ $('#bio').textContent=sheet.bio||(sheet.birth||sheet.death||!internet.online?'':sheet.unclear?'Plusieurs personnes portent ce nom et rien ne permet de savoir laquelle a travaillé sur ce titre.':
   sheet.offline?'Fiche indisponible : vérifie la connexion Internet, puis rouvre cette page.':'Aucune information trouvée en ligne.');
  $('#personFacts').innerHTML=[['Naissance',sheet.birth],['Décès',sheet.death]].filter(x=>x[1]).map(([k,v])=>'<p><span>'+k+' :</span> '+esc(v)+'</p>').join('');
  $('#personCredit').textContent=sheet.credit||'';

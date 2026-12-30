@@ -1,6 +1,35 @@
-# Poloflix TV 0.9.25
+# Poloflix TV 0.9.26
 
-Module pour TizenBrew 2.0.5. La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. TizenBrew peut avoir besoin d’Internet pour charger le code du module.
+La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
+
+## Mode hors ligne
+
+Quand Internet se coupe, la mention « Hors ligne » apparaît automatiquement. **Laisse la TV reliée à la Freebox en Wi-Fi ou par câble**, avec le disque accessible et UPnP AV activé. Si la TV est complètement déconnectée du réseau local, tu peux encore parcourir le catalogue enregistré, mais la lecture attendra le retour de la Freebox. Les vidéos restent sur le disque.
+
+- Les films et séries de la Freebox, « Ajouts récents », la recherche, les profils, les listes et les reprises restent disponibles. Une vidéo en cours continue à la même position.
+- Seuls les films du disque sont proposés dans les sagas. Le rayon « Nouveautés », les réglages TMDB et la vérification des mises à jour disparaissent. Ils reviennent automatiquement avec Internet.
+- La TV utilise les fiches, résumés, portraits et affiches enregistrés, même anciens. Si une image manque, l’affiche du disque, le titre, les initiales de la personne ou l’image de la série prennent le relais. Les images du disque sont prioritaires. La TV peut aussi conserver jusqu’à 800 images Web de 3 Mo maximum chacune, dans une limite totale de 48 Mio. Certains sites ne permettent pas la copie.
+
+Poloflix écoute les changements de connexion de la TV. Tant qu’un réseau est détecté, l’application vérifie aussi l’accès à jsDelivr et, en cas d’échec, à GitHub. Ces vérifications légères ne contiennent ni titre, ni clé TMDB, ni adresse de la Freebox. Elles ont lieu à l’ouverture, au retour au premier plan, puis environ chaque minute en ligne ou toutes les 20 secondes en cas de panne.
+
+### Démarrer la TV pendant une coupure
+
+Le [chargeur de TizenBrew](https://github.com/reisxd/TizenBrew/blob/v2.0.5/tizenbrew-app/TizenBrew/service-nextgen/service/utils/moduleLoader.js) peut avoir besoin d’Internet avant même l’ouverture du module. Pour pouvoir démarrer pendant une panne, installe **Poloflix Local** à l’avance. Le fichier `accueil/Poloflix-Local.wgt` contient l’interface et les services Freebox et MKV. Il cible les TV Samsung sous Tizen 5.0 ou ultérieur qui prennent en charge les services Web.
+
+1. Sur GitHub, ouvre [Icône TV et Poloflix Local](https://github.com/romaingazielly/Poloflix-TV/actions/workflows/accueil.yml), puis la fabrication de la version souhaitée. Dans « Artifacts », télécharge `Poloflix-Local.wgt` et décompresse le fichier ZIP. Tu peux aussi fabriquer le paquet en suivant les instructions plus bas.
+2. Depuis un ordinateur sur le même réseau, connecte [TizenBrew Installer Desktop](https://github.com/reisxd/TizenBrewInstaller/releases/latest) à la TV en mode développeur. Utilise la [sélection d’un fichier local](https://github.com/reisxd/TizenBrewInstaller/blob/main/client/ui/src/pages/Desktop.jsx) et choisis `Poloflix-Local.wgt`. À partir de Tizen 7, suis les étapes de signature Samsung proposées par l’installateur. Si tu utilises aussi TizenBrew, rétablis ensuite son adresse de développement habituelle.
+3. Ouvre **Poloflix Local**. Choisis « Importer depuis la Freebox » et accepte la demande sur le Freebox Server. Si tu n’as pas de dossier Poloflix préparé, choisis « Actualiser les vidéos » pour parcourir le serveur multimédia.
+4. Vérifie la lecture d’un film, puis relance l’application avec la connexion Internet de la box coupée et le réseau local actif.
+
+Cette application a son propre stockage. Le premier import récupère les données du disque. Les réglages, listes, reprises, images Web et clés déjà enregistrés dans TizenBrew y restent. Le paquet autonome se met à jour manuellement. Pour conserver ses données lors d’une mise à jour, utilise la même signature d’auteur et évite de désinstaller l’application.
+
+Pour reconstruire le paquet à partir des sources, utilise Node.js 22 ou plus récent. La première fabrication télécharge les outils de signature du SDK Tizen et chaque fabrication crée un certificat d’auteur temporaire.
+
+```sh
+cd accueil
+npm ci --ignore-scripts
+npm run paquet:local
+```
 
 ## Icône sur l’accueil de la TV
 
@@ -13,7 +42,7 @@ L’app « Poloflix » du dossier `accueil` ajoute une icône sur l’accueil de
 
 Cette icône ne change pas avec les versions de Poloflix. Si une nouvelle version de l’icône est publiée, désinstalle l’ancienne avant : chaque paquet est signé avec un nouveau certificat d’auteur. Cela n’efface aucun profil. À partir de Tizen 7, l’installateur demande un compte Samsung pour signer le paquet.
 
-## Mises à jour automatiques
+## Mises à jour automatiques du module TizenBrew
 
 Garde la tuile existante dans TizenBrew. Au démarrage, Poloflix consulte la branche principale du dépôt public sur GitHub puis ouvre les fichiers de la même révision avec TizenBrew. Si la vérification échoue, l’application essaie la dernière révision utilisée puis les fichiers disponibles sur le canal installé. L’accès à Internet reste nécessaire pour télécharger le module. Les recherches de version ne transmettent ni catalogue ni adresse de la Freebox.
 
@@ -85,7 +114,7 @@ Avec une clé TMDB, tout vient de TMDB en français. Sans clé, ou si TMDB ne r�
 
 La TV envoie seulement le titre et l’année lus dans le nom du fichier. Un film est retenu si son titre et son année correspondent. Sans année dans le nom, la durée du fichier départage les homonymes ; en cas de doute, la vidéo reste sans fiche. Une vidéo de moins de 40 minutes sans année et les noms donnés par un téléphone (`IMG_1234`) ne sont pas recherchés. « Réglages PoloFlix » liste les titres restés sans fiche : ajoute l’année au nom du fichier, par exemple `Titre (2010).mkv`, puis relance Poloflix.
 
-Les fiches restent dans la TV et survivent à un nouvel import. Les jaquettes trouvées en ligne ont besoin d’Internet pour s’afficher. Un titre introuvable est recherché de nouveau après une semaine.
+Les fiches restent dans la TV et survivent à un nouvel import. Les jaquettes consultées et copiées dans la TV s’affichent aussi hors ligne. Les recherches interrompues reprennent au retour d’Internet. Un titre introuvable est recherché de nouveau après une semaine.
 
 ## Aperçu des épisodes
 
@@ -95,7 +124,7 @@ Pour les résumés en français, crée une clé gratuite sur [TMDB](https://www.
 
 À l’ouverture d’une série, la TV envoie son nom (et son titre original s’il est connu) à TVmaze, et à TMDB si une clé est enregistrée, puis télécharge les images. Ni les fichiers, ni les profils, ni l’adresse de la Freebox ne sont transmis. Les textes restent dans la TV et sont relus chaque mois, ou chaque jour s’il manque un épisode. Si la fiche d’une série n’a pas de résumé, d’acteurs, de pays ou de note, ils sont complétés par TMDB (avec une clé) ou par TVmaze. Sans clé, le résumé de la série vient de Wikipédia en français : la TV envoie alors l’identifiant IMDb de la série à Wikidata, puis ouvre la page trouvée.
 
-Sans Internet, ou si la série n’est pas reconnue, la liste montre l’image de la série.
+Si l’aperçu d’un épisode manque hors ligne ou si la série n’est pas reconnue, la liste utilise l’image disponible de la série.
 
 La correspondance se fait par numéro de saison et d’épisode. Une série découpée autrement sur ces sites peut afficher un aperçu décalé.
 
@@ -156,7 +185,7 @@ Dans « Qui regarde ? », ouvre les préférences du profil actif. Sélectionne 
 
 Pendant la lecture, appuie sur la flèche bas pour afficher la barre, sélectionne « Audio et sous-titres » avec la flèche droite et valide avec OK. Dans le menu, passe à la colonne « Sous-titres » avec la flèche droite, puis valide la piste avec OK. Le choix s’applique immédiatement et le menu se ferme. Retour ferme le menu sans changement. Le choix manuel est mémorisé par vidéo et par profil. Modifier une langue par défaut réinitialise uniquement les choix manuels de cette catégorie pour le profil actif.
 
-La TV essaie le lecteur Samsung AVPlay. Si celui-ci est indisponible, Poloflix peut lire les pistes d’un MKV directement dans TizenBrew. Le traitement local ne modifie aucun fichier. La mention « MKV » et le nombre de pistes apparaissent au bas du menu si le service a reconnu le fichier. Le changement audio peut nécessiter un bref rechargement à la même position. Si la TV ne lit pas la nouvelle piste (DTS ou TrueHD par exemple), Poloflix revient à la précédente après 12 secondes et l’indique au bas du menu. Il ne convertit pas les codecs audio et vidéo.
+La TV essaie le lecteur Samsung AVPlay. Si celui-ci est indisponible, Poloflix peut lire les pistes d’un MKV grâce au service MKV de TizenBrew ou de Poloflix Local. Le traitement local ne modifie aucun fichier. La mention « MKV » et le nombre de pistes apparaissent au bas du menu si le service a reconnu le fichier. Le changement audio peut nécessiter un bref rechargement à la même position. Si la TV ne lit pas la nouvelle piste (DTS ou TrueHD par exemple), Poloflix revient à la précédente après 12 secondes et l’indique au bas du menu. Il ne convertit pas les codecs audio et vidéo.
 
 Pour démarrer plus vite, ce service est lancé peu après l’ouverture de Poloflix, et l’en-tête d’un fichier MKV est lu dès l’ouverture de sa fiche. Pendant la lecture, le catalogue derrière la vidéo n’est plus dessiné et la barre du lecteur n’est mise à jour que lorsqu’elle est visible. Après une longue pause ou une coupure de la Freebox, le service reprend le fichier à l’endroit où il s’était arrêté.
 
@@ -166,11 +195,11 @@ Les variantes de « Science-fiction » sont regroupées. Le genre « Coréen » 
 
 ## Détection de la Freebox
 
-La version 0.9.25 contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
+Poloflix contacte Freebox OS pour importer le catalogue indépendamment des annonces UPnP. Elle utilise les adresses locales fournies par la TV, le nom réseau de la Freebox ou la dernière adresse confirmée. Si la détection échoue, choisis « Saisir l’adresse de la Freebox ». Indique l’adresse IPv4 locale du Freebox Server à l’aide du pavé numérique puis sélectionne « Importer ». L’adresse de la passerelle dans les réglages réseau de la TV convient lorsque la Freebox est le routeur du réseau. Si un autre routeur assure cette fonction, renseigne l’adresse locale du Server.
 
 La TV vérifie la présence de Freebox OS avant de demander une autorisation. La détection automatique des nouvelles vidéos et leur lecture nécessitent toujours le serveur multimédia. La TV le contacte directement, à l’adresse des vidéos du catalogue puis sur le port 52424 de la Freebox, en même temps qu’elle écoute les annonces du réseau. Si Freebox OS répond mais pas le serveur multimédia, le message le dit : vérifie que « UPnP AV » est activé dans Freebox OS.
 
-## Premier lancement
+## Premier lancement avec TizenBrew
 
 1. Sur le même réseau privé que le Freebox Server, ouvre Poloflix depuis l’accueil de TizenBrew. Si une ancienne version apparaît, quitte complètement TizenBrew et relance-le après la mise à jour du cache de distribution.
 2. Choisis « Importer depuis la Freebox ». Accepte la demande de Poloflix TV sur le boîtier Freebox Server. Seul l’accès aux fichiers est nécessaire dans les autorisations de Freebox OS. Ce droit couvre le système de fichiers du Server. N’accepte que la demande que tu viens de déclencher.
@@ -183,15 +212,19 @@ La TV vérifie la présence de Freebox OS avant de demander une autorisation. La
 
 Pour retirer les vidéos supprimées du disque ou lancer la recherche à la main, choisis « Actualiser les vidéos » dans « Ma Freebox » pour relire les titres et les liens UPnP AV, même sans catalogue préparé. Cette action met à jour la liste sur la TV à partir des vidéos actuellement visibles. Les fiches existantes sont conservées pour les fichiers reconnus. Lance-la quand tous tes dossiers sont disponibles. Sans import, seul un profil local par défaut est disponible.
 
-L’actualisation ne crée pas de fiches TMDB. Pour ajouter des fiches préparées séparément sur le disque, utilise à nouveau « Importer depuis la Freebox ». L’autorisation est gardée dans la TV : un nouvel import ne redemande une confirmation que si elle a été révoquée dans Freebox OS ou si les données de TizenBrew ont été effacées. Les vidéos ne sont jamais copiées. Les réglages de profils et les reprises restent propres à la TV.
+L’actualisation lit les titres du disque. Une fois la TV en ligne, Poloflix peut compléter les fiches manquantes. Pour ajouter des fiches préparées séparément sur le disque, utilise à nouveau « Importer depuis la Freebox ». L’autorisation est gardée dans la TV : un nouvel import ne redemande une confirmation que si elle a été révoquée dans Freebox OS ou si les données de l’application ont été effacées. Les vidéos ne sont jamais copiées. Les réglages de profils et les reprises restent propres à la TV.
 
 ## Réseau et confidentialité
 
-La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adresses accessibles depuis la TV. Le service de ce module fonctionne en mémoire dans TizenBrew, écoute uniquement sur la boucle locale et contacte la Freebox en HTTP sur le réseau privé. N’ouvre aucun port sur Internet. Utilise uniquement un réseau de confiance et des modules TizenBrew de confiance, car ils partagent un environnement commun. L’application n’écrit aucun fichier sur le disque Freebox. Le jeton d’accès est gardé dans le stockage local de TizenBrew, que les autres modules installés peuvent lire. Il n’est jamais envoyé hors du réseau local. Les autorisations accordées peuvent être révoquées dans Freebox OS.
+La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adresses accessibles depuis la TV. Dans TizenBrew, le service du module fonctionne en mémoire, écoute uniquement sur la boucle locale et contacte la Freebox en HTTP sur le réseau privé. N’ouvre aucun port sur Internet. Utilise uniquement un réseau de confiance et des modules TizenBrew de confiance, car ils partagent un environnement commun. Poloflix n’écrit aucun fichier sur le disque Freebox. Le jeton d’accès est gardé dans le stockage local de TizenBrew, que les autres modules installés peuvent lire. Il n’est jamais envoyé hors du réseau local. Les autorisations accordées peuvent être révoquées dans Freebox OS.
+
+Dans Poloflix Local, le jeton et le catalogue sont enregistrés dans l’espace propre à cette application. Les deux services intégrés écoutent uniquement sur la boucle locale. À chaque ouverture, l’interface et ses services partagent un nouvel identifiant de session par le canal de lancement de Tizen.
 
 ## Démarrage du service
 
-La version 0.9.25 utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
+Poloflix Local embarque les services Freebox 0.9.3 et MKV 0.9.9. Hors ligne, le module TizenBrew peut utiliser les services déjà chargés sur la TV. Si le service d’import est absent, les vidéos déjà importées restent lisibles et l’actualisation attendra le retour du service.
+
+Le module TizenBrew utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.
 
 ## Tests
@@ -203,4 +236,5 @@ cd tests
 npm install && npx playwright install chromium
 npm test          # comportement et bugs déjà corrigés
 npm run mesure    # temps des écrans avec 1 000 vidéos
+npm run apercu -- --hors-ligne  # Freebox simulée et accès Web coupé
 ```

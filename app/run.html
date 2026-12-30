@@ -2,7 +2,7 @@
 <html lang="fr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=1920, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="poloflix-tv" content="1"><title>Poloflix 0.9.25</title>
+<meta name="poloflix-tv" content="1"><title>Poloflix 0.9.26</title>
 <script async id="samsungAPI" src="$WEBAPIS/webapis/webapis.js" onload="this.dataset.state='ok'" onerror="this.dataset.state='error'"></script>
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="cinema.css"><link rel="stylesheet" href="lecteur.css"><link rel="stylesheet" href="sync.css">
 <style>[hidden]{display:none!important}.syncBox .word{font-size:.84rem;letter-spacing:.04em}.syncBox #pair .btn{display:flex;width:100%;margin:.65rem 0}.syncBox .btn:disabled{opacity:.55}.syncBox p{font-size:1rem}
@@ -15,14 +15,14 @@
 <body>
 <div id="setup">
  <div class="syncBox">
- <div class="word">TV 0.9.25</div>
+ <div class="word">TV 0.9.26<span class="offlineNote"> · Hors ligne</span></div>
  <h1>Ma Freebox Pop</h1>
  <p>Retrouve les profils, les fiches et les jaquettes du dossier Poloflix. Les vidéos restent sur le disque.</p>
  <div id="pair">
  <button class="btn primary" type="button" id="importer">Importer depuis la Freebox</button>
  <button class="btn" type="button" id="videos">Actualiser les vidéos</button>
  <button class="btn" type="button" id="manual">Saisir l’adresse de la Freebox</button>
- <button class="btn" type="button" id="update">Vérifier les mises à jour</button>
+ <button class="btn" type="button" id="update" hidden>Vérifier les mises à jour</button>
  <button class="btn" type="button" id="cancel" hidden>Retour au catalogue</button>
  </div>
  <div id="address" hidden><output id="display"></output><div id="pad"><button type="button" data-ip="1">1</button><button type="button" data-ip="2">2</button><button type="button" data-ip="3">3</button><button type="button" data-ip="4">4</button><button type="button" data-ip="5">5</button><button type="button" data-ip="6">6</button><button type="button" data-ip="7">7</button><button type="button" data-ip="8">8</button><button type="button" data-ip="9">9</button><button type="button" data-ip=".">.</button><button type="button" data-ip="0">0</button><button type="button" data-ip="effacer">Effacer</button><button type="button" data-ip="valider">Importer</button><button type="button" data-ip="vider">Vider</button><button type="button" data-ip="retour">Retour</button></div></div>
@@ -31,5 +31,6 @@
 </div>
 <header data-row id="top"></header><div id="progress" role="status" hidden></div><main id="main"></main><div id="overlay" hidden></div><div id="toast" role="status"></div>
 <input hidden id="file" type="file" accept="video/*">
+<script src="reseau.js"></script>
 <script src="collection.js"></script>
 </body></html>
