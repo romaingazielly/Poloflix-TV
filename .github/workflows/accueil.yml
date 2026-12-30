@@ -1,4 +1,4 @@
-name: Icône Poloflix pour l'accueil de la TV
+name: Icône TV et Poloflix Local
 on:
   pull_request:
     paths: ['accueil/**', '.github/workflows/accueil.yml']
@@ -19,19 +19,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Fabriquer et signer le paquet
+      - name: Fabriquer et signer les deux paquets
         working-directory: accueil
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run paquet
-      - name: Vérifier les deux signatures
+          npm run paquet:local
+      - name: Vérifier les signatures de chaque paquet
         run: |
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq xmlsec1
-          mkdir "$RUNNER_TEMP/paquet" && cd "$RUNNER_TEMP/paquet"
-          unzip -q "$GITHUB_WORKSPACE/accueil/Poloflix.wgt"
-          for signature in author-signature.xml signature1.xml; do
-            xmlsec1 --verify --insecure --id-attr:Id Object "$signature"
+          for paquet in Poloflix Poloflix-Local; do
+            mkdir "$RUNNER_TEMP/$paquet" && cd "$RUNNER_TEMP/$paquet"
+            unzip -q "$GITHUB_WORKSPACE/accueil/$paquet.wgt"
+            for signature in author-signature.xml signature1.xml; do
+              xmlsec1 --verify --insecure --id-attr:Id Object "$signature"
+            done
           done
           certificats="$HOME/share/.tizen-cert"
           openssl x509 -in "$certificats/distributor/sdk-public/tizen-distributor-ca.cer" -noout -subject -enddate
@@ -39,6 +42,11 @@ jobs:
         with:
           name: Poloflix.wgt
           path: accueil/Poloflix.wgt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Poloflix-Local.wgt
+          path: accueil/Poloflix-Local.wgt
           if-no-files-found: error
   publier:
     if: github.ref == 'refs/heads/main'
