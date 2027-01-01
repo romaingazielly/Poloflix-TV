@@ -35,9 +35,10 @@ body.readingFilm header,body.readingFilm main{visibility:hidden}
 .personTile:hover .face{box-shadow:0 0 0 .15rem var(--accent)}
 .who{display:flex;flex-direction:column;gap:.24rem;line-height:1.2;font-size:.9rem;letter-spacing:-.02em;overflow-wrap:anywhere;max-width:8.3rem}
 .who span,.work span,.note{font-size:.83rem;color:#b9bac3;letter-spacing:0}
-.extra{display:flex;align-items:flex-start;gap:1.6rem;padding-top:1.6rem;margin-top:1.25rem;border-top:1px solid #ffffff1a}
+.extra{display:flex;align-items:flex-start;gap:1.6rem;padding-top:1.4rem;margin-top:.5rem;border-top:1px solid transparent}
 .miniPoster{width:8.2rem;border-radius:.46rem;max-height:12.5rem;object-fit:cover}
 .specs{flex:1;overflow-wrap:anywhere}.specs h2{margin-bottom:.75rem}.specs p{margin:.28rem 0;font-size:.96rem}.specs p span{color:#a9abb5;margin-right:.42rem}
+.specCols{display:flex;align-items:flex-start;gap:2.4rem}.specRows{flex:0 0 20rem}.specRows:only-child{flex:1}.specRows p:first-child,.specs .about{margin-top:0}.specs .about{flex:1;line-height:1.5;text-wrap:pretty}
 .specs a,.personInfo a{color:#eee;font-size:.84rem;text-decoration:underline}
 .box.personBox{padding:3rem;background:#15161c;width:min(87vw,58rem)}
 .personInfo{display:flex;align-items:flex-start;gap:1.85rem}.personInfo h1{font-size:2.3rem}.personInfo .face{width:9rem;height:9rem}
@@ -49,7 +50,7 @@ body.readingFilm header,body.readingFilm main{visibility:hidden}
 .work img{width:100%;height:11.5rem;object-fit:cover;border-radius:.45rem;margin-bottom:.4rem}
 .work strong{font-size:.93rem;line-height:1.26}
 @media(max-width:900px){.filmWords{width:77%}.filmHead,.filmBody,.box.personBox{padding-left:1.6rem;padding-right:1.6rem}.filmHead{padding-top:5.6rem}.personInfo .face{width:7rem;height:7rem}.filmWords h1{font-size:2.1rem}}
-@media(max-width:640px){.box.personBox{width:95vw}.filmHead{padding:max(6rem,43vw) 1.15rem 1.1rem}.filmWords{width:100%}.filmBg img,.filmBg.soft img{width:100%;height:60vw;margin:0;object-position:55% 22%}.filmBg:after,.filmBg.soft:after{background:linear-gradient(0deg,#101115 calc(100% - 60vw),transparent calc(100% - 23vw))}.filmBody{padding:.75rem 1.15rem 1.5rem}.filmPanel .btn,.personBox .btn{font-size:.88rem;padding:.5rem .85rem;height:2.65rem}.filmPanel .actions{gap:.44rem}.filmPanel .round{padding:0;width:2.55rem;height:2.55rem}.filmMeta,.maker{font-size:.86rem}.plot{font-size:.95rem}.personTile{flex-basis:6.7rem}.face{width:5rem;height:5rem}.personInfo{flex-direction:column;align-items:start;gap:1.25rem}.miniPoster{width:4.7rem}.extra{gap:1rem}.personBox .close{right:.9rem;top:.9rem}.box.personBox{padding-top:1.6rem}.work{width:7rem}.work img{height:10rem}}
+@media(max-width:640px){.box.personBox{width:95vw}.filmHead{padding:max(6rem,43vw) 1.15rem 1.1rem}.filmWords{width:100%}.filmBg img,.filmBg.soft img{width:100%;height:60vw;margin:0;object-position:55% 22%}.filmBg:after,.filmBg.soft:after{background:linear-gradient(0deg,#101115 calc(100% - 60vw),transparent calc(100% - 23vw))}.filmBody{padding:.75rem 1.15rem 1.5rem}.filmPanel .btn,.personBox .btn{font-size:.88rem;padding:.5rem .85rem;height:2.65rem}.filmPanel .actions{gap:.44rem}.filmPanel .round{padding:0;width:2.55rem;height:2.55rem}.filmMeta,.maker{font-size:.86rem}.plot{font-size:.95rem}.personTile{flex-basis:6.7rem}.face{width:5rem;height:5rem}.personInfo{flex-direction:column;align-items:start;gap:1.25rem}.miniPoster{width:4.7rem}.extra{gap:1rem}.specCols{flex-direction:column;gap:.7rem}.specRows{flex:none}.personBox .close{right:.9rem;top:.9rem}.box.personBox{padding-top:1.6rem}.work{width:7rem}.work img{height:10rem}}
 .likedPerson svg{width:.85em;height:.85em;vertical-align:-.08em;color:var(--accent)}
 .likedPerson path,.personBox [data-a="likeperson"].on path{fill:currentColor}
 .originNote{margin-top:.8rem}

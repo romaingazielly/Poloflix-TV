@@ -68,8 +68,8 @@ function details(f,sel){
  filmTools(f)+'</div></div>';
  const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+pictureAttr(pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
- (synopsis&&(f.serial||synopsis.length>300)?'<p>'+esc(synopsis)+'</p>':'')+
- '<div class="specRows">'+facts()+'</div></div></div></div>';
+ '<div class="specCols"><div class="specRows">'+facts()+'</div>'+
+ (synopsis&&(f.serial||synopsis.length>300)?'<p class="about">'+esc(synopsis)+'</p>':'')+'</div></div></div></div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
  openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||'[data-a="play"]');
  const loading=loadTeam(f);
