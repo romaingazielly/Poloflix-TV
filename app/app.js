@@ -934,7 +934,10 @@ function followCard(card){
  heroWait=setTimeout(()=>{
   const chosen=document.activeElement===card||card.matches(':hover');
   if(mode||page!=='home'||!chosen||!$('.hero')||!releaseShown.includes(f))return;
+  // À la souris, la sélection peut être restée sur une commande de la une.
+  const inside=!!document.activeElement.closest('.hero');
   heroPick=f.id;$('.hero').outerHTML=hero();
+  if(inside)focusOn($('.hero button'));
   if(typeof followHero==='function')followHero()
  },180)
 }
