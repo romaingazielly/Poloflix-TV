@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.26
+# Poloflix TV 0.9.27
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
@@ -72,13 +72,15 @@ Au premier lancement avec une clé, la TV demande à TMDB, en arrière-plan, la 
 
 ## Nouveautés
 
-Avec une clé TMDB (voir « Aperçu des épisodes »), l’accueil affiche un rayon « Nouveautés » sous les recommandations : jusqu’à 20 films sortis en France depuis 45 jours, en salle ou en vidéo, classés par popularité sur [TMDB](https://www.themoviedb.org). Sans clé, le rayon n’apparaît pas.
+Le rayon « Nouveautés » se trouve juste sous le film à la une ou après « Reprendre la lecture » si tu as des vidéos en cours. Avec une [clé TMDB](https://www.themoviedb.org/settings/api), il présente jusqu’à 20 films sortis en France ces 45 derniers jours, en salle ou en vidéo.
 
-Ces films ne sont pas sur la Freebox. **OK** ouvre leur fiche, avec le résumé, la note TMDB, la durée et l’équipe. Le bouton « Lecture » y est grisé et la mention « Pas sur la Freebox » le rappelle. « Ma liste », « J’aime » et le masquage ne sont pas proposés. Ouvre une personne de l’équipe pour voir ses titres présents dans ta collection.
+La TV classe les films selon les genres préférés du profil, ses avis, les titres vus ou commencés et sa liste. Tu peux choisir un genre dans « Préférences » même si tu n’as encore aucun film de ce genre. Sans préférence ni historique correspondant, la TV garde l’ordre de popularité de TMDB. Change de profil pour voir sa sélection.
 
-Un film du rayon déjà présent sur la Freebox garde sa jaquette, sa fiche et sa lecture. La TV le reconnaît à son titre, à un an près. Masqué pour le profil, il n’apparaît pas.
+Sans clé, le rayon suit « Ma liste » et propose les films de l’année en cours et de l’année précédente présents sur la Freebox. Le bouton **Activer les sorties cinéma** reste accessible même si ta collection n’en contient aucun. Avec la télécommande, appuie sur **Haut** depuis une affiche du rayon puis sur **OK** pour saisir la clé. Une seule clé suffit pour tous les profils.
 
-La TV demande la liste à TMDB une fois par jour et la garde en mémoire. Cette demande ne contient que des dates et le pays « FR » : ni catalogue, ni profil, ni adresse de la Freebox. La fiche d’une nouveauté demande ensuite ses détails à TMDB, par son identifiant.
+**OK** ouvre la fiche du film. Un film déjà sur la Freebox garde sa jaquette et sa lecture. La TV le reconnaît à son titre, à un an près. Les films masqués et le réglage « Masquer les films vus » sont respectés. Pour un film absent de la Freebox, la fiche indique « Pas sur la Freebox » et le bouton de lecture est grisé.
+
+La TV conserve jusqu’à 60 sorties en mémoire et actualise cette liste commune une fois par jour. Les demandes de sorties ne transmettent ni profil, ni historique, ni catalogue. En cas de panne de TMDB, la dernière liste reste utilisable pendant 14 jours, puis la TV propose les films récents de la Freebox et le bouton « Réessayer ». Hors ligne, le rayon disparaît.
 
 ## Ma liste et recherche
 

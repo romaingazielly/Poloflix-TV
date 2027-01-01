@@ -558,20 +558,25 @@ function peopleOf(f){
  }
  return map
 }
+// Pondération commune aux recommandations du catalogue et aux sorties cinéma.
+function tasteWeights(signals,describe){
+ const weights=new Map();
+ // Un historique Netflix compte des centaines de titres : ensemble, ils pèsent au plus deux J'aime.
+ const streamed=new Map();
+ for(const {f,value,reason} of signals.values()){
+  const target=reason==='netflix'?streamed:weights;
+  for(const [k,n] of describe(f))target.set(k,(target.get(k)||0)+value*n)
+ }
+ const size=Math.sqrt(Array.from(streamed.values()).reduce((sum,n)=>sum+n*n,0)),scale=size?Math.min(1,10/size):0;
+ for(const [k,n] of streamed)weights.set(k,(weights.get(k)||0)+n*scale);
+ return weights
+}
 let advice=null,adviceFor=null,adviceDay='';
 // Titres triés du plus au moins conseillé. Gardé jusqu'au prochain enregistrement du profil.
 function recommendations(){
  const base=visible(),day=new Date().toDateString();
  if(advice&&adviceFor===base&&adviceDay===day)return advice;
- const signals=tasteSignals(),weights=new Map(),choice=new Set(user.genres.map(norm));
- // Un historique Netflix compte des centaines de titres : ensemble, ils pèsent au plus deux J'aime.
- const streamed=new Map();
- for(const {f,value,reason} of signals.values()){
-  const target=reason==='netflix'?streamed:weights;
-  for(const [k,n] of vector(f))target.set(k,(target.get(k)||0)+value*n)
- }
- const size=Math.sqrt(Array.from(streamed.values()).reduce((sum,n)=>sum+n*n,0)),scale=size?Math.min(1,10/size):0;
- for(const [k,n] of streamed)weights.set(k,(weights.get(k)||0)+n*scale);
+ const signals=tasteSignals(),weights=tasteWeights(signals,vector),choice=new Set(user.genres.map(norm));
  const people=user.people.map(personKey);
  const known=new Set([...user.like,...user.list,...Object.keys(user.seen),...Object.keys(user.resume)]
   .map(id=>by(Number(id))).filter(Boolean).map(titleKey));
@@ -773,12 +778,12 @@ function poster(f){
  const tick=user.list.includes(f.id)?'<span class="tick">'+icon('check')+'</span>':'';
  return btn('open-'+f.id,(f.art?artwork(f):posterInfo(f))+tick+progressBar(user.resume[f.id]),'poster filmPoster',f.title)
 }
-function rail(title,arr,card=poster,note=''){
+function rail(title,arr,card=poster,note='',action=''){
  arr=uniqueShows(arr);
  if(!arr.length)return '';
  const resume=card===resumeCard;
  const hint=resume?'<span class="watchHint"><kbd>OK</kbd> Fiche <kbd>'+icon('play')+'</kbd> Lecture directe</span>':note?'<span class="railNote">'+esc(note)+'</span>':'';
- return '<section'+(resume?' class="watchRow"':'')+'><div class="line"><h2>'+esc(title)+'</h2>'+hint+(arr.length>3?'<div class="pager">'+btn('prev',icon('prev'),'','Précédents')+btn('next',icon('next'),'','Suivants')+'</div>':'')+'</div><div class="rail" data-row aria-label="'+esc(title)+'">'+arr.map(card).join('')+'</div></section>'
+ return '<section'+(resume?' class="watchRow"':'')+'><div class="line"><h2>'+esc(title)+'</h2>'+hint+action+(arr.length>3?'<div class="pager">'+btn('prev',icon('prev'),'','Précédents')+btn('next',icon('next'),'','Suivants')+'</div>':'')+'</div><div class="rail" data-row aria-label="'+esc(title)+'">'+arr.map(card).join('')+'</div></section>'
 }
 function hero(){
  const a=features();if(!a.length)return '';slide%=a.length;const f=a[slide];
@@ -811,11 +816,12 @@ function recentRail(items){
 function home(){
  const resumed=continueWatching();
  const arr=visible(),shows=sortedSeries(arr.filter(f=>f.serial));
- const favs=myList();
+ // Sans clé, garder le trajet direct des reprises à la liste avant de proposer l’activation.
+ const favs=rail('Ma liste',myList()),recent=releasesRail();
  const filmsOnly=arr.filter(f=>!f.serial);
  return (hero()||'<div class="intro"><h1>Pour '+esc(user.name)+'</h1><p>'+countLabel(filmsOnly.length,'film')+' · '+countLabel(shows.length,'série')+' · '+countLabel(arr.length-filmsOnly.length,'épisode')+'</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
- rail('Reprendre la lecture',resumed,resumeCard)+rail('Ma liste',favs)+recentRail(arr)+
- adviceRails()+sagasRail()+releasesRail()+
+ rail('Reprendre la lecture',resumed,resumeCard)+(tmdbKey()?recent+favs:favs+recent)+recentRail(arr)+
+ adviceRails()+sagasRail()+
  rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shows.slice(0,36))
 }
 function filterButton(action,label,on,count){
@@ -1077,7 +1083,7 @@ function profiles(){
 let draftHideSeen=false,draftAutoNext=true,draftOptions=[],draftLanguages=[],languageColumn=0;
 function prefs(){
  draftHideSeen=user.hideSeen;draftAutoNext=user.autoNext;draft=user.genres.slice();draftLanguages=user.languages.slice();
- draftOptions=cleanGenres([...genres,...draft,'Coréen','Français','Western']).sort((a,b)=>a.localeCompare(b,'fr'));
+ draftOptions=cleanGenres([...genres,...draft,...Object.values(releaseGenres).map(localGenre),'Coréen','Français']).sort((a,b)=>a.localeCompare(b,'fr'));
  preferencePanel(0)
 }
 function preferencePanel(focus){
@@ -1186,7 +1192,7 @@ function connectionChanged(){
   if(focused&&note.hidden)focusEpisode()
  }
  if(!internet.online&&mode){
-  for(const rail of $$('.rail[aria-label="Nouveautés"]'))rail.closest('section').remove()
+  for(const rail of $$('.releaseStatus,.rail[aria-label="Nouveautés"]'))rail.closest('section').remove()
  }
  refreshHome()
 }
@@ -1305,7 +1311,8 @@ document.addEventListener('click',e=>{
  case 'restore':restoreTitles(i,b);break;
  case 'unhide':restoreTitles(null,b);break;
  case 'settings':settings();break;
- case 'tmdb':tmdbFrom=mode;tmdbPanel();break;
+ case 'retryreleases':releaseTry=0;refreshHome();break;
+ case 'releasetmdb':case 'tmdb':tmdbFrom=mode;tmdbPanel();break;
  case 'tmdbsave':saveTmdbKey();break;
  case 'tmdbforget':forgetTmdbKey();break;
  case 'language':chooseLanguage(i);break;
@@ -1425,6 +1432,15 @@ document.addEventListener('keydown',e=>{
   }
  }
  if(field&&(k===37||k===39))return;
+ // Le bouton des sorties peut être à l’autre bout de la ligne sur une grande TV.
+ if(!mode&&k===38&&el.closest('.rail')){
+  const action=el.closest('.rail').parentNode.querySelector('.releaseAction');
+  if(action){e.preventDefault();focusOn(action);return}
+ }
+ if(!mode&&k===40&&el.classList.contains('releaseAction')){
+  const first=el.closest('section').querySelector('.poster');
+  if(first){e.preventDefault();focusOn(first);return}
+ }
  // Dans un rayon, le voisin est connu sans mesurer toutes les cartes de la page.
  if((k===37||k===39)&&el.closest('.rail,.works,.team')){
   e.preventDefault();focusOn(k===39?el.nextElementSibling:el.previousElementSibling);return

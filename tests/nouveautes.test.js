@@ -30,7 +30,7 @@ const tmdb=(appels=[],liste=sorties)=>async page=>{
 const local=video('Already Here',{year:annee}),cache=video('Film Caché',{year:annee}),ancien=video('Film Nouveau',{year:1950});
 const films=[local,cache,ancien,...Array.from({length:6},(_,i)=>video('Autre '+i,{cast:i?'':'Anne Un'}))];
 const cas=(nom,options,fn)=>test(nom,async()=>{
- const page=await app.ouvrir(doc(films),{etat:etat({hide:[idTV(cache)]}),avant:options.avant});
+ const page=await app.ouvrir(doc(options.films||films),{etat:options.etat||etat({hide:[idTV(cache)]}),avant:options.avant});
  try{await fn(page);assert.deepEqual(page.erreurs,[])}finally{await page.context().close()}
 });
 const rayon=page=>page.locator('.rail[aria-label="Nouveautés"]');
@@ -92,17 +92,126 @@ cas('touche Lecture sur une nouveauté : un message, pas de lecture',{avant:tmdb
  assert.match(await page.textContent('#toast'),/n’est pas sur la Freebox/);
  assert.equal(await page.evaluate(()=>mode),'')
 });
-const sansCle=[];
-cas('sans clé TMDB : ni rayon ni demande',{avant:async page=>{await tmdb(sansCle)(page);await page.evaluate(()=>localStorage.removeItem('poloflix.tmdb'))}},async page=>{
- await page.waitForTimeout(300);
- assert.equal(await rayon(page).count(),0);
- assert.deepEqual(sansCle,[])
+const sansTmdb=async page=>{
+ page.demandes=[];
+ await tmdb(page.demandes)(page);
+ await page.evaluate(()=>localStorage.removeItem('poloflix.tmdb'))
+};
+const cartes=page=>rayon(page).locator('button').evaluateAll(list=>list.map(b=>b.dataset.a));
+cas('sans clé : seuls les films récents de la Freebox et l’activation à la télécommande',{avant:sansTmdb},async page=>{
+ await page.waitForSelector('[data-a="releasetmdb"]');
+ assert.deepEqual(await cartes(page),['open-'+idTV(local)]);
+ assert.match(await page.innerText('.railNote'),/Sur la Freebox/);
+ assert.deepEqual(page.demandes,[]);
+ await rayon(page).locator('button').first().focus();
+ await page.keyboard.press('ArrowUp');
+ assert.equal(await focus(page),'releasetmdb');
+ await page.keyboard.press('Enter');
+ assert.ok(await page.isVisible('#tmdb'));
+ await page.keyboard.press('Escape');
+ assert.equal(await focus(page),'releasetmdb')
 });
-cas('TMDB ne répond pas : l’accueil reste entier',{avant:async page=>{
- await page.evaluate(()=>localStorage.setItem('poloflix.tmdb','a'.repeat(32)));
- await page.route('https://api.themoviedb.org/**',r=>r.fulfill({status:500,headers:ouvert,json:{}}))
+cas('sans film récent : activation depuis l’accueil et affichage immédiat',{films:[ancien],avant:async page=>{
+ await sansTmdb(page);
+ await page.route('https://api.themoviedb.org/3/configuration?*',r=>r.fulfill({headers:ouvert,json:{}}))
 }},async page=>{
- await page.waitForTimeout(300);
- assert.equal(await rayon(page).count(),0);
- assert.ok(await page.locator('.rail').count()>0)
+ await page.click('[data-a="releasetmdb"]');
+ await page.fill('#tmdb','b'.repeat(32));
+ await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+ await attendreRayon(page);
+ assert.equal(await page.locator('.releaseAction,.releaseStatus').count(),0);
+ assert.equal(await page.evaluate(()=>mode),'');
+ assert.ok(await focus(page))
+});
+cas('TMDB indisponible : la Freebox reste utilisable et Réessayer relance la demande',{avant:async page=>{
+ await tmdb()(page);
+ await page.route('https://api.themoviedb.org/3/discover/movie?*',r=>r.fulfill({status:500,headers:ouvert,json:{}}),{times:1})
+}},async page=>{
+ await page.waitForSelector('[data-a="retryreleases"]');
+ assert.deepEqual(await cartes(page),['open-'+idTV(local)]);
+ await page.click('[data-a="retryreleases"]');await attendreRayon(page);
+ assert.equal(await page.locator('.releaseAction').count(),0)
+});
+cas('une clé refusée peut être remplacée directement depuis l’accueil',{avant:async page=>{
+ await tmdb()(page);
+ await page.route('https://api.themoviedb.org/3/discover/movie?*',r=>r.fulfill({status:401,headers:ouvert,json:{}}))
+}},async page=>{
+ await page.waitForSelector('[data-a="releasetmdb"]');
+ assert.match(await page.innerText('.railNote'),/refusée/);
+ await page.click('[data-a="releasetmdb"]');
+ assert.ok(await page.isVisible('#tmdb'))
+});
+
+const comedie=sortie(110,'Gag',{genre_ids:[35]}),action=sortie(111,'Course',{genre_ids:[28]});
+const profils=etat({genres:['Comédie'],list:[idTV(ancien)],resume:{[idTV(local)]:{d:3600,t:15,stamp:Date.now()}}});
+profils.users[1].genres=['Action'];
+const requetes=[];
+cas('un seul cache et un ordre différent dès le changement de profil',{etat:profils,avant:tmdb(requetes,[action,comedie])},async page=>{
+ await page.waitForSelector('[data-a="new-110"]');
+ assert.deepEqual(await page.locator('.rail').evaluateAll(l=>l.slice(0,3).map(e=>e.getAttribute('aria-label'))),['Reprendre la lecture','Nouveautés','Ma liste']);
+ assert.deepEqual(await cartes(page),['new-110','new-111']);
+ assert.match(await page.innerText('.railNote'),/pour Ana/);
+ await page.click('[data-a="profiles"]');await page.click('[data-a="user-1"]');
+ assert.deepEqual(await cartes(page),['new-111','new-110']);
+ assert.match(await page.innerText('.railNote'),/pour Bob/);
+ await page.reload();await page.waitForSelector('[data-a="new-111"]');
+ assert.deepEqual(await cartes(page),['new-111','new-110']);
+ await page.click('[data-a="profiles"]');await page.click('[data-a="user-2"]');
+ assert.match(await page.innerText('.railNote'),/populaires/);
+ assert.deepEqual(await cartes(page),['new-111','new-110']);
+ const liste=requetes.filter(u=>u.includes('/discover/movie'));
+ assert.equal(liste.length,1);
+ assert.doesNotMatch(liste[0],/Ana|Bob|genres|Com.die|Action|Already|192\.168/)
+});
+const reference=video('La seule comédie',{genres:['Comédie']});
+for(const [motif,signal] of [['un film aimé',{like:[idTV(reference)]}],['un film vu',{seen:{[idTV(reference)]:Date.now()}}],['ma liste',{list:[idTV(reference)]}]]){
+ cas('sans genre choisi, '+motif+' suffit à personnaliser les sorties',{
+  films:[reference],etat:etat(signal),avant:tmdb([],[action,comedie])
+ },async page=>{
+  await page.waitForSelector('[data-a="new-110"]');
+  assert.deepEqual(await cartes(page),['new-110','new-111'])
+ })
+}
+cas('un genre absent de la Freebox peut être choisi dans les préférences',{etat:etat(),avant:tmdb([],[action,comedie])},async page=>{
+ await page.waitForSelector('[data-a="new-110"]');
+ await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');
+ await page.click('.tastePanel .chip:has-text("Comédie")');
+ await page.click('[data-a="save"]');
+ assert.deepEqual(await cartes(page),['new-110','new-111'])
+});
+cas('recherche sur plusieurs pages, doublons, panne partielle et limite de 20 films',{
+ etat:etat({genres:['Comédie'],seen:{[idTV(local)]:true},hideSeen:true}),avant:async page=>{
+  await tmdb()(page);
+  await page.route('https://api.themoviedb.org/3/discover/movie?*',r=>{
+   const n=Number(new URL(r.request().url()).searchParams.get('page')||1);
+   const debut=[sorties[1],...Array.from({length:19},(_,i)=>sortie(200+i,'Course '+i,{genre_ids:[28]}))];
+   return r.fulfill({status:n===3?500:200,headers:ouvert,json:{total_pages:8,results:n===1?debut:[comedie,comedie,action]}})
+  })
+ }
+},async page=>{
+ await page.waitForSelector('[data-a="new-110"]');
+ const l=await cartes(page);
+ assert.equal(l.length,20);assert.equal(new Set(l).size,20);
+ assert.equal(l[0],'new-110');
+ assert.ok(!l.includes('open-'+idTV(local))&&!l.includes('new-102'))
+});
+
+cas('sans clé, le classement local dépend du profil et de l’année du film', {
+ films:[ancien,video('Gags',{year:annee-1,genres:['Comédie']}),video('Course',{year:annee,genres:['Action']}),video('Futur',{year:annee+1})],
+ etat:profils,avant:sansTmdb
+},async page=>{
+ await page.waitForSelector('[data-a="releasetmdb"]');
+ const noms=()=>rayon(page).locator('button').evaluateAll(l=>l.map(b=>b.getAttribute('aria-label')));
+ assert.deepEqual(await noms(),['Gags','Course']);
+ await page.click('[data-a="profiles"]');await page.click('[data-a="user-1"]');
+ assert.deepEqual(await noms(),['Course','Gags']);
+ assert.deepEqual(page.demandes,[])
+});
+const dateSortie=jours=>new Date(Date.now()-jours*864e5).toISOString().slice(0,10);
+cas('à genres identiques, une sortie de la semaine remonte devant un film du mois dernier',{
+ etat:etat({genres:['Comédie']}),avant:tmdb([],[
+  {...comedie,release_date:dateSortie(40)},sortie(115,'Rires',{genre_ids:[35],release_date:dateSortie(1)})])
+},async page=>{
+ await page.waitForSelector('[data-a="new-115"]');
+ assert.deepEqual(await cartes(page),['new-115','new-110'])
 });

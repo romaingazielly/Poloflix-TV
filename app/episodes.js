@@ -225,7 +225,7 @@ async function saveTmdbKey(){
   await askTMDB('configuration',key);
   localStorage.setItem(tmdbSlot,key);
   previewLoads.clear();teamLoads.clear();completeSheets();if(show)loadTeam(seriesSheet(shownEpisodes()));
-  loadReleases();loadSagas();
+  releaseTry=0;loadReleases();loadSagas();refreshHome();
   if(state.isConnected)back();
   notify('TMDB activé')
  }catch(e){
