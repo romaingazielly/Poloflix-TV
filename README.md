@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.29
+# Poloflix TV 0.9.30
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
@@ -294,6 +294,8 @@ La taille et le fond sont gardés pour le profil. Le décalage est gardé pour l
 La TV essaie le lecteur Samsung AVPlay. Si celui-ci est indisponible, Poloflix peut lire les pistes d’un MKV grâce au service MKV de TizenBrew ou de Poloflix Local. Le traitement local ne modifie aucun fichier. La mention « MKV » et le nombre de pistes apparaissent au bas du menu si le service a reconnu le fichier. Le changement audio peut nécessiter un bref rechargement à la même position. Si la TV ne lit pas la nouvelle piste (DTS ou TrueHD par exemple), Poloflix revient à la précédente après 12 secondes et l’indique au bas du menu. Il ne convertit pas les codecs audio et vidéo.
 
 Pour démarrer plus vite, ce service est lancé peu après l’ouverture de Poloflix, et l’en-tête d’un fichier MKV est lu dès l’ouverture de sa fiche. Pendant la lecture, le catalogue derrière la vidéo n’est plus dessiné et la barre du lecteur n’est mise à jour que lorsqu’elle est visible. Après une longue pause ou une coupure de la Freebox, le service reprend le fichier à l’endroit où il s’était arrêté.
+
+Si l’image se fige pendant un MKV, « Chargement… » s’affiche après une seconde et demie. Au bout de dix secondes, ou plus tôt si le flux est coupé ou si le service ne répond plus, Poloflix rouvre le fichier et reprend au même endroit, avec les mêmes pistes. Si la Freebox est injoignable, il réessaie jusqu’à son retour. Le bas du menu « Audio et sous-titres » indique la dernière reprise et sa cause : « image figée », « flux coupé » ou « service arrêté ». Si le service ne redémarre pas, ou après des échecs répétés au même endroit, la vidéo d’origine prend le relais avec les seules pistes reconnues par le navigateur.
 
 Le service lit les sous-titres texte intégrés aux fichiers MKV (UTF-8, ASS, SSA et WebVTT). Les effets de style, les pistes graphiques comme PGS et VobSub et les fichiers de sous-titres séparés ne sont pas pris en charge par ce service. La compatibilité dépend du fichier, de la prise en charge des requêtes partielles sur la Freebox et du décodeur de la TV. Si le service ne peut pas lire le fichier, le lecteur du navigateur prend le relais avec les seules pistes qu’il détecte.
 
