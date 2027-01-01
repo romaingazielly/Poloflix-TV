@@ -106,7 +106,7 @@ window.lecteur=(()=>{
   // Les anciennes pistes natives ne doivent pas doubler notre texte.
   Array.from(v.textTracks||[]).forEach(t=>{if(['subtitles','captions'].includes(t.kind))t.mode='disabled'})
  }
- function playMKV(s,index,position,paused){
+ function playMKV(s,index,position,paused,status='Changement de piste audio…'){
   const v=s.video,turn=s.turn=(s.turn||0)+1;
   const target=bridge+'/film/'+s.mkv.key+'/'+index+'.mkv';
   const current=()=>s===session&&s.mkv&&s.turn===turn;
@@ -118,18 +118,18 @@ window.lecteur=(()=>{
     if(!current())return;
     clearTimeout(s.loadLimit);s.goodAudio=index;hideNativeText(v);ready(s)
    };
-   v.onerror=()=>{if(current())s.direct()};
+   v.onerror=()=>{if(!current())return;if(s.ready)revive(s,'flux coupé');else s.direct()};
    v.src=target;v.play().catch(()=>{});
    return
   }
   // Libérer le décodeur, relancer la vidéo comme à l'ouverture, puis revenir
   // à la position une fois les images en route.
   s.swap={position,paused};clearCaption(s);
-  $('.playStatus').textContent='Changement de piste audio…';
+  $('.playStatus').textContent=status;
   function failed(){
    if(!current())return;
    const swap=s.swap;
-   if(index===s.goodAudio){s.direct();return}
+   if(index===s.goodAudio){revive(s,'flux coupé');return}
    const row=s.rows[0].find(t=>t.index===index),pair=user.pistes[s.key];
    if(pair&&pair[0]===index){pair[0]=null;save()}
    s.pick[0]=s.goodAudio;followAudio(s);markSelected(s);
@@ -162,6 +162,59 @@ window.lecteur=(()=>{
    };
    v.src=target;v.play().catch(()=>{})
   },250)
+ }
+ // Flux perdu en pleine lecture (Freebox injoignable, service arrêté, image figée) : rouvrir le fichier
+ // et revenir au même endroit, avec les mêmes pistes. Tant que la Freebox ne répond pas, l'essai est répété.
+ // La vidéo d'origine, sans les pistes du service, ne sert que si le service ne démarre plus
+ // ou si la lecture échoue quatre fois au même endroit.
+ async function revive(s,why){
+  if(s!==session||!s.mkv||s.rescue)return;
+  const v=s.video,{position,paused}=s.swap||{position:s.currentTime,paused:s.paused};
+  const again=s.lost&&Math.abs(s.lost.position-position)<5;
+  s.lost={position,count:again?s.lost.count+1:1};
+  if(s.lost.count>3){s.direct();return}
+  s.failure='Reprise à '+clock(position)+' ('+why+')';
+  s.rescue=true;s.still=0;s.swap={position,paused};s.turn++;
+  clearTimeout(s.loadLimit);clearTimeout(s.restart);
+  v.onerror=v.onloadedmetadata=v.ontimeupdate=null;v.pause();
+  const status='Connexion à la Freebox perdue. Reprise automatique…';
+  $('.playStatus').textContent=status;
+  for(let turn=1,absent=0;s===session;turn++){
+   let started=false;
+   try{
+    await window.poloMKV();started=true;
+    if(s!==session)return;
+    const data=await openMKV(s.src,()=>s!==session);
+    if(s!==session){mkRequest('fermer/'+data.key).catch(()=>{});return}
+    s.mkv=data;s.rescue=false;
+    playMKV(s,s.audioNo,s.swap.position,s.swap.paused,status);
+    return
+   }catch(e){
+    if(s!==session)return;
+    if(!started&&++absent>1){s.rescue=false;s.direct();return}
+   }
+   await new Promise(ok=>setTimeout(ok,Math.min(5000,turn*1000)))
+  }
+ }
+ // Toutes les demi-secondes : si l'image n'avance plus, le dire, puis rouvrir le flux après dix secondes.
+ // Un déplacement peut demander plus de temps au disque.
+ function watch(s){
+  if(!s.mkv)return;
+  const v=s.video;
+  if(!s.paused&&!v.ended&&s.duration-s.currentTime>2&&s.currentTime===s.lastTime){
+   s.still=(s.still||0)+1;
+   if(s.still===3)$('.playStatus').textContent='Chargement…';
+   // Le service ne répond plus ou ne suit plus ce fichier : inutile d'attendre.
+   if(s.still===4){
+    const key=s.mkv.key;
+    mkRequest('texte/'+key+'/0/0').catch(()=>{if(s.still>=4&&s.mkv&&s.mkv.key===key)revive(s,'service arrêté')})
+   }
+   if(s.still>=(v.seeking?30:20))revive(s,'image figée');
+   return
+  }
+  s.lastTime=s.currentTime;
+  if(s.still>=3)$('.playStatus').textContent='';
+  s.still=0
  }
  async function tryMKV(s,src){
   if(!window.poloMKV||!container(s.f,src))return false;
@@ -424,7 +477,8 @@ window.lecteur=(()=>{
  function apply(s,col,index,retry=false){
   if(!s.rows[col].some(t=>t.index===index))return false;
   if(s.mkv){
-   if(col===0&&s.audioNo!==index){
+   if(col===0&&s.rescue)s.audioNo=index;
+   else if(col===0&&s.audioNo!==index){
     const swap=s.swap||{position:s.video.currentTime,paused:s.video.paused};
     playMKV(s,index,swap.position,swap.paused)
    }
@@ -624,7 +678,7 @@ window.lecteur=(()=>{
    if(s.replay&&!s.seeking&&s.currentTime>=s.replay.until)endReplay(s);
    s.paused=s.av?s.av.getState()!=='PLAYING':s.video.paused;
    if(!s.asleep)draw(s);
-   offer(s);
+   offer(s);watch(s);
    if(!s.paused&&!s.seeking&&Date.now()-s.saved>5000){remember(s);s.saved=Date.now()}
   }catch(e){}
  }
