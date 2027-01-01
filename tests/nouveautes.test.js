@@ -347,8 +347,12 @@ cas('une ancienne liste acquiert les langues originales sans attendre le lendema
   for(const film of saved.films)delete film.originalLanguage;
   await PoloRecord('nouveautes',saved)
  });
- await page.reload();
- await page.waitForFunction(()=>!releaseLoad&&releaseList.some(f=>f.originalLanguage==='fr'));
+ // Les scripts du catalogue peuvent arriver après le chargement de la page.
+ await Promise.all([
+  page.waitForResponse(r=>r.url().includes('/discover/movie?')&&r.ok()),
+  page.reload()
+ ]);
+ await page.waitForSelector('.rail[aria-label="Nouveautés"] > [data-a="new-202"]:first-child');
  assert.deepEqual(await cartes(page),['new-202','new-201'])
 });
 cas('une fiche locale et la sortie associée contribuent toutes les deux aux exclusions',{
