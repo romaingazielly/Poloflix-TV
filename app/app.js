@@ -1243,7 +1243,7 @@ function preferencePanel(focus){
  modal('prefs','<div class="settingsTitle">'+avatar(user,state.who)+'<h1>'+esc(user.name)+'</h1>'+
   btn('cinemaprefs',icon('tune')+'Nouveautés cinéma','btn cinemaSetup')+'</div>'+
   '<div class="languageRow" data-row>'+buttons+'</div>'+
-  '<p class="muted">Si une piste manque, la TV garde son audio ou lit la vidéo sans sous-titres.</p>'+
+  '<p class="muted">Piste absente : la TV garde son audio. Son dans une autre langue : elle le sous-titre dans la tienne.</p>'+
   '<div class="prefChecks" data-row>'+option('hideSeen','Masquer les films vus',draftHideSeen)+
   option('autoNext','Lecture automatique de l’épisode suivant',draftAutoNext)+
   option('replaySubs','Sous-titres quelques secondes après un retour en arrière',draftReplaySubs)+'</div>'+

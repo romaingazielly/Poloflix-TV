@@ -249,6 +249,9 @@ if(require.main===module)(async()=>{
   await page.click('.tracks [data-col="0"]:not([aria-checked="true"])');
   await page.waitForFunction(()=>!document.querySelector('.playStatus').textContent,null,{timeout:20000});
   console.log('après changement audio',await etatLecteur());
+  // Son anglais, profil sans réglage de langue : les sous-titres français arrivent seuls.
+  await page.waitForFunction(()=>/^Sous-titre français/.test(document.querySelector('.player .subtitles').textContent),null,{timeout:20000});
+  console.log('sous-titres automatiques',await etatLecteur());
   await page.click('.languages');await page.click('.tracks [data-col="1"][data-index="4"]');
   await page.evaluate(()=>{document.querySelector('.player video').currentTime=62});
   await page.waitForFunction(()=>document.querySelector('.player .subtitles').textContent,null,{timeout:20000});
