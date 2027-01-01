@@ -16,13 +16,21 @@ const fiche={runtime:132,production_countries:[{iso_3166_1:'FR'}],original_langu
  credits:{crew:[{id:5,name:'Jeanne Réal',job:'Director',profile_path:'/jr.jpg'},{id:6,name:'Eva Plume',job:'Screenplay'}],
   cast:[{id:7,name:'Anne Un',character:'Léa',profile_path:'/au.jpg'},{id:8,name:'Paul Deux',character:'Tom'}]}};
 // Répond à la place de TMDB et note les adresses demandées.
-const tmdb=(appels=[],liste=sorties)=>async page=>{
+// Plateformes en France : Netflix, sa variante avec publicité et Canal+, en abonnement.
+// Prime Video, Disney+, la location et l'achat (Canal VOD, Amazon Video…) ne sont pas proposés. Une offre américaine ne compte pas.
+const offre=(provider_id,provider_name)=>({provider_id,provider_name,logo_path:'/logo'+provider_id+'.jpg'});
+const plateformes={results:{US:{flatrate:[offre(119,'Amazon Prime Video')]},
+ FR:{link:'https://www.themoviedb.org/movie/101/watch',rent:[offre(9999,'Vidéo Club'),offre(2,'Apple TV Store'),offre(58,'Canal VOD'),offre(10,'Amazon Video')],
+  buy:[offre(2,'Apple TV Store'),offre(10,'Amazon Video')],flatrate:[offre(337,'Disney Plus'),offre(8,'Netflix'),offre(1796,'Netflix Standard with Ads'),offre(119,'Amazon Prime Video'),offre(381,'Canal+')]}}};
+// film : la sortie qui a ces plateformes.
+const tmdb=(appels=[],liste=sorties,offres=null,film=101)=>async page=>{
  await page.evaluate(()=>localStorage.setItem('poloflix.tmdb','a'.repeat(32)));
  await page.route('https://image.tmdb.org/**',r=>r.fulfill({contentType:'image/png',body:pixel}));
  await page.route('https://api.themoviedb.org/**',r=>{
   const url=new URL(r.request().url());appels.push(url.pathname+url.search);
   if(url.pathname==='/3/discover/movie')return r.fulfill({headers:ouvert,json:{results:liste}});
-  if(/^\/3\/movie\/\d+$/.test(url.pathname))return r.fulfill({headers:ouvert,json:fiche});
+  if(offres&&url.pathname==='/3/movie/'+film+'/watch/providers')return r.fulfill({headers:ouvert,json:offres});
+  if(/^\/3\/movie\/\d+$/.test(url.pathname))return r.fulfill({headers:ouvert,json:offres&&url.pathname.endsWith('/'+film)?{...fiche,'watch/providers':offres}:fiche});
   if(/^\/3\/person\/\d+$/.test(url.pathname))return r.fulfill({headers:ouvert,json:{biography:'Anne Un est une actrice.',birthday:'1980-02-03'}});
   return r.fulfill({status:404,headers:ouvert,json:{}})
  })
@@ -57,12 +65,12 @@ cas('accueil : les sorties populaires, et le film déjà sur la Freebox avec sa 
 });
 cas('fiche d’une nouveauté : lecture grisée, équipe et durée',{avant:tmdb()},async page=>{
  await attendreRayon(page);
- await page.focus('[data-a="new-101"]');
+ await page.focus('.rail [data-a="new-101"]');
  await page.keyboard.press('Enter');
  assert.equal(await focus(page),'play');
  const lecture=page.locator('.filmPanel [data-a="play"]');
  assert.equal(await lecture.getAttribute('aria-disabled'),'true');
- assert.equal(await page.innerText('.absentNote'),'Pas sur la Freebox');
+ assert.equal(await page.innerText('.filmPanel .absentNote'),'Pas sur la Freebox');
  assert.equal(await page.locator('.filmPanel .actions button').count(),1,'ni liste, ni J’aime, ni masquage');
  assert.match(await page.innerText('.filmType'),/nouveauté/i);
  assert.match(await page.innerText('.plot'),/Résumé de Film Nouveau/);
@@ -87,7 +95,7 @@ cas('fiche d’une nouveauté : lecture grisée, équipe et durée',{avant:tmdb(
 });
 cas('touche Lecture sur une nouveauté : un message, pas de lecture',{avant:tmdb()},async page=>{
  await attendreRayon(page);
- await page.focus('[data-a="new-101"]');
+ await page.focus('.rail [data-a="new-101"]');
  await page.evaluate(()=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{keyCode:415,bubbles:true})));
  assert.match(await page.textContent('#toast'),/n’est pas sur la Freebox/);
  assert.equal(await page.evaluate(()=>mode),'')
@@ -194,6 +202,185 @@ cas('recherche sur plusieurs pages, doublons, panne partielle et limite de 20 fi
  assert.equal(l.length,20);assert.equal(new Set(l).size,20);
  assert.equal(l[0],'new-110');
  assert.ok(!l.includes('open-'+idTV(local))&&!l.includes('new-102'))
+});
+// Une plateforme propose le film en France : son logo sur la carte, un bouton sur la fiche.
+const vus=[];
+cas('nouveauté sur une plateforme : logos sur la carte, boutons sur la fiche',{avant:tmdb(vus,sorties,plateformes)},async page=>{
+ await attendreRayon(page);
+ const carte=rayon(page).locator('[data-a="new-101"]');
+ // La variante avec publicité ne fait pas de doublon. Ni Prime Video, ni Canal VOD, ni aucune location.
+ assert.match(await carte.getAttribute('aria-label'),/Film Nouveau · Sur Netflix, Canal\+$/);
+ assert.deepEqual(await carte.locator('.offerBadges img').evaluateAll(l=>l.map(i=>new URL(i.src).pathname.split('/').pop())),['logo8.jpg','logo381.jpg']);
+ assert.equal(await rayon(page).locator('.offerBadges img').count(),2,'les autres films n’ont pas de plateforme');
+ assert.equal(vus.filter(u=>/^\/3\/movie\/\d+\/watch\/providers/.test(u)).length,3,'une demande par film de la liste');
+ assert.ok(vus.filter(u=>/watch\/providers/.test(u)).every(u=>!/192\.168|\.mkv|Ana|Autre|Already/.test(u)),"la demande des plateformes ne dit rien du catalogue ni du profil");
+ await carte.focus();
+ await page.keyboard.press('Enter');
+ assert.equal(await focus(page),'offer-0');
+ assert.deepEqual(await page.locator('.filmPanel .actions button').evaluateAll(l=>l.map(b=>b.getAttribute('aria-label'))),
+  ['Voir sur Netflix','Voir sur Canal+']);
+ assert.deepEqual(await page.locator('.filmPanel .offer').allInnerTexts(),['Voir sur Netflix','Voir sur Canal+']);
+ assert.equal(await page.locator('.filmPanel [data-a="play"]').count(),0,'plus de lecture grisée');
+ assert.equal(await page.innerText('.filmPanel .absentNote'),'Pas sur la Freebox');
+ await page.waitForSelector('.personTile[data-who="Jeanne Réal"]');
+ assert.match(await page.innerText('.specs'),/Disponible sur\s+Netflix, Canal\+ \(source : JustWatch\)/);
+ assert.ok(vus.some(u=>/^\/3\/movie\/101\?append_to_response=credits,watch\/providers/.test(u)),'les plateformes arrivent avec la fiche, sans autre demande');
+ // Les plateformes n'ont pas bougé : la sélection reste où elle est.
+ assert.equal(await focus(page),'offer-0');
+ await page.keyboard.press('ArrowRight');
+ assert.equal(await focus(page),'offer-1');
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.who),'Jeanne Réal');
+ await page.keyboard.press('ArrowUp');
+ assert.equal(await focus(page),'offer-0');
+ // Sur l'ordinateur, sans l'adresse du film chez Netflix, rien à ouvrir : un message.
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>/Netflix s’ouvre depuis la TV/.test(document.querySelector('#toast').textContent));
+ await page.keyboard.press('Escape');
+ assert.equal(await focus(page),'new-101')
+});
+// Fausse TV Samsung : les applis installées sont données par leur nom, les ouvertures sont notées.
+const tv=(...noms)=>async page=>{
+ await page.addInitScript(noms=>{
+  const applis=noms.map(name=>({id:'tv.'+name.toLowerCase().replace(/\W/g,''),name})),ici=applis.map(a=>a.id);
+  window.lancements=[];
+  window.tizen={ApplicationControl:function(operation,uri,mime,category,data){Object.assign(this,{operation,data})},
+   ApplicationControlData:function(key,value){Object.assign(this,{key,value})},
+   application:{
+    getAppsInfo:ok=>setTimeout(()=>ok([{id:'tv.reglages',name:'Réglages'},...applis])),
+    launch(id,ok,echec){if(ici.includes(id)){lancements.push({id});ok()}else echec({name:'NotFoundError'})},
+    launchAppControl(c,id,ok,echec){if(ici.includes(id)){lancements.push({id,operation:c.operation,cle:c.data[0].key,valeur:c.data[0].value[0]});ok()}else echec({name:'NotFoundError'})}
+   }}
+ },noms)
+};
+// Répond à la place de JustWatch : l'adresse du film chez chaque plateforme. Un homonyme est cité avant lui,
+// et seule la page d'abonnement d'une plateforme compte, pas celle de sa boutique.
+const chez=(monetizationType,standardWebURL)=>({monetizationType,standardWebURL});
+const gti='amzn1.dv.gti.0a1b2c3d-1111-2222-3333-444455556666';
+const adresses=[chez('BUY','https://app.primevideo.com/detail?gti='+gti),chez('RENT','https://www.canalplus.com/cinema/film-nouveau/h/321_40099'),
+ chez('CINEMA','https://www.mk2.com/film/film-nouveau'),chez('RENT','https://exemple.invalid/https://www.netflix.com/title/11111111'),
+ chez('FLATRATE','http://www.netflix.com/title/81234567'),chez('FLATRATE','https://www.canalplus.com/cinema/film-nouveau/h/321_50001')];
+const justwatch=(demandes,film,offers=adresses)=>page=>page.route('https://apis.justwatch.com/graphql',r=>{
+ demandes.push(r.request().postDataJSON());
+ const titre=(tmdbId,offers)=>({node:{content:{externalIds:{tmdbId:String(tmdbId)}},offers}});
+ return r.fulfill({headers:ouvert,json:{data:{popularTitles:{edges:[titre(7,[chez('FLATRATE','https://www.netflix.com/title/99999999')]),...(film?[titre(film,offers)]:[])]}}}})
+});
+const lancements=page=>page.evaluate(()=>window.lancements);
+const relance='http://samsung.com/appcontrol/operation/eden_resume',savoir=[];
+cas('sur la TV : OK ouvre l’appli de la plateforme, à la page du film quand elle est connue',{avant:async page=>{
+ await tmdb([],sorties,plateformes)(page);await tv('Netflix','CANAL+')(page);await justwatch(savoir,101)(page)
+}},async page=>{
+ await attendreRayon(page);
+ await page.focus('.rail [data-a="new-101"]');
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.personTile[data-who="Jeanne Réal"]');
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>window.lancements.length===1);
+ assert.deepEqual(await lancements(page),[{id:'tv.netflix',operation:relance,cle:'PAYLOAD',
+  valeur:'{"values":"m=https://www.netflix.com/title/81234567&source_type=4"}'}]);
+ // JustWatch ne reçoit que le titre de la sortie, une seule fois : ni clé TMDB, ni profil, ni catalogue.
+ assert.equal(savoir.length,1);
+ assert.deepEqual(savoir[0].variables,{c:'FR',l:'fr',f:{searchQuery:'Film Nouveau',objectTypes:['MOVIE']}});
+ assert.doesNotMatch(JSON.stringify(savoir),/a{32}|Ana|Autre|Already|192\.168|\.mkv/);
+ // Canal+ : son appli ne sait ouvrir que son accueil.
+ await page.click('[data-a="offer-1"]');
+ await page.waitForFunction(()=>window.lancements.length===2);
+ assert.deepEqual((await lancements(page))[1],{id:'tv.canal'});
+ assert.equal(savoir.length,1);
+ assert.equal(await page.evaluate(()=>mode),'detail')
+});
+cas('sur la TV : la touche Lecture d’une carte ouvre la première plateforme, à l’accueil si JustWatch ne connaît pas le film',{avant:async page=>{
+ await tmdb([],sorties,plateformes)(page);await tv('Netflix')(page);await justwatch([],0)(page)
+}},async page=>{
+ await attendreRayon(page);
+ await page.focus('.rail [data-a="new-101"]');
+ await page.evaluate(()=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{keyCode:415,bubbles:true})));
+ await page.waitForFunction(()=>window.lancements.length===1);
+ assert.deepEqual(await lancements(page),[{id:'tv.netflix'}]);
+ assert.equal(await page.evaluate(()=>mode),'');
+ // Une appli absente de la TV : un message, rien ne s'ouvre.
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.filmPanel .offer');
+ await page.click('[data-a="offer-1"]');
+ await page.waitForFunction(()=>/Canal\+ n’est pas installée/.test(document.querySelector('#toast').textContent));
+ assert.equal((await lancements(page)).length,1);
+ assert.equal(await page.evaluate(()=>mode),'detail')
+});
+// Sur un ordinateur, la page du film chez la plateforme s'ouvre dans un nouvel onglet.
+const onglets=page=>page.addInitScript(()=>{window.onglets=[];window.open=(...a)=>{window.onglets.push(a.slice(0,2));return null}});
+cas('sur l’ordinateur : « Voir sur … » ouvre la page du film chez la plateforme',{avant:async page=>{
+ await tmdb([],sorties,plateformes)(page);await justwatch([],101)(page);await onglets(page)
+}},async page=>{
+ await attendreRayon(page);
+ await page.focus('.rail [data-a="new-101"]');
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.personTile[data-who="Jeanne Réal"]');
+ for(const i of [0,1])await page.click('[data-a="offer-'+i+'"]');
+ await page.waitForFunction(()=>window.onglets.length===2);
+ // La page de l'abonnement chez chaque plateforme, jamais celle de la boutique de location.
+ assert.deepEqual(await page.evaluate(()=>window.onglets),[['https://www.netflix.com/title/81234567','_blank'],
+  ['https://www.canalplus.com/cinema/film-nouveau/h/321_50001','_blank']]);
+ assert.match(await page.textContent('#toast'),/Ouverture de Canal\+/)
+});
+// « Déjà Là » est une sortie et un film de la Freebox : sa lecture reste, ses plateformes la suivent.
+const ailleurs=[];
+cas('nouveauté présente sur la Freebox : « Voir sur … » à côté de la lecture',{avant:async page=>{
+ await tmdb([],sorties,plateformes,102)(page);await justwatch(ailleurs,102)(page);await onglets(page)
+}},async page=>{
+ await attendreRayon(page);
+ const carte=rayon(page).locator('[data-a="open-'+idTV(local)+'"]');
+ await page.waitForFunction(()=>twins.size===1&&filmOffers([...twins.values()][0]).length===2);
+ await carte.focus();
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.filmPanel .offer');
+ assert.equal(await focus(page),'play');
+ assert.equal(await page.locator('.filmPanel [data-a="play"]').getAttribute('aria-disabled'),null);
+ assert.deepEqual(await page.locator('.filmPanel .actions button').evaluateAll(l=>l.slice(0,3).map(b=>b.getAttribute('aria-label')||b.innerText.trim())),
+  ['Lecture','Voir sur Netflix','Voir sur Canal+']);
+ assert.equal(await page.locator('.filmPanel .absentNote').count(),0);
+ assert.match(await page.innerText('.specs'),/Disponible sur\s+Netflix, Canal\+ \(source : JustWatch\)/);
+ await page.keyboard.press('ArrowRight');
+ assert.equal(await focus(page),'offer-0');
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>window.onglets.length===1);
+ assert.deepEqual(await page.evaluate(()=>window.onglets[0]),['https://www.netflix.com/title/81234567','_blank']);
+ assert.equal(await page.evaluate(()=>mode),'detail');
+ // Seul le titre de la sortie est envoyé, pas le nom du fichier.
+ assert.equal(ailleurs.length,1);
+ assert.equal(ailleurs[0].variables.f.searchQuery,'Déjà Là');
+ assert.doesNotMatch(JSON.stringify(ailleurs),/a{32}|Ana|Autre|Already|192\.168|\.mkv/);
+ // Un film de la Freebox qui n'est pas une sortie n'a pas ces boutons.
+ await page.keyboard.press('Escape');
+ await page.evaluate(n=>details(by(n)),idTV(ancien));
+ assert.equal(await page.locator('.filmPanel .offer').count(),0)
+});
+// Les plateformes ne sont connues qu'à l'ouverture de la fiche, comme pour un film absent d'une saga.
+cas('plateformes arrivées après l’ouverture de la fiche : elles remplacent la lecture grisée',{avant:async page=>{
+ await tmdb([],sorties,plateformes)(page);
+ await page.route('https://api.themoviedb.org/3/movie/*/watch/providers*',r=>r.fulfill({status:500,headers:ouvert,json:{}}))
+}},async page=>{
+ await attendreRayon(page);
+ assert.match(await rayon(page).locator('[data-a="new-101"]').getAttribute('aria-label'),/Pas sur la Freebox/);
+ await page.focus('.rail [data-a="new-101"]');
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.filmPanel .offer');
+ assert.equal(await focus(page),'offer-0');
+ assert.equal(await page.locator('.filmPanel [data-a="play"]').count(),0);
+ assert.equal(await page.locator('.filmPanel .actions button').count(),2)
+});
+// Une version précédente proposait aussi la location chez Canal VOD et Prime Video.
+cas('une liste gardée avec Canal VOD et Prime Video : ces logos disparaissent sans attendre le lendemain',{avant:tmdb([],sorties,plateformes)},async page=>{
+ await attendreRayon(page);
+ await page.evaluate(async()=>{
+  const saved=await PoloRecord('nouveautes'),logo=n=>'https://image.tmdb.org/t/p/w92/logo'+n+'.jpg';
+  saved.films.find(f=>f.tmdb===101).offers=[{key:'netflix',name:'Netflix',logo:logo(8),kind:''},
+   {key:'canal',name:'Canal+',logo:logo(58),kind:'Location'},{key:'prime',name:'Prime Video',logo:logo(10),kind:'Location'}];
+  await PoloRecord('nouveautes',saved)
+ });
+ await page.reload();await attendreRayon(page);
+ const carte=rayon(page).locator('[data-a="new-101"]');
+ assert.match(await carte.getAttribute('aria-label'),/Film Nouveau · Sur Netflix$/);
+ assert.deepEqual(await carte.locator('.offerBadges img').evaluateAll(l=>l.map(i=>new URL(i.src).pathname.split('/').pop())),['logo8.jpg'])
 });
 
 cas('sans clé, le classement local dépend du profil et de l’année du film', {
@@ -302,7 +489,7 @@ cas('télécommande : régler les quatre critères, sauvegarder et retrouver les
  await optionsCinema(page);
  await touchesCinema(page,'ArrowRight','ArrowDown','Enter','ArrowLeft');
  assert.equal(await focus(page),'cinematab-0');
- await touchesCinema(page,'ArrowDown','ArrowDown','ArrowRight');
+ await touchesCinema(page,'ArrowDown','ArrowRight');
  const index=await page.locator('.cinemaChoice').evaluateAll(l=>l.findIndex(el=>el.textContent==='Horreur'));
  for(let i=0;i<Math.floor(index/3);i++)await page.keyboard.press('ArrowDown');
  for(let i=0;i<index%3;i++)await page.keyboard.press('ArrowRight');
@@ -369,17 +556,141 @@ cas('sans genres cochés, une personnalité préférée départage les sorties m
  await page.waitForSelector('[data-a="new-111"]');
  assert.deepEqual(await cartes(page),['open-'+idTV(video('Gag')),'new-111'])
 });
-cas('les genres modifiés dans le panneau cinéma sont aussi ceux du profil',{
+cas('les genres préférés se règlent dans les préférences du profil, plus dans le panneau cinéma',{
  etat:etat({cinema:{excluded:42,minimum:'invalide',languages:[null,'Klingon'],discovery:'ancienne'}}),
  avant:tmdb([],[action,comedie])
 },async page=>{
  await page.waitForSelector('[data-a="new-111"]');
  assert.deepEqual(await page.evaluate(()=>user.cinema),{excluded:[],minimum:0,languages:[],discovery:'first'});
- await optionsCinema(page);
- await page.click('[data-a="cinematab-1"]');
- await page.click('.cinemaChoice:has-text("Comédie")');
+ await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');
+ await page.click('.tastePanel .chip:has-text("Comédie")');
+ await page.click('[data-a="cinemaprefs"]');
+ assert.deepEqual(await page.locator('.cinemaTab > span').evaluateAll(l=>l.map(el=>el.firstChild.textContent)),
+  ['Découvertes','Genres à exclure','Langues originales','Note minimale']);
+ // Le genre coché juste avant, pas encore enregistré, active déjà « Découvertes ».
+ assert.doesNotMatch(await page.innerText('#cinemaHint'),/Choisis tes genres/);
  await page.click('[data-a="cinemasave"]');
  assert.deepEqual(await cartes(page),['new-110','new-111']);
+ assert.deepEqual(await page.evaluate(()=>user.genres),['Comédie']);
  await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');
  assert.deepEqual(await page.locator('.tastePanel .chip.on').allTextContents(),['Comédie'])
+});
+
+// ——— La une de l'accueil suit le rayon « Nouveautés » ———
+const unes=[sortie(501,'Premier Film'),sortie(502,'Second Film'),sortie(102,'Déjà Là',{original_title:'Already Here'})];
+const titreUne=(page,titre)=>page.waitForFunction(t=>document.querySelector('.hero h1').textContent===t,titre);
+const une=page=>page.evaluate(()=>({titre:document.querySelector('.hero h1').textContent,
+ boutons:Array.from(document.querySelectorAll('.hero button')).map(b=>b.dataset.a),ici:!!document.activeElement.closest('.hero')}));
+const surCarte=page=>page.evaluate(()=>!!document.activeElement.closest('.rail[aria-label="Nouveautés"]')&&document.activeElement.dataset.a);
+cas('à la une : le film du rayon « Nouveautés », puis celui que la télécommande y sélectionne',{avant:async page=>{
+ await tmdb([],unes,plateformes,501)(page);await justwatch([],501)(page);await onglets(page)
+}},async page=>{
+ await page.waitForSelector('.rail [data-a="new-501"]');
+ await page.focus('.hero button');
+ // Le premier film du rayon, avec ses plateformes et sa fiche. Plus de points : le rayon sert de sommaire.
+ const premier={titre:'Premier Film',boutons:['heroffer-0','heroffer-1','new-501'],ici:true};
+ assert.deepEqual(await une(page),premier);
+ assert.equal(await page.locator('.hero .dot').count(),0);
+ assert.match(await page.innerText('.hero .meta'),/7,3 \/ 10/);
+ assert.match(await page.innerText('.hero .copy p'),/Résumé de Premier Film/);
+ // Vers le bas : la carte du film affiché. La page ne descend que de quelques lignes, la une reste à l'écran.
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await surCarte(page),'new-501');
+ const vue=await page.evaluate(()=>{const c=document.activeElement.getBoundingClientRect(),h=document.querySelector('.hero h1').getBoundingClientRect();
+  return {carte:c.top>0&&c.bottom<=innerHeight,titre:h.top>=document.querySelector('#top').offsetHeight,haut:scrollY<innerHeight*.25,menu:document.querySelector('#top').classList.contains('solid')}});
+ assert.deepEqual(vue,{carte:true,titre:true,haut:true,menu:false});
+ // La carte suivante : ses données remplacent celles de la une.
+ await page.keyboard.press('ArrowRight');
+ await titreUne(page,'Second Film');
+ assert.deepEqual((await une(page)).boutons,['new-502']);
+ assert.equal(await page.innerText('.hero .absentNote'),'Pas sur la Freebox');
+ assert.match(await page.innerText('.hero .copy p'),/Résumé de Second Film/);
+ // Un film du rayon présent sur la Freebox garde sa lecture et sa liste.
+ await page.keyboard.press('ArrowRight');
+ await titreUne(page,'Already Here');
+ assert.deepEqual((await une(page)).boutons,['start-','open-','list-'].map(a=>a+idTV(local)));
+ // Un passage rapide ne charge rien : seule la carte où la sélection s'arrête compte.
+ await page.evaluate(()=>{
+  window.vus=[];
+  new MutationObserver(()=>vus.push(document.querySelector('.hero h1').textContent)).observe(document.querySelector('#main'),{childList:true,subtree:true});
+  for(let i=0;i<2;i++)document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{keyCode:37,bubbles:true,cancelable:true}))
+ });
+ await titreUne(page,'Premier Film');
+ assert.equal(await surCarte(page),'new-501');
+ assert.equal((await page.evaluate(()=>vus)).includes('Second Film'),false);
+ // Vers le haut : les commandes de la une, qui ne change pas. Vers le bas : retour à la même carte.
+ await page.keyboard.press('ArrowRight');
+ await titreUne(page,'Second Film');
+ await page.keyboard.press('ArrowUp');
+ const second={titre:'Second Film',boutons:['new-502'],ici:true};
+ assert.deepEqual(await une(page),second);
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await surCarte(page),'new-502');
+ // « Voir la fiche » de la une ouvre la fiche du film affiché. Retour ramène à la une, inchangée.
+ await page.keyboard.press('ArrowUp');
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.filmPanel');
+ assert.equal(await page.innerText('#filmTitle'),'Second Film');
+ await page.keyboard.press('Escape');
+ assert.deepEqual(await une(page),second);
+ // Un redessin de l'accueil garde le film choisi. Revenir à l'accueil repart du premier film du rayon.
+ await page.evaluate(()=>refreshPage());
+ assert.deepEqual(await une(page),second);
+ await page.click('[data-a="home"]');
+ assert.deepEqual(await une(page),premier);
+ // « Voir sur … » ouvre la plateforme du film affiché, sans quitter l'accueil.
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>window.onglets.length===1);
+ assert.deepEqual(await page.evaluate(()=>window.onglets),[['https://www.netflix.com/title/81234567','_blank']]);
+ assert.equal(await page.evaluate(()=>mode),'')
+});
+// Faux lecteur YouTube : il annonce son état à la page, comme le vrai.
+const lecteurYoutube='<body style="background:#000"><script>const dire=s=>parent.postMessage(JSON.stringify({event:"infoDelivery",info:{playerState:s}}),"*");'+
+ 'addEventListener("message",e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(d.event==="listening"||d.func==="playVideo")dire(1);if(d.func==="pauseVideo")dire(2)})</script></body>';
+const bandesDemandees=[];
+const cadre=page=>page.evaluate(()=>{const f=document.querySelector('#heroTrailer iframe');return f?(f.src.match(/embed\/([\w-]+)/)||[])[1]:null});
+cas('à la une : la bande-annonce du film sélectionné se lance quand elle est prête, pas si l’écran a changé',{avant:async page=>{
+ await tmdb([],unes)(page);
+ await page.route(/^https:\/\/api\.themoviedb\.org\/3\/movie\/\d+\/videos/,r=>{
+  const id=new URL(r.request().url()).pathname.split('/')[3];bandesDemandees.push(id);
+  return r.fulfill({headers:ouvert,json:{results:[{site:'YouTube',type:'Trailer',key:('V'+id).padEnd(11,'x'),iso_639_1:'fr',official:true,name:'Bande-annonce'}]}})
+ });
+ await page.route(/^https:\/\/www\.youtube(-nocookie)?\.com\//,r=>r.fulfill({contentType:'text/html',body:lecteurYoutube}))
+}},async page=>{
+ await page.waitForSelector('.rail [data-a="new-501"]');
+ await page.focus('.hero button');
+ // Le lecteur du film affiché se charge caché : l'image reste. Prête, la vidéo la remplace.
+ await page.waitForSelector('#heroTrailer iframe',{state:'attached'});
+ assert.equal(await cadre(page),'V501xxxxxxx');
+ assert.equal(await page.locator('.hero .cover.playing').count(),0,'l’image reste pendant le chargement');
+ await page.waitForSelector('.hero .cover.playing');
+ // Entrer dans le rayon sur la carte du même film ne coupe rien.
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await surCarte(page),'new-501');
+ await page.waitForTimeout(700);
+ assert.equal(await cadre(page),'V501xxxxxxx');
+ assert.equal(await page.locator('.hero .cover.playing').count(),1);
+ // Une autre carte : ses données d'abord, la vidéo précédente s'arrête aussitôt, puis la sienne se lance.
+ await page.keyboard.press('ArrowRight');
+ await titreUne(page,'Second Film');
+ assert.notEqual(await cadre(page),'V501xxxxxxx');
+ assert.equal(await page.locator('.hero .cover.playing').count(),0);
+ await page.waitForSelector('#heroTrailer iframe[src*="V502xxxxxxx"]',{state:'attached'});
+ await page.waitForSelector('.hero .cover.playing');
+ // Pause de la télécommande sur la carte : l'image revient. Lecture garde son rôle sur une carte.
+ await page.evaluate(()=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{keyCode:19,bubbles:true,cancelable:true})));
+ await page.waitForFunction(()=>document.querySelector('#heroTrailer iframe').dataset.state==='pause');
+ assert.equal(await page.locator('.hero .cover.playing').count(),0);
+ // Retour au premier film, puis sa fiche ouverte avant que la vidéo soit prête : elle ne se lance pas à la une.
+ await page.keyboard.press('ArrowLeft');
+ await titreUne(page,'Premier Film');
+ await page.waitForSelector('#heroTrailer iframe[src*="V501xxxxxxx"]',{state:'attached'});
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.filmPanel');
+ await page.waitForFunction(()=>!document.querySelector('#heroTrailer iframe'));
+ await page.waitForTimeout(5200);
+ assert.equal(await cadre(page),null);
+ assert.equal(await page.locator('.hero .cover.playing').count(),0);
+ // Une seule demande de vidéos par film.
+ assert.deepEqual(bandesDemandees,['501','502'])
 });

@@ -1,9 +1,9 @@
 'use strict';
 // Brouillon indépendant. Retour conserve les changements déjà faits dans les
 // préférences du profil, sans enregistrer ceux de ce panneau.
+// Les genres préférés se règlent uniquement dans les préférences du profil.
 const cinemaTabs=[
  {field:'discovery',title:'Découvertes',hint:'Les genres exclus et la note minimale restent toujours respectés.'},
- {field:'genres',title:'Genres préférés',hint:'Les mêmes genres guident les nouveautés et les autres recommandations du profil.'},
  {field:'excluded',title:'Genres à exclure',hint:'Un seul de ces genres suffit à écarter un film des nouveautés, même si tu aimes ses autres genres.'},
  {field:'languages',title:'Langues originales',hint:'Ces langues passent en priorité. La piste audio et les sous-titres ne changent pas.'},
  {field:'minimum',title:'Note minimale',hint:'Avec un seuil, les films sans note et ceux sous la note choisie sont écartés.'}
@@ -16,7 +16,7 @@ const discoveryChoices=[
 let cinemaDraft=null,cinemaIndex=0,cinemaFromPrefs=false;
 function openCinemaPrefs(fromPrefs){
  cinemaFromPrefs=fromPrefs;
- cinemaDraft={...cinemaDefaults(user.cinema),genres:draft.slice()};
+ cinemaDraft=cinemaDefaults(user.cinema);
  cinemaIndex=0;
  const menu=cinemaTabs.map((t,i)=>btn('cinematab-'+i,'<span>'+t.title+'<small></small></span>'+icon('next'),'cinemaTab')).join('');
  modal('cinemaPrefs','<div class="settingsTitle">'+avatar(user,state.who)+'<h1>Nouveautés cinéma</h1><span class="cinemaName">'+esc(user.name)+'</span></div>'+
@@ -31,7 +31,7 @@ function cinemaSummary(field){
  const value=cinemaDraft[field];
  if(field==='minimum')return value?String(value).replace('.',',')+' / 10':'Aucun seuil';
  if(field==='discovery')return discoveryChoices.find(x=>x[0]===value)[1];
- if(!value.length)return field==='languages'?'Toutes les langues':field==='genres'?'Selon mon historique':'Aucune exclusion';
+ if(!value.length)return field==='languages'?'Toutes les langues':'Aucune exclusion';
  return value.join(', ')
 }
 function cinemaValues(field){
@@ -46,8 +46,8 @@ function showCinemaTab(){
   el.querySelector('small').textContent=cinemaSummary(cinemaTabs[i].field)
  });
  $('#cinemaTitle').textContent=title;
- $('#cinemaHint').textContent=field==='discovery'&&!cinemaDraft.genres.length?
-  'Choisis tes genres préférés pour activer ce réglage. Sinon, ton historique guide la sélection.':hint;
+ $('#cinemaHint').textContent=field==='discovery'&&!draft.length?
+  'Choisis tes genres préférés dans les préférences du profil pour activer ce réglage. Sinon, ton historique guide la sélection.':hint;
  const box=$('.cinemaOptions');
  box.className='cinemaOptions '+field;
  box.innerHTML=cinemaValues(field).map((value,i)=>{
@@ -70,7 +70,7 @@ function cinemaOption(index){
 }
 function resetCinemaPrefs(){
  Object.assign(cinemaDraft,cinemaDefaults());
- showCinemaTab();notify('Filtres réinitialisés · Genres préférés conservés')
+ showCinemaTab();notify('Filtres réinitialisés')
 }
 function cancelCinemaPrefs(){
  cinemaDraft=null;
@@ -79,7 +79,7 @@ function cancelCinemaPrefs(){
 }
 function saveCinemaPrefs(){
  user.cinema=cinemaDefaults(cinemaDraft);
- draft=cinemaDraft.genres;cinemaDraft=null;
+ cinemaDraft=null;
  savePreferences()
 }
 // Déplacement par rangées réelles, y compris si le nombre de colonnes change.

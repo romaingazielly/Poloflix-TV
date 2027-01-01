@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.28
+# Poloflix TV 0.9.29
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
@@ -7,8 +7,8 @@ La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox
 Quand Internet se coupe, la mention « Hors ligne » apparaît automatiquement. **Laisse la TV reliée à la Freebox en Wi-Fi ou par câble**, avec le disque accessible et UPnP AV activé. Si la TV est complètement déconnectée du réseau local, tu peux encore parcourir le catalogue enregistré, mais la lecture attendra le retour de la Freebox. Les vidéos restent sur le disque.
 
 - Les films et séries de la Freebox, « Ajouts récents », la recherche, les profils, les listes et les reprises restent disponibles. Une vidéo en cours continue à la même position.
-- Seuls les films du disque sont proposés dans les sagas. Le rayon « Nouveautés », les réglages TMDB et la vérification des mises à jour disparaissent. Ils reviennent automatiquement avec Internet.
-- La TV utilise les fiches, résumés, portraits et affiches enregistrés, même anciens. Si une image manque, l’affiche du disque, le titre, les initiales de la personne ou l’image de la série prennent le relais. Les images du disque sont prioritaires. La TV peut aussi conserver jusqu’à 800 images Web de 3 Mo maximum chacune, dans une limite totale de 48 Mio. Certains sites ne permettent pas la copie.
+- Les sagas et séries affichent uniquement les films et épisodes présents sur la Freebox. Les rayons « Nouveautés » et « Prochainement », les offres de streaming, les bandes-annonces, la correction des fiches, les réglages TMDB et la vérification des mises à jour disparaissent. Ils reviennent automatiquement avec Internet.
+- La TV utilise les fiches, notes, résumés, repères de lecture, portraits et affiches enregistrés, même anciens. Si une image manque, l’affiche du disque, le titre, les initiales de la personne ou l’image de la série prennent le relais. Les images du disque sont prioritaires. La TV peut aussi conserver jusqu’à 800 images Web de 3 Mo maximum chacune, dans une limite totale de 48 Mio. Certains sites ne permettent pas la copie.
 
 Poloflix écoute les changements de connexion de la TV. Tant qu’un réseau est détecté, l’application vérifie aussi l’accès à jsDelivr et, en cas d’échec, à GitHub. Ces vérifications légères ne contiennent ni titre, ni clé TMDB, ni adresse de la Freebox. Elles ont lieu à l’ouverture, au retour au premier plan, puis environ chaque minute en ligne ou toutes les 20 secondes en cas de panne.
 
@@ -21,7 +21,7 @@ Le [chargeur de TizenBrew](https://github.com/reisxd/TizenBrew/blob/v2.0.5/tizen
 3. Ouvre **Poloflix Local**. Choisis « Importer depuis la Freebox » et accepte la demande sur le Freebox Server. Si tu n’as pas de dossier Poloflix préparé, choisis « Actualiser les vidéos » pour parcourir le serveur multimédia.
 4. Vérifie la lecture d’un film, puis relance l’application avec la connexion Internet de la box coupée et le réseau local actif.
 
-Cette application a son propre stockage. Le premier import récupère les données du disque. Les réglages, listes, reprises, images Web et clés déjà enregistrés dans TizenBrew y restent. Le paquet autonome se met à jour manuellement. Pour conserver ses données lors d’une mise à jour, utilise la même signature d’auteur et évite de désinstaller l’application.
+Cette application a son propre stockage. Le premier import récupère le catalogue et les [profils gardés sur la Freebox](#profils-sur-la-freebox). Le paquet autonome se met à jour manuellement. Une désinstallation efface la copie de la TV ; un nouvel import la rétablit à partir du disque.
 
 Pour reconstruire le paquet à partir des sources, utilise Node.js 22 ou plus récent. La première fabrication télécharge les outils de signature du SDK Tizen et chaque fabrication crée un certificat d’auteur temporaire.
 
@@ -30,6 +30,17 @@ cd accueil
 npm ci --ignore-scripts
 npm run paquet:local
 ```
+
+## Profils sur la Freebox
+
+Poloflix garde les données des profils sur le disque de la Freebox, dans `Poloflix/Profils` : listes, avis, personnes aimées, titres masqués, vus et reprises, préférences, choix des pistes, clé TMDB, fiches corrigées à la main et décalages des sous-titres. L’autorisation Freebox, le catalogue et les images n’y sont pas.
+
+- La synchronisation a lieu à l’ouverture, après l’import et environ 20 secondes après une modification, jamais pendant une lecture. « Ma Freebox » indique l’heure du dernier enregistrement ou la raison d’un échec. La TV garde sa propre copie et fonctionne sans le disque.
+- Plusieurs TV ou applications peuvent partager ces données. Les changements faits de chaque côté sont réunis ; si le même élément a changé des deux côtés, le plus récent l’emporte.
+- Les fichiers `profils-a.json` et `profils-b.json` sont écrits à tour de rôle et relus après l’envoi. Une coupure laisse la version précédente intacte. Poloflix ne crée, ne modifie et ne supprime rien d’autre sur le disque.
+- Les personnes qui ont accès au partage de fichiers de la Freebox peuvent lire ces fichiers, clé TMDB comprise.
+
+Poloflix Local utilise pour cela le service 0.9.4. Dans TizenBrew, la fonction reste inactive tant que `profileRelease`, dans `app/collection.js`, ne contient pas la référence d’un commit publié avec `service094.js`.
 
 ## Icône sur l’accueil de la TV
 
@@ -58,13 +69,15 @@ Le premier catalogue sert de référence. Au lancement, à chaque import ou actu
 
 Dans « Reprendre la lecture », chaque vignette indique le temps restant ou l’épisode suivant. Sur une affiche ou une vignette, **OK** ouvre la fiche. La touche **Lecture** ou **Lecture/Pause** de la télécommande lance directement le film ou la suite de la série.
 
+Le rayon « Prochainement » annonce le prochain épisode à paraître de tes séries, avec sa saison, son numéro et son jour de diffusion, jusqu’à 90 jours à l’avance. Une série y figure si le profil l’a commencée, vue, aimée ou mise dans sa liste, sauf s’il lui a donné l’avis « Pas pour moi ». Sans épisode annoncé, le rayon n’apparaît pas. Voir « Épisodes absents et à venir ».
+
 Sur la fiche d’un film ou d’une série en cours, descends sous le bouton de lecture. « Depuis le début » relance le film ou l’épisode en cours. « Retirer des reprises » enlève le titre du rayon pour ton profil et conserve ta position, ton historique et ta liste. La fiche permet de le remettre. Il revient aussi quand tu recommences à regarder le titre. Pour une série, le retrait porte sur toute la série, y compris si le rayon proposait déjà l’épisode suivant.
 
 ## Sagas
 
 Avec une clé TMDB (voir « Aperçu des épisodes »), la TV regroupe les films d’une même saga, par exemple une série de films à suites. L’accueil affiche un rayon « Sagas » dès que deux films d’une saga sont sur la Freebox. Les sagas commencées passent en premier. Sur une carte, **OK** ouvre la saga et la touche **Lecture** lance le film à voir.
 
-La vue d’une saga présente tous ses films dans l’ordre de sortie. Le bouton du haut lance le film en cours, sinon le premier jamais vu. Les films absents de la Freebox sont grisés, avec la mention « Pas sur la Freebox » ou « À venir » : leur fiche s’ouvre, lecture grisée. Un film masqué pour le profil n’apparaît pas dans sa saga.
+La page d’une saga occupe tout l’écran, comme la fiche d’un film, avec le bouton « Retour » en haut à gauche. Elle présente tous ses films dans l’ordre de sortie. Le bouton du haut lance le film en cours, sinon le premier jamais vu. Les films absents de la Freebox sont grisés, avec la mention « Pas sur la Freebox » ou « À venir » : leur fiche s’ouvre, lecture grisée. Un film masqué pour le profil n’apparaît pas dans sa saga.
 
 Sur la fiche d’un film, descends sous le bouton de lecture pour choisir « Saga… ». Ce bouton apparaît même si un seul film de la saga est sur la Freebox. **Retour** ramène à la fiche, ou à la saga si la fiche a été ouverte depuis elle.
 
@@ -74,7 +87,9 @@ Au premier lancement avec une clé, la TV demande à TMDB, en arrière-plan, la 
 
 Sur l’accueil, **Nouveautés** précède **Reprendre la lecture**. Avec une [clé TMDB](https://www.themoviedb.org/settings/api), le rayon présente jusqu’à 20 films sortis en France ces 45 derniers jours, en salle ou en vidéo.
 
-Ouvre ton profil en haut à droite, puis **Préférences de [ton prénom] → Nouveautés cinéma**. Choisis les genres que tu aimes, même s’ils sont absents de la Freebox. Ils sont communs aux recommandations de ton profil. Quatre réglages supplémentaires s’appliquent aux nouveautés.
+La bannière du haut de l’accueil montre un film de ce rayon, placé juste dessous : le premier à l’ouverture, puis celui sur lequel la sélection s’arrête. Son titre, sa note, son résumé, son image et ses commandes remplacent aussitôt ceux du film précédent : **Voir sur…** pour ses plateformes, **Voir la fiche**, et **Lecture** et **Ma liste** s’il est sur la Freebox. Sa bande-annonce se charge ensuite et remplace l’image dès qu’elle est prête, à condition que la sélection soit restée sur ce film et l’accueil à l’écran. Un passage rapide sur plusieurs affiches ne charge rien. Pendant que tu parcours le rayon, la bannière reste à l’écran. **Haut** mène à ses commandes, **Bas** ramène à l’affiche du film affiché. Revenir à l’accueil repart du premier film. Sans ce rayon (hors ligne, ni sortie ni film récent), la bannière garde les titres conseillés du catalogue, avec ses points pour passer de l’un à l’autre.
+
+Ouvre ton profil en haut à droite, puis **Préférences de [ton prénom]**. Sous **Mes genres préférés**, coche les genres que tu aimes, même s’ils sont absents de la Freebox : ils guident les nouveautés comme les autres recommandations de ton profil. Le bouton **Nouveautés cinéma** ouvre ensuite quatre réglages propres aux nouveautés.
 
 - **Découvertes** — Par défaut, « Mes genres d’abord » place les films qui ont au moins un de tes genres préférés en tête et complète la sélection avec d’autres films. « Mes genres uniquement » limite le rayon à ces genres. « Plus de découvertes » réserve jusqu’à cinq places en fin de rayon à d’autres genres. Sans genre choisi, la TV s’appuie sur tes autres préférences et ton historique.
 - **Genres à exclure** — Un seul genre exclu suffit à écarter un film, même s’il fait aussi partie de tes genres préférés.
@@ -83,25 +98,63 @@ Ouvre ton profil en haut à droite, puis **Préférences de [ton prénom] → No
 
 La TV tient compte de tes avis, des titres vus ou commencés, de ta liste et de tes personnalités préférées quand l’équipe du film est connue. Sans préférence ni historique correspondant, elle conserve l’ordre de popularité.
 
-**Enregistrer** applique les choix au profil actif. **Retour** annule les modifications du panneau. Si tous les films sont écartés, **Modifier mes critères** permet de rouvrir le panneau depuis l’accueil. **Réinitialiser les filtres** conserve tes genres préférés.
+**Enregistrer** applique les choix au profil actif. **Retour** annule les modifications du panneau. Si tous les films sont écartés, **Modifier mes critères** permet de rouvrir le panneau depuis l’accueil. **Réinitialiser les filtres** remet ces quatre réglages à zéro sans toucher à tes genres préférés.
 
 Sans clé, le rayon propose les films de l’année en cours et de l’année précédente présents sur la Freebox. Appuie sur **Haut** depuis une affiche puis sur **OK** pour activer les sorties cinéma. Si la collection ne contient aucun film récent, **Activer les sorties cinéma** reste accessible après « Ma liste ». Une seule clé suffit pour tous les profils.
 
-**OK** ouvre la fiche du film. Un film déjà sur la Freebox garde sa jaquette et sa lecture. La TV le reconnaît à son titre, à un an près. Les films masqués et le réglage « Masquer les films vus » sont respectés. Pour un film absent de la Freebox, la fiche indique « Pas sur la Freebox » et le bouton de lecture est grisé.
+**OK** ouvre la fiche du film. Un film déjà sur la Freebox garde sa jaquette et sa lecture. La TV le reconnaît à son titre, à un an près. Les films masqués et le réglage « Masquer les films vus » sont respectés. Pour un film absent de la Freebox, la fiche indique « Pas sur la Freebox ». Sans plateforme connue, le bouton de lecture est grisé.
+
+Quand Netflix ou Canal+ propose le film en France dans son abonnement, son logo s’affiche sur la carte et la fiche propose **Voir sur Netflix** ou **Voir sur Canal+**. Pour une nouveauté déjà sur la Freebox, ces boutons suivent **Lecture**. La location et l’achat (Canal VOD, Prime Video…) et les autres plateformes ne sont pas proposés. **OK** ouvre l’appli de la plateforme installée sur la TV : Netflix à la page du film quand le modèle de TV le permet, sinon à son accueil, et Canal+ à son accueil. Sur une carte du rayon, la touche **Lecture** ouvre directement la première plateforme. Dans l’aperçu sur ordinateur, la page du film s’ouvre dans un nouvel onglet.
+
+Les disponibilités viennent de TMDB, qui les tient de JustWatch. L’adresse du film chez la plateforme est demandée à JustWatch à l’ouverture de la fiche, seulement pour un film proposé par l’une de ces deux plateformes. Cette demande ne contient que le titre de la sortie.
 
 La TV conserve jusqu’à 60 sorties en mémoire et actualise cette liste commune une fois par jour. Les demandes de sorties ne transmettent ni profil, ni historique, ni catalogue. En cas de panne de TMDB, la dernière liste reste utilisable pendant 14 jours, puis la TV propose les films récents de la Freebox et le bouton « Réessayer ». Hors ligne, le rayon disparaît.
 
 ## Ma liste et recherche
 
-Dans « Ma liste », choisis « Enregistrés », « À reprendre », « J’aime » ou « Déjà vus ». Chaque série compte une seule fois. Un épisode terminé suffit pour que la série figure dans « Déjà vus ». Les masquages du profil restent actifs dans ces quatre vues.
+Dans « Ma liste », choisis « Enregistrés », « À reprendre », « J’aime » ou « Déjà vus ». Chaque série compte une seule fois. « J’aime » réunit les titres aimés et adorés. Un épisode terminé suffit pour que la série figure dans « Déjà vus ». Les masquages du profil restent actifs dans ces quatre vues.
 
-Ouvre la loupe, puis appuie sur **Bas** pour parcourir les filtres sans saisir de texte. Choisis les films, les séries ou les films de 90 minutes ou moins, puis éventuellement un genre. Le filtre de durée est proposé si la TV connaît au moins un film correspondant. Il exclut les durées inconnues. Les pages « Films » et « Séries » permettent aussi de choisir un genre.
+Ouvre la loupe, puis appuie sur **Bas** pour parcourir les filtres sans saisir de texte. Choisis les films, les séries ou les films de 90 minutes ou moins, puis éventuellement un genre. Le filtre de durée est proposé si la TV connaît au moins un film correspondant. Il exclut les durées inconnues.
 
 Tu peux combiner les mots dans le désordre, par exemple un nom d’acteur et une année. La recherche donne la priorité aux titres, y compris dans leur langue originale, et consulte aussi les fiches, les noms de fichiers et les dossiers. Appuie sur **OK** dans le champ pour passer au premier résultat. Les recherches restent sur la TV.
+
+## Tri et filtres des pages Films et Séries
+
+À droite du titre de la page, trois boutons se combinent entre eux et avec le genre choisi dessous :
+
+- « Tri » : ajouts récents, mieux notés, année, durée (films) ou titre. Le tri est gardé pour le profil, séparément pour les films et les séries.
+- « Non vus » pour les films, « Non terminées » pour les séries. Avec « Masquer les films vus », ce bouton n’est pas proposé pour les films.
+- « Toutes les années » : choisis une décennie. Le bouton apparaît quand le catalogue en couvre au moins deux.
+
+« Non vus » et la décennie reviennent à zéro à chaque lancement. Depuis les genres, **Haut** mène au tri. Si rien ne correspond, la page le dit.
+
+## Bilan du profil
+
+Dans « Ma liste », « Mon bilan » résume ce que le profil a regardé jusqu’au bout sur Poloflix : heures, films, épisodes, séries suivies, genres préférés, séries les plus regardées, visages les plus vus, film le plus long et film le mieux noté. En haut à droite, choisis une année pour sa rétrospective, mois par mois.
+
+Tout est calculé dans la TV à partir de l’historique du profil et des fiches. Rien n’est envoyé. Les titres de l’historique Netflix ne comptent pas. Le temps repose sur la durée connue de chaque titre. Un titre terminé avant que la TV n’enregistre les dates compte dans « Depuis toujours », pas dans une année.
 
 ## Navigation dans les fiches
 
 La fiche d’un film ou d’un épisode occupe tout l’écran. OK lance la lecture. Appuie sur la flèche haut depuis les commandes pour sélectionner « Retour », puis sur OK. La touche Retour de la télécommande te ramène directement au catalogue ou à la liste des épisodes. Les flèches bas et haut permettent aussi de parcourir la distribution et les informations détaillées.
+
+## Notes de la presse, bande-annonce et format
+
+Sous le titre d’un film et sur la présentation d’une série, la fiche ajoute les notes IMDb, Rotten Tomatoes et Metacritic quand [Wikidata](https://www.wikidata.org) les connaît. Aucune clé n’est nécessaire. La TV envoie à Wikidata l’identifiant TMDB ou IMDb du titre s’il est connu, sinon le titre et l’année du film. Un film n’est retenu que si un seul porte ce titre cette année-là, à un an près. Les notes restent 45 jours dans la TV.
+
+Avec une clé TMDB, la bande-annonce d’un film joue en fond de sa fiche quand TMDB en propose une. Sa langue suit les préférences du profil. « Audio par défaut » choisit la version : la VF en « Automatique » ou « Français », la langue d’origine du film en « Version originale », sinon la langue demandée. « Sous-titres par défaut » ajoute les sous-titres de YouTube dans cette langue quand la vidéo en parle une autre ; avec des sous-titres français et un film en version originale, la VOSTFR passe en premier. Si la langue voulue manque chez TMDB, la bande-annonce française ou anglaise la remplace, sous-titrée dans la langue voulue quand YouTube le permet. Elle remplace l’image du haut par un fondu, avec le son, cinq à sept secondes après l’ouverture de la fiche. Le lecteur se charge dès l’ouverture, caché et sans le son, le temps que YouTube retire ses commandes de l’écran : les quatre premières secondes de la bande-annonce ne sont donc ni vues ni entendues, comme après chaque pause. Elle se met en pause quand tu descends dans la fiche et reprend quand tu remontes. **Lecture/Pause** la met en pause, **Stop** l’arrête. En pause ou à la fin, l’image revient. Sur l’accueil, le film affiché dans la bannière fait de même : sa bande-annonce joue à la place de son image, se met en pause quand tu descends sous le rayon « Nouveautés » et s’arrête quand tu ouvres une fiche ou sélectionnes un autre film. **Pause** et **Stop** la commandent aussi depuis une affiche ; **Lecture** y garde son rôle. La vidéo vient de YouTube (ou Vimeo), qui reçoit son identifiant pour chaque fiche ouverte et chaque film affiché dans la bannière, et rien d’autre. Sur la présentation d’une série, la bande-annonce s’ouvre encore en plein écran par le bouton « Bande-annonce » : **Lecture/Pause** met en pause, **Retour** ramène à la série, comme la fin de la vidéo. Poloflix n’ajoute aucune publicité et demande à YouTube de limiter les suggestions, mais ne peut pas empêcher YouTube d’en afficher une sur certaines vidéos. L’affichage de ces vidéos reste à vérifier sur la TV, en particulier dans Poloflix Local.
+
+La fiche d’un film indique aussi son format : définition (4K, 1080p, 720p), HDR ou Dolby Vision, et le meilleur son (Dolby Atmos, DTS-HD, 5.1…). Tant que le fichier n’a pas été lu, ces mentions viennent de son nom. Dès que le service MKV a lu son en-tête, à l’ouverture de la fiche ou à la lecture, elles viennent du fichier lui-même et « À propos » détaille l’image et les pistes audio.
+
+## Corriger une fiche
+
+Si un film a reçu la fiche d’un autre, ou une affiche qui ne te plaît pas, descends sous le bouton de lecture et choisis « Corriger la fiche ». Une clé TMDB est nécessaire.
+
+- La recherche part du titre lu dans le nom du fichier. Corrige-le au besoin, ajoute l’année, puis choisis le bon film : titre, résumé, genres, note, équipe et affiche sont remplacés.
+- « Changer l’affiche » propose jusqu’à 12 affiches de TMDB, les françaises d’abord.
+- « Revenir à la fiche d’origine » annule la correction.
+
+La correction vaut pour tous les profils, reste dans la TV et survit à un nouvel import. Elle concerne les films, pas les séries. Seuls le titre saisi et le numéro du film partent vers TMDB.
 
 ## Profils, séries et durées
 
@@ -113,7 +166,7 @@ En l’absence de mesure ou de durée fournie par le serveur, la TV peut utilise
 
 ## Présentation d’une série
 
-Une série s’ouvre sur son image, son résumé, sa réalisation, son pays, sa note et ses acteurs. Le bouton rouge lance le bon épisode : « Reprendre » pour un épisode commencé, « Continuer » pour le suivant, « Voir » pour une série jamais vue, « Revoir » quand tout est vu. À sa droite, « Ma liste » et « J’aime » portent sur la série entière.
+Une série s’ouvre sur son image, son résumé, sa réalisation, son pays, sa note et ses acteurs. Le bouton rouge lance le bon épisode : « Reprendre » pour un épisode commencé, « Continuer » pour le suivant, « Voir » pour une série jamais vue, « Revoir » quand tout est vu. À sa droite, « Ma liste » et les trois avis (« J’aime », « J’adore », « Pas pour moi ») portent sur la série entière.
 
 La flèche bas mène aux options de reprise lorsqu’elles sont disponibles, puis aux acteurs et aux épisodes. OK sur un acteur ouvre sa fiche, où se trouve son « J’aime ». Flèche haut depuis le premier épisode ou la première saison ramène à la présentation.
 
@@ -139,6 +192,12 @@ Si l’aperçu d’un épisode manque hors ligne ou si la série n’est pas rec
 
 La correspondance se fait par numéro de saison et d’épisode. Une série découpée autrement sur ces sites peut afficher un aperçu décalé.
 
+## Épisodes absents et à venir
+
+Dans la liste des épisodes, un épisode connu de TVmaze ou de TMDB mais absent de la Freebox apparaît grisé à sa place, avec la mention « Pas sur la Freebox », ou « Prochainement » et sa date s’il n’est pas encore diffusé. L’en-tête de la saison les compte. La saison qui suit la dernière présente est proposée avec la mention « Absente ». Les saisons antérieures à la première présente ne sont pas listées.
+
+Ces épisodes ne se lisent pas : **OK** rappelle pourquoi. Pour les séries suivies encore en cours de diffusion, la TV redemande la liste des épisodes au plus tous les trois jours, une série à la fois et jamais pendant une lecture. Les dates dépendent de ces sites et peuvent différer de la diffusion en France.
+
 ## Acteurs, réalisateurs et scénaristes
 
 La fiche d’un film ou d’une série montre les photos de l’équipe. OK sur une personne ouvre sa biographie en français, ses dates et ses titres présents dans la collection.
@@ -150,6 +209,16 @@ Quand plusieurs personnes portent le même nom, celle qui a travaillé sur ce ti
 ## Commandes du lecteur
 
 Barre masquée, OK met en pause et les flèches gauche et droite déplacent la lecture de 10 secondes. Haut ou bas affiche la barre. Quand elle est visible, gauche et droite passent d’un bouton à l’autre. Haut mène à la barre de temps, où gauche et droite déplacent la lecture, puis à « Fermer ». La sélection apparaît en blanc.
+
+Sous le titre, la barre indique l’heure à laquelle la vidéo se terminera (« Fin à 22h47 »).
+
+## Chapitres, intro et récap
+
+Quand un fichier MKV contient des chapitres, lu par le service MKV, la barre de temps porte un repère par chapitre et le bouton « Chapitres » en ouvre la liste : **OK** sur un chapitre y mène.
+
+Pendant le générique de début ou le résumé des épisodes précédents, le bouton « Passer l’intro » ou « Passer le récap » s’affiche dix secondes : **OK** saute à la suite. Rien n’est sauté sans ton appui. Les repères viennent des chapitres du fichier quand ils portent ces noms, sinon de [TheIntroDB](https://theintrodb.org), une base tenue par ses utilisateurs : la TV lui envoie l’identifiant IMDb de la série, la saison et l’épisode, rien d’autre, et garde la réponse deux mois. Un repère peut manquer ou être décalé pour ta version du fichier.
+
+Quand le début du générique de fin est connu, la proposition de l’épisode suivant arrive à ce moment-là, et un titre quitté pendant ce générique compte comme vu.
 
 ## Fin de lecture et épisode suivant
 
@@ -163,9 +232,19 @@ Retour ou « Arrêter » ferme la proposition. Pendant les 40 dernières seconde
 
 ## Recommandations
 
-L’accueil propose des titres que le profil n’a ni vus, ni commencés, ni aimés, ni mis dans sa liste. Le classement tient compte, par ordre d’importance, des mentions « J’aime », des titres vus ou commencés, puis de « Ma liste ». Les genres préférés et la note de la fiche s’y ajoutent. Un visionnage récent compte plus qu’un ancien. Masquer un film jamais vu fait reculer les titres proches. La sélection mélange les genres et change un peu chaque jour.
+L’accueil propose des titres que le profil n’a ni vus, ni commencés, ni aimés, ni mis dans sa liste. Le classement tient compte, par ordre d’importance, des mentions « J’adore », des mentions « J’aime », des titres vus ou commencés, puis de « Ma liste ». Les genres préférés et la note de la fiche s’y ajoutent. Un visionnage récent compte plus qu’un ancien. Un film masqué compte comme déjà vu : il n’est plus proposé et pèse comme un titre vu ailleurs, sans faire reculer les titres proches. La sélection mélange les genres et change un peu chaque jour.
 
-Les rayons « Parce que tu as regardé… » et « Parce que tu aimes… » apparaissent quand au moins quatre titres ont assez de points communs (genres, réalisation, distribution). Sans historique ni genre préféré, le rayon s’appelle « À découvrir » et s’appuie sur les notes. Une vidéo restée sans fiche ne peut pas être rapprochée d’une autre.
+Sur la fiche d’un film, d’un épisode ou d’une série, trois boutons ronds donnent ton avis :
+
+- **Pouce, « J’aime »** : les titres proches remontent dans la sélection.
+- **Double pouce, « J’adore »** : même effet, plus marqué. Le titre figure aussi dans « J’aime » de « Ma liste », et son rayon s’appelle « Parce que tu adores… ».
+- **Pouce vers le bas, « Pas pour moi »** : le titre n’est plus conseillé (sélection, titres à la une, rayons « Parce que… ») et les titres proches reculent, moins fort qu’un « J’aime » ne les fait monter. Il reste dans les pages Films et Séries et dans la recherche ; pour le retirer du catalogue, masque-le avec l’œil.
+
+Un titre porte un seul avis. OK sur un autre bouton le remplace, OK sur le bouton allumé le retire. Les avis sont propres au profil et restent dans la TV.
+
+La sélection compare les genres du profil à leur part habituelle. Regarder beaucoup de drames ne dit rien, il y en a partout ; regarder bien plus de films de guerre ou de westerns que la moyenne les fait monter, et un genre que le profil ne regarde presque jamais fait reculer un titre. Les réalisateurs et les premiers rôles souvent regardés ou aimés ajoutent un plus.
+
+Les rayons « Parce que tu as regardé… », « Parce que tu aimes… » et « Parce que tu adores… » apparaissent quand au moins quatre titres ont assez de points communs (genres, réalisation, distribution). Sans historique ni genre préféré, le rayon s’appelle « À découvrir » et s’appuie sur les notes. Une vidéo restée sans fiche ne peut pas être rapprochée d’une autre.
 
 Depuis une fiche, ouvre un acteur ou un réalisateur puis choisis « J’aime ». Ses titres remontent dans les recommandations du profil, un peu plus s’il a réalisé le titre. Un rayon « Parce que tu aimes… » apparaît à partir de trois titres à découvrir. La mention est retenue par nom : deux homonymes sont confondus.
 
@@ -176,7 +255,7 @@ Depuis une fiche, ouvre un acteur ou un réalisateur puis choisis « J’aime »
 3. Sur le disque de la Freebox, crée un dossier `Netflix` dans le dossier Poloflix, à côté du catalogue, et places-y les fichiers.
 4. Sur la TV, choisis « Ma Freebox » puis « Importer depuis la Freebox ».
 
-Les films retrouvés dans le catalogue sont marqués comme vus, ainsi que les épisodes dont le fichier donne le numéro. Un film ajouté plus tard à la Freebox l’est au lancement suivant. L’historique oriente les recommandations : ensemble, ses titres pèsent au plus deux « J’aime ». Deux œuvres du même nom sont ignorées. Les préférences du profil donnent le bilan.
+Les films retrouvés dans le catalogue sont marqués comme vus, ainsi que les épisodes dont le fichier donne le numéro. Un film ajouté plus tard à la Freebox l’est au lancement suivant. L’historique oriente les recommandations : ensemble, ses titres pèsent au plus dix « J’aime », et un titre vu il y a des années compte pour 15 % d’un titre récent. Deux œuvres du même nom sont ignorées. Les préférences du profil donnent le bilan.
 
 Le fichier de Netflix ne contient que des titres et des dates. Pour qu’un titre absent de la Freebox compte, un fichier `fiches.json` placé dans le même dossier doit en donner les genres, la réalisation, la distribution, le pays et la langue. Ces titres n’apparaissent jamais dans le catalogue. Pour oublier un historique, supprime le fichier du disque et relance l’import. Ne place jamais ces fichiers dans ce dépôt public.
 
@@ -184,7 +263,7 @@ L’import utilise le service 0.9.3. S’il ne démarre pas, le catalogue est im
 
 ## Films masqués et films vus
 
-Dans « Ma liste » ou dans les préférences du profil, ouvre « Films masqués ». Choisis un titre avec les flèches et appuie sur OK pour le réafficher. « Tout réafficher » annule les masquages manuels du profil pour les titres présents dans le catalogue. Le masquage conserve désormais la liste et les mentions « J’aime ». Les anciennes versions ont pu les effacer.
+Masquer un film depuis sa fiche (l’œil) revient à dire que tu l’as déjà vu : il disparaît du catalogue du profil et ne compte plus comme un refus dans les recommandations. Dans « Ma liste » ou dans les préférences du profil, ouvre « Films masqués ». Choisis un titre avec les flèches et appuie sur OK pour le réafficher. « Tout réafficher » annule les masquages manuels du profil pour les titres présents dans le catalogue. Le masquage conserve désormais la liste et les mentions « J’aime ». Les anciennes versions ont pu les effacer.
 
 Dans les préférences, coche « Masquer les films vus » puis sélectionne « Enregistrer ». Cette option est désactivée par défaut. Elle masque les films terminés, y compris dans la recherche et la liste personnelle. Elle laisse visibles les épisodes et les films à reprendre. Réafficher un titre masqué manuellement conserve ce filtre. Décoche la case pour revoir tous les films terminés.
 
@@ -195,6 +274,20 @@ Les crédits des fiches et des extraits de Wikipédia sont dans « Réglages Pol
 Dans « Qui regarde ? », ouvre les préférences du profil actif. Sélectionne les langues audio et de sous-titres, les genres puis « Enregistrer ». Les réglages initiaux sont « Automatique » pour le son et « Désactivés » pour les sous-titres. Le choix « Version originale » dépend de la langue indiquée dans la fiche. Si la langue souhaitée est absente ou non identifiée, la TV conserve son audio ou laisse les sous-titres désactivés.
 
 Pendant la lecture, appuie sur la flèche bas pour afficher la barre, sélectionne « Audio et sous-titres » avec la flèche droite et valide avec OK. Dans le menu, passe à la colonne « Sous-titres » avec la flèche droite, puis valide la piste avec OK. Le choix s’applique immédiatement et le menu se ferme. Retour ferme le menu sans changement. Le choix manuel est mémorisé par vidéo et par profil. Modifier une langue par défaut réinitialise uniquement les choix manuels de cette catégorie pour le profil actif.
+
+Dans une série, le choix manuel du son ou des sous-titres vaut aussi pour les épisodes suivants de cette série, pour ce profil, tant que la même piste existe.
+
+Sous-titres désactivés, la TV active d’elle-même la piste « forcée » dans la langue du son quand le fichier en contient une : elle ne traduit que les passages en langue étrangère. Elle n’est jamais prise pour une piste complète.
+
+Après un retour en arrière, les sous-titres s’affichent jusqu’à l’endroit d’où tu es parti, puis s’effacent : pratique pour une réplique mal comprise. La TV prend la piste dans la langue du son, sinon celle de tes préférences, sinon le français. Rien ne change si des sous-titres complets sont déjà affichés. Pour t’en passer, décoche « Sous-titres quelques secondes après un retour en arrière » dans les préférences du profil.
+
+Au bas de la colonne « Sous-titres » du menu, « Taille, fond, décalage » ouvre le réglage des sous-titres. **Haut** et **Bas** choisissent la ligne, **Gauche** et **Droite** changent la valeur, **Retour** revient au menu. Le résultat se voit aussitôt sur l’image, avec un exemple si aucune réplique n’est à l’écran.
+
+- « Taille » : petite, normale, grande ou très grande.
+- « Fond » : contour seul, bandeau sombre ou bandeau noir, pour une image claire.
+- « Décalage » : si les sous-titres arrivent trop tôt ou trop tard, déplace-les par pas de 0,25 seconde, jusqu’à 10 secondes. **OK** le remet à zéro.
+
+La taille et le fond sont gardés pour le profil. Le décalage est gardé pour le fichier, pour tous les profils, et demande le service MKV. Ces réglages portent sur les sous-titres texte dessinés par Poloflix, pas sur les pistes en images (PGS, VobSub).
 
 La TV essaie le lecteur Samsung AVPlay. Si celui-ci est indisponible, Poloflix peut lire les pistes d’un MKV grâce au service MKV de TizenBrew ou de Poloflix Local. Le traitement local ne modifie aucun fichier. La mention « MKV » et le nombre de pistes apparaissent au bas du menu si le service a reconnu le fichier. Le changement audio peut nécessiter un bref rechargement à la même position. Si la TV ne lit pas la nouvelle piste (DTS ou TrueHD par exemple), Poloflix revient à la précédente après 12 secondes et l’indique au bas du menu. Il ne convertit pas les codecs audio et vidéo.
 
@@ -223,17 +316,19 @@ La TV vérifie la présence de Freebox OS avant de demander une autorisation. La
 
 Pour retirer les vidéos supprimées du disque ou lancer la recherche à la main, choisis « Actualiser les vidéos » dans « Ma Freebox » pour relire les titres et les liens UPnP AV, même sans catalogue préparé. Cette action met à jour la liste sur la TV à partir des vidéos actuellement visibles. Les fiches existantes sont conservées pour les fichiers reconnus. Lance-la quand tous tes dossiers sont disponibles. Sans import, seul un profil local par défaut est disponible.
 
-L’actualisation lit les titres du disque. Une fois la TV en ligne, Poloflix peut compléter les fiches manquantes. Pour ajouter des fiches préparées séparément sur le disque, utilise à nouveau « Importer depuis la Freebox ». L’autorisation est gardée dans la TV : un nouvel import ne redemande une confirmation que si elle a été révoquée dans Freebox OS ou si les données de l’application ont été effacées. Les vidéos ne sont jamais copiées. Les réglages de profils et les reprises restent propres à la TV.
+L’actualisation lit les titres du disque. Une fois la TV en ligne, Poloflix peut compléter les fiches manquantes. Pour ajouter des fiches préparées séparément sur le disque, utilise à nouveau « Importer depuis la Freebox ». L’autorisation est gardée dans la TV : un nouvel import ne redemande une confirmation que si elle a été révoquée dans Freebox OS ou si les données de l’application ont été effacées. Les vidéos ne sont jamais copiées. Les réglages de profils et les reprises sont gardés dans la TV et, avec le service 0.9.4, [sur la Freebox](#profils-sur-la-freebox).
 
 ## Réseau et confidentialité
 
-La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adresses accessibles depuis la TV. Dans TizenBrew, le service du module fonctionne en mémoire, écoute uniquement sur la boucle locale et contacte la Freebox en HTTP sur le réseau privé. N’ouvre aucun port sur Internet. Utilise uniquement un réseau de confiance et des modules TizenBrew de confiance, car ils partagent un environnement commun. Poloflix n’écrit aucun fichier sur le disque Freebox. Le jeton d’accès est gardé dans le stockage local de TizenBrew, que les autres modules installés peuvent lire. Il n’est jamais envoyé hors du réseau local. Les autorisations accordées peuvent être révoquées dans Freebox OS.
+La lecture suppose que le serveur multimédia UPnP AV soit actif, avec des adresses accessibles depuis la TV. Dans TizenBrew, le service du module fonctionne en mémoire, écoute uniquement sur la boucle locale et contacte la Freebox en HTTP sur le réseau privé. N’ouvre aucun port sur Internet. Utilise uniquement un réseau de confiance et des modules TizenBrew de confiance, car ils partagent un environnement commun. Poloflix n’écrit sur le disque Freebox que dans le dossier `Poloflix/Profils`. Le jeton d’accès est gardé dans le stockage local de TizenBrew, que les autres modules installés peuvent lire. Il n’est jamais envoyé hors du réseau local. Les autorisations accordées peuvent être révoquées dans Freebox OS.
 
 Dans Poloflix Local, le jeton et le catalogue sont enregistrés dans l’espace propre à cette application. Les deux services intégrés écoutent uniquement sur la boucle locale. À chaque ouverture, l’interface et ses services partagent un nouvel identifiant de session par le canal de lancement de Tizen.
 
+Pour compléter les fiches en ligne, la TV envoie des titres, des années, des noms de personnes et des identifiants publics (TMDB, IMDb) à TMDB, TVmaze, Wikidata, Wikipédia, Wikimedia Commons, Cinemeta et TheIntroDB. JustWatch reçoit le titre d’une sortie ou d’un film de saga proposé par Netflix ou Canal+ quand tu ouvres sa fiche ou choisis **Voir sur…** dans la bannière de l’accueil. YouTube ou Vimeo reçoit l’identifiant de la bande-annonce d’un titre quand tu ouvres sa fiche ou qu’il est affiché dans la bannière de l’accueil, et celui d’une série quand tu lances sa bande-annonce depuis sa page. Les contrôles de connexion et de version auprès de jsDelivr et GitHub ne contiennent aucune donnée du catalogue. Les fichiers vidéo, les profils, l’historique et l’adresse de la Freebox restent sur le réseau local. Seul TMDB reçoit la clé TMDB.
+
 ## Démarrage du service
 
-Poloflix Local embarque les services Freebox 0.9.3 et MKV 0.9.9. Hors ligne, le module TizenBrew peut utiliser les services déjà chargés sur la TV. Si le service d’import est absent, les vidéos déjà importées restent lisibles et l’actualisation attendra le retour du service.
+Poloflix Local embarque les services Freebox 0.9.4 et MKV 0.9.9. Hors ligne, le module TizenBrew peut utiliser les services déjà chargés sur la TV. Si le service d’import est absent, les vidéos déjà importées restent lisibles et l’actualisation attendra le retour du service.
 
 Le module TizenBrew utilise le service 0.9.3 et, s’il ne démarre pas, le service 0.9.1. Dans ce cas, chaque import redemande une confirmation. Si l’ancien service reste actif, Poloflix demande à TizenBrew de lancer la révision compatible au moment de l’import ou de l’actualisation. Cette opération conserve les tuiles existantes. En cas d’échec, relève le code TV01 à TV08 et le numéro affiché dans Poloflix. Ces codes concernent la liaison avec TizenBrew avant la connexion à Freebox OS.
 La capacité du stockage et la compatibilité des formats dépendent du téléviseur.

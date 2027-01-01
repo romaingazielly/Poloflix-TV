@@ -42,7 +42,7 @@ const focus=page=>page.evaluate(()=>document.activeElement.dataset.a);
 const etatPage=page=>page.evaluate(()=>mode);
 const rayon=page=>page.locator('.rail[aria-label="Sagas"]');
 const attendre=page=>page.waitForSelector('.rail[aria-label="Sagas"] [data-a="saga-10"]');
-const cartes=page=>page.locator('.sagaBox .work').evaluateAll(list=>list.map(b=>b.dataset.a+(b.classList.contains('absent')?' absent':'')));
+const cartes=page=>page.locator('.sagaPanel .work').evaluateAll(list=>list.map(b=>b.dataset.a+(b.classList.contains('absent')?' absent':'')));
 
 const appels=[];
 cas('accueil : une carte par saga dont deux films au moins sont sur la Freebox',{avant:tmdb(appels)},async page=>{
@@ -66,9 +66,13 @@ cas('vue saga : films dans l’ordre, absents grisés, retour à chaque étape',
  await page.keyboard.press('Enter');
  assert.equal(await etatPage(page),'saga');
  assert.equal(await focus(page),'start-'+idTV(d1));
- assert.match(await page.innerText('.sagaBox .primary'),/Lecture · Dunes 1/);
- assert.match(await page.innerText('.sagaBox .filmType'),/saga · 4 films · 2 sur la freebox/i);
- assert.equal(await page.innerText('.sagaBox h1'),'Les Dunes');
+ assert.match(await page.innerText('.sagaPanel .primary'),/Lecture · Dunes 1/);
+ assert.match(await page.innerText('.sagaPanel .filmType'),/saga · 4 films · 2 sur la freebox/i);
+ assert.equal(await page.innerText('.sagaPanel h1'),'Les Dunes');
+ // Une page entière, sans fenêtre ni croix : seul « Retour », en haut à gauche, comme sur une fiche.
+ assert.deepEqual(await page.evaluate(()=>{const r=document.querySelector('.sagaPanel').getBoundingClientRect();return [r.left,r.top,r.width===innerWidth,r.height===innerHeight]}),[0,0,true,true]);
+ assert.equal(await page.locator('#overlay .box, #overlay .close:not(.filmBack)').count(),0);
+ assert.equal((await page.innerText('.sagaPanel .filmBack')).trim(),'Retour');
  assert.deepEqual(await cartes(page),['sagafilm-'+idTV(d1),'sagapart-2 absent','sagafilm-'+idTV(d3),'sagapart-4 absent']);
  assert.match(await page.innerText('[data-a="sagapart-2"]'),/Dunes 2[\s\S]*2003 · Pas sur la Freebox/);
  assert.match(await page.innerText('[data-a="sagapart-4"]'),/À venir/);
@@ -122,7 +126,7 @@ cas('saga commencée : le film suivant est proposé, la touche Lecture le lance'
  await attendre(page);
  await page.focus('[data-a="saga-10"]');
  await page.keyboard.press('Enter');
- assert.match(await page.innerText('.sagaBox .primary'),/Lecture · Dunes 3/);
+ assert.match(await page.innerText('.sagaPanel .primary'),/Lecture · Dunes 3/);
  assert.match(await page.innerText('[data-a="sagafilm-'+idTV(d1)+'"]'),/2001 · Vu/);
  await page.keyboard.press('Escape');
  await page.evaluate(()=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{keyCode:415,bubbles:true,cancelable:true})));

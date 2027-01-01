@@ -45,7 +45,9 @@ window.lecteur=(()=>{
   const w=warm={src,data:null};
   const stale=()=>!!session||warm!==w;
   // Le résultat est gardé même si la lecture a commencé entre-temps : elle l'attend.
-  w.pending=window.poloMKV().then(()=>openMKV(src,stale)).then(data=>{w.data=data},()=>{if(warm===w)warm=null})
+  w.pending=window.poloMKV().then(()=>openMKV(src,stale)).then(data=>{w.data=data},()=>{if(warm===w)warm=null});
+  // Le format du fichier, pour les pastilles de la fiche.
+  return w.pending.then(()=>w.data&&warm===w&&window.loadMarks?loadMarks(f,src,w.data):null)
  }
  // Fichier déjà ouvert depuis la fiche, si le service le suit encore.
  async function opened(src){
@@ -66,16 +68,19 @@ window.lecteur=(()=>{
  function mkRows(s){
   const build=(t,i)=>{
    const row=track(t.number,{language:t.lang,label:t.name},i);
-   row.extra=[t.forced?'Forcés':'',t.name,codecName(t.codec)].filter(Boolean).join(' · ');
+   row.forced=!!t.forced||/\bforc(?:ed|és?)\b/i.test(t.name||'');
+   row.extra=[row.forced?'Forcés':'',t.name,codecName(t.codec)].filter(Boolean).join(' · ');
    return row
   };
   s.rows=[s.mkv.audio.map(build),[{index:-1,title:'Désactivés'},...s.mkv.subs.map(build)]];
   for(const rows of s.rows)for(const t of rows)if(rows.some(u=>u!==t&&u.title===t.title&&u.extra===t.extra))t.extra+=' · '+t.index;
   s.pick=[s.audioNo,-1]
  }
+ // Sous-titres en avance ou en retard sur l'image : le texte est cherché à l'heure décalée.
+ const shiftOf=s=>s.mkv&&window.subShift?subShift(s.f):0;
  function paintMKV(s){
   if(s!==session||!s.mkv||s.pick[1]<0||s.video.seeking)return;
-  const time=s.video.currentTime*1000;
+  const time=s.video.currentTime*1000-shiftOf(s);
   const line=s.lines.find(t=>t[0]===s.pick[1]&&t[1]<=time&&t[2]>time);
   const text=line?line[3]:'';
   if(s.shownText===text)return;
@@ -83,7 +88,7 @@ window.lecteur=(()=>{
  }
  async function syncMKV(s){
   if(s!==session||!s.mkv||s.pick[1]<0||s.fetching)return;
-  const index=s.pick[1],time=Math.floor(s.video.currentTime*1000)||0;
+  const index=s.pick[1],time=Math.max(0,Math.floor(s.video.currentTime*1000-shiftOf(s))||0);
   const id=s.fetching={};
   try{
    const rows=await mkRequest('texte/'+s.mkv.key+'/'+index+'/'+time);
@@ -168,14 +173,14 @@ window.lecteur=(()=>{
    const first=data.audio.find(t=>t.main)||data.audio[0];
    s.audioNo=first?first.number:0;
    mkRows(s);
-   const saved=(user.pistes[s.key]||[])[0];
-   const preferred=data.audio.some(t=>t.number===saved)?saved:defaultTrack(s,0);
+   const saved=(user.pistes[s.key]||[])[0],serie=seriesTrack(s,0);
+   const preferred=data.audio.some(t=>t.number===saved)?saved:serie!==null?serie:defaultTrack(s,0);
    const v=s.video;
    v.onseeking=()=>{clearCaption(s);s.lines=[];s.fetching=null};
    v.onseeked=()=>syncMKV(s);
    s.sync=setInterval(()=>syncMKV(s),850);
    s.display=setInterval(()=>paintMKV(s),90);
-   playMKV(s,preferred||s.audioNo,0,false);
+   s.src=src;playMKV(s,preferred||s.audioNo,0,false);
    return true
   }catch(e){
    releaseMKV(s);
@@ -204,7 +209,7 @@ window.lecteur=(()=>{
   return null
  }
  function markSelected(s){
-  for(const b of $$('.tracks button[data-col]'))b.setAttribute('aria-checked',String(s.pick[+b.dataset.col]===+b.dataset.index))
+  for(const b of $$('.tracks button[data-a="piste"]'))b.setAttribute('aria-checked',String(s.pick[+b.dataset.col]===+b.dataset.index))
  }
  function checkTrack(s,c,index){
   clearTimeout(s.checks[c]);
@@ -232,9 +237,35 @@ window.lecteur=(()=>{
   const wanted=value==='Version originale'?firstLanguage(s.f.language):value;
   if(!wanted||value===languageOptions[c][0])return null;
   const rows=s.rows[c].filter(t=>t.title===wanted);
-  // À langue égale, éviter les formats que beaucoup de TV Samsung ne décodent pas.
-  const heavy=t=>s.mkv&&!c&&s.mkv.audio.some(a=>a.number===t.index&&/^A_(DTS|TRUEHD)/.test(a.codec));
-  const row=rows.find(t=>!heavy(t))||rows[0];
+  // À langue égale, éviter les formats que beaucoup de TV Samsung ne décodent pas,
+  // et les sous-titres forcés, qui ne traduisent que quelques répliques.
+  const row=rows.find(t=>!heavy(s,t)&&!t.forced)||rows.find(t=>!heavy(s,t))||rows[0];
+  return row?row.index:null
+ }
+ const heavy=(s,t)=>!!s.mkv&&s.mkv.audio.some(a=>a.number===t.index&&/^A_(DTS|TRUEHD)/.test(a.codec));
+ // Choix fait sur un autre épisode de la série. Il est retrouvé par la langue :
+ // les numéros de piste changent d'un fichier à l'autre.
+ const seriesKey=s=>s.f.serial?'serie:'+s.f.serial:'';
+ function seriesTrack(s,c){
+  const pair=seriesKey(s)&&user.pistes[seriesKey(s)],spec=Array.isArray(pair)?pair[c]:null;
+  if(typeof spec!=='string'||!spec)return null;
+  if(spec==='off')return c?-1:null;
+  const [title,forced,extra]=spec.split('|');
+  const rows=s.rows[c].filter(t=>t.index>=0&&t.title===title&&(!c||!!t.forced===!!forced));
+  const row=rows.find(t=>(t.extra||'')===(extra||''))||rows.find(t=>!heavy(s,t))||rows[0];
+  return row?row.index:null
+ }
+ function keepSeriesTrack(s,c,i){
+  const key=seriesKey(s);if(!key)return;
+  const row=s.rows[c].find(t=>t.index===i),pair=Array.isArray(user.pistes[key])?user.pistes[key]:[null,null];
+  pair[c]=i<0?'off':row?[row.title,row.forced?'f':'',row.extra||''].join('|'):null;
+  user.pistes[key]=pair
+ }
+ // Sous-titres désactivés et audio doublé : la piste forcée, dans la langue du son,
+ // traduit les seuls passages en langue étrangère.
+ function forcedTrack(s){
+  const audio=s.rows[0].find(t=>t.index===s.pick[0]);
+  const row=audio&&s.rows[1].find(t=>t.forced&&t.title===audio.title);
   return row?row.index:null
  }
  function restoreTrack(s,c){
@@ -242,7 +273,9 @@ window.lecteur=(()=>{
   const saved=pair&&pair[c];
   const explicit=Number.isInteger(saved)&&(saved>=0||c===1&&saved===-1);
   const found=explicit&&s.rows[c].some(t=>t.index===saved);
-  const target=found?saved:defaultTrack(s,c);
+  let target=found?saved:seriesTrack(s,c);
+  if(target===null)target=defaultTrack(s,c);
+  if(target===null&&c===1)target=forcedTrack(s);
   if(found||(!explicit&&target!==null))s.pendingTrack[c]=false;
   if(target!==null&&apply(s,c,target))return;
   if(c===1)apply(s,1,-1)
@@ -346,7 +379,7 @@ window.lecteur=(()=>{
    if(s.rows[c].some(t=>t.index===before[c]))s.pick[c]=before[c];
    if(s.pendingTrack[c]&&JSON.stringify(old[c])!==JSON.stringify(s.rows[c]))restoreTrack(s,c)
   }
-  if(!$('.tracks').hidden&&JSON.stringify(old)!==JSON.stringify(s.rows))renderSheet(s,s.cursor)
+  if(!$('.tracks').hidden&&!s.menuFrom&&!s.ui.player.classList.contains('tuning')&&JSON.stringify(old)!==JSON.stringify(s.rows))renderSheet(s,s.cursor)
  }
  function apply(s,col,index,retry=false){
   if(!s.rows[col].some(t=>t.index===index))return false;
@@ -383,22 +416,76 @@ window.lecteur=(()=>{
   }catch(e){notify('Cette piste est indisponible sur cet appareil.');return false}
  }
  function choose(s,c,i){
+  if(c)s.replay=null;
   if(!apply(s,c,i))return;
   s.pendingTrack[c]=false;
   const pair=user.pistes[s.key]||[null,null];
-  pair[c]=i;user.pistes[s.key]=pair;save();
+  pair[c]=i;user.pistes[s.key]=pair;keepSeriesTrack(s,c,i);save();
   markSelected(s);dismiss(s)
  }
  function openSheet(s){
   if(!s.ready){s.pendingMenu=true;return}
-  refreshTracks(s);renderSheet(s)
+  s.menuFrom=null;refreshTracks(s);renderSheet(s)
+ }
+ function openChapters(s){
+  const list=s.chapterList||[];
+  if(!list.length)return;
+  const panel=$('.tracks'),now=list.reduce((best,c,i)=>c.t<=s.currentTime+1?i:best,0);
+  panel.innerHTML='<div class="trackTitle">Chapitres</div><div class="cols"><section class="chapterList" role="radiogroup" aria-label="Chapitres">'+
+   list.map((c,i)=>'<button role="radio" data-a="chapitre" data-index="'+i+'" aria-checked="'+(i===now)+'"><span>'+esc(c.name||'Chapitre '+(i+1))+'<small>'+clock(c.t)+'</small></span>'+icon('check')+'</button>').join('')+'</section></div>';
+  panel.hidden=false;$('.player').classList.add('menuOpen');s.menuFrom=s.ui.chapters;show(s);
+  point(s,panel.querySelector('[aria-checked="true"]'))
+ }
+ // Taille et fond suivent le profil. Le décalage suit le fichier, lu par le service MKV.
+ const sizeNames=['Petite','Normale','Grande','Très grande'],backNames=['Contour seul','Bandeau sombre','Bandeau noir'];
+ const subLook=()=>user.subs||{size:1,back:0};
+ function dress(s){
+  const look=subLook(),list=s.ui.player.classList;
+  ['subSize0','subSize2','subSize3','subBack1','subBack2'].forEach(name=>list.remove(name));
+  if(look.size!==1)list.add('subSize'+look.size);
+  if(look.back)list.add('subBack'+look.back)
+ }
+ function shiftName(ms){
+  if(!ms)return 'Aucun';
+  return (ms>0?'Plus tard de ':'Plus tôt de ')+String(Math.abs(ms)/1000).replace('.',',')+' s'
+ }
+ const tuneValue=(s,kind)=>kind==='size'?sizeNames[subLook().size]:kind==='back'?backNames[subLook().back]:s.mkv?shiftName(shiftOf(s)):'Indisponible avec ce lecteur';
+ function tuneSummary(s){
+  const ms=shiftOf(s);
+  return [sizeNames[subLook().size],backNames[subLook().back],ms?shiftName(ms).toLowerCase():''].filter(Boolean).join(' · ')
+ }
+ function openTune(s,kind='size'){
+  const panel=$('.tracks'),row=(k,label)=>'<button data-a="reglage" data-kind="'+k+'"'+(k==='shift'&&!s.mkv?' aria-disabled="true"':'')+'><span>'+label+'</span><b>'+esc(tuneValue(s,k))+'</b></button>';
+  panel.innerHTML='<div class="trackTitle">Réglage des sous-titres</div><div class="cols"><section class="subSet" aria-label="Réglage des sous-titres">'+
+   row('size','Taille')+row('back','Fond')+row('shift','Décalage')+'</section></div>'+
+   '<div class="trackFoot"><span>Gauche et droite pour régler · OK sur « Décalage » le remet à zéro</span></div>';
+  panel.hidden=false;s.ui.player.classList.add('menuOpen','tuning');show(s);
+  point(s,panel.querySelector('[data-kind="'+kind+'"]'))
+ }
+ // step 0 : OK. Il passe à la valeur suivante, ou annule le décalage.
+ function tune(s,kind,step){
+  const look=user.subs=Object.assign({},subLook());
+  if(kind==='shift'){
+   if(!s.mkv||!window.keepSubShift)return;
+   const ms=step?Math.max(-10000,Math.min(10000,shiftOf(s)+step*250)):0;
+   if(ms===shiftOf(s))return;
+   keepSubShift(s.f,ms);s.shownText=null;paintMKV(s);syncMKV(s)
+  }else{
+   const key=kind==='size'?'size':'back',count=kind==='size'?sizeNames.length:backNames.length;
+   const value=step?look[key]+step:(look[key]+1)%count;
+   if(value<0||value>=count)return;
+   look[key]=value;save();dress(s)
+  }
+  const cell=$('.tracks [data-kind="'+kind+'"] b');
+  if(cell)cell.textContent=tuneValue(s,kind)
  }
  function renderSheet(s,previous){
   const panel=$('.tracks');
   panel.innerHTML='<div class="trackTitle">Audio et sous-titres</div><div class="cols">'+s.rows.map((rows,c)=>
    '<section role="radiogroup" aria-label="'+(c?'Sous-titres':'Audio')+'"><h2>'+(c?'Sous-titres':'Audio')+'</h2>'+
    (rows.length?rows.map(t=>'<button role="radio" data-a="piste" data-col="'+c+'" data-index="'+t.index+'" aria-checked="'+(s.pick[c]===t.index)+'"><span>'+esc(t.title)+(t.extra?'<small>'+esc(t.extra)+'</small>':'')+'</span>'+icon('check')+'</button>').join(''):'<p>Piste par défaut</p>')+
-   (c&&rows.length===1?'<p class="noSub">Aucune piste de sous-titres détectée par le lecteur.</p>':'')+'</section>').join('')+'</div>'+
+   (c&&rows.length===1?'<p class="noSub">Aucune piste de sous-titres détectée par le lecteur.</p>':'')+
+   (c&&rows.length>1?'<button class="subTune" data-a="reglages" data-col="1" data-index="-9"><span>Taille, fond, décalage<small>'+esc(tuneSummary(s))+'</small></span>'+icon('next')+'</button>':'')+'</section>').join('')+'</div>'+
    '<div class="trackFoot"><span>'+esc(playerStatus(s))+'</span></div>';
   panel.hidden=false;$('.player').classList.add('menuOpen');show(s);
   const same=previous&&Array.from(panel.querySelectorAll('button')).find(b=>b.dataset.a===previous.dataset.a&&b.dataset.col===previous.dataset.col&&b.dataset.index===previous.dataset.index);
@@ -414,6 +501,17 @@ window.lecteur=(()=>{
   else if(r.bottom>box.bottom-8)area.scrollTop+=r.bottom-box.bottom+8
  }
  function menuKey(s,k){
+  if(s.cursor.dataset.a==='chapitre'){
+   const all=$$('.tracks [data-a="chapitre"]');
+   if(k===38||k===40)point(s,all[all.indexOf(s.cursor)+(k===38?-1:1)]);
+   return
+  }
+  if(s.cursor.dataset.a==='reglage'){
+   const all=$$('.tracks [data-a="reglage"]');
+   if(k===38||k===40)point(s,all[all.indexOf(s.cursor)+(k===38?-1:1)]);
+   else tune(s,s.cursor.dataset.kind,k===37?-1:1);
+   return
+  }
   const col=Number(s.cursor.dataset.col),rows=c=>$$('.tracks [data-col="'+c+'"]'),here=rows(col);
   if(k===38||k===40)point(s,here[here.indexOf(s.cursor)+(k===38?-1:1)]);
   else{
@@ -421,10 +519,18 @@ window.lecteur=(()=>{
    if(c!==col)point(s,list.find(b=>b.getAttribute('aria-checked')==='true')||list[0])
   }
  }
- function dismiss(s){s.cursor=null;$('.tracks').hidden=true;$('.player').classList.remove('menuOpen');aim(s,$('.languages'));show(s)}
+ function dismiss(s){
+  if(s.ui.player.classList.contains('tuning')){
+   s.ui.player.classList.remove('tuning');renderSheet(s);
+   const entry=$('.tracks [data-a="reglages"]');
+   if(entry)point(s,entry);
+   return
+  }
+  s.cursor=null;$('.tracks').hidden=true;$('.player').classList.remove('menuOpen');aim(s,s.menuFrom||$('.languages'));s.menuFrom=null;show(s)}
  function show(s){
   const ui=s.ui;
   clearTimeout(s.timer);
+  s.skipSince=Date.now();
   if(s.asleep){s.asleep=false;ui.player.classList.remove('sleep');if(s.ready&&!s.swap)draw(s)}
   if(!s.paused&&ui.tracks.hidden&&s.ready)s.timer=setTimeout(()=>{if(s===session){s.asleep=true;ui.player.classList.add('sleep');aim(s,ui.hint.hidden?ui.key:ui.hint)}},4500)
  }
@@ -437,11 +543,11 @@ window.lecteur=(()=>{
  // Barre masquée : OK met en pause, gauche et droite déplacent la lecture.
  // Barre visible : les flèches parcourent les boutons, la barre de temps et Fermer.
  function barKey(s,k,asleep){
-  const hint=$('.nextHint'),line=$('.timeline'),play=$('.playKey'),close=$('.player .close');
+  const hint=s.ui.hint,pass=s.ui.skip,line=$('.timeline'),play=$('.playKey'),close=$('.player .close');
   const step=k===37?-10:10;
   if(asleep){
-   if(k===13){if(s.spot===hint&&!hint.hidden)skip(s);else{aim(s,play);togglePlay(s)}}
-   else if(k===37||k===39){aim(s,line);jump(s,s.currentTime+step)}
+   if(k===13){if(s.spot===hint&&!hint.hidden)skip(s);else if(s.spot===pass&&!pass.hidden)passSegment(s);else{aim(s,play);togglePlay(s)}}
+   else if(k===37||k===39){aim(s,line);move(s,step)}
    else aim(s,play);
    return
   }
@@ -449,10 +555,10 @@ window.lecteur=(()=>{
   if(k===13){if(s.spot===line)togglePlay(s);else s.spot.click()}
   else if(k===9)aim(s,buttons[(i+1)%buttons.length]);
   else if(k===37||k===39){
-   if(s.spot===line)jump(s,s.currentTime+step);
+   if(s.spot===line)move(s,step);
    else if(i>=0)aim(s,buttons[i+(k===37?-1:1)])
   }else{
-   const levels=[close,hint,line,i>=0?s.spot:play].filter(x=>!x.hidden);
+   const levels=[close,hint,pass,line,i>=0?s.spot:play].filter(x=>!x.hidden);
    aim(s,levels[levels.indexOf(s.spot)+(k===38?-1:1)])
   }
  }
@@ -461,6 +567,8 @@ window.lecteur=(()=>{
   const ui=s.ui;
   ui.key.textContent=s.paused?'Lecture':'Pause';
   ui.now.textContent=clock(s.currentTime);ui.end.textContent=clock(s.duration);
+  const left=s.duration-s.currentTime,end=left>0&&Number.isFinite(left)?new Date(Date.now()+left*1000):null;
+  ui.ends.textContent=end?'Fin à '+end.getHours()+'h'+String(end.getMinutes()).padStart(2,'0'):'';
   ui.bar.style.width=(s.duration>0?Math.min(100,s.currentTime*100/s.duration):0)+'%'
  }
  function update(s){
@@ -470,19 +578,69 @@ window.lecteur=(()=>{
    s.duration=s.av?s.av.getDuration()/1000:s.video.duration;
    if(s.av)expireCaption(s,s.currentTime*1000);
    measuredTime(s.f,s.duration);
+   if(s.marksDirty&&s.duration>0)placeMarks(s);
+   if(s.replay&&!s.seeking&&s.currentTime>=s.replay.until)endReplay(s);
    s.paused=s.av?s.av.getState()!=='PLAYING':s.video.paused;
    if(!s.asleep)draw(s);
    offer(s);
    if(!s.paused&&!s.seeking&&Date.now()-s.saved>5000){remember(s);s.saved=Date.now()}
   }catch(e){}
  }
- // Dans les 40 dernières secondes, OK lance l'épisode suivant si la barre est masquée.
+ // Repères de chapitres sur la barre, bouton « Chapitres », intro et générique à passer.
+ function placeMarks(s){
+  s.marksDirty=false;
+  const ui=s.ui,list=(s.chapters||[]).filter(c=>c.t<s.duration-2);
+  s.chapterList=list.length>1?list:[];
+  for(const tick of ui.line.querySelectorAll('b'))tick.remove();
+  ui.line.insertAdjacentHTML('beforeend',s.chapterList.filter(c=>c.t>1).map(c=>'<b style="left:'+(100*c.t/s.duration).toFixed(2)+'%"></b>').join(''));
+  ui.chapters.hidden=ui.chapters.disabled=!s.chapterList.length;
+  s.segments=window.segmentsFor?segmentsFor(s.chapters,s.online,s.duration):{}
+ }
+ function passSegment(s){
+  const span=s.segments&&s.segments[s.skipKind];
+  if(span)jump(s,span[1])
+ }
+ // Au générique de fin ou dans les 40 dernières secondes, OK lance l'épisode suivant si la barre est masquée.
+ // Pendant l'intro ou le récap, il les passe : le bouton reste dix secondes, puis OK retrouve la pause.
  function offer(s){
-  const ui=s.ui,left=s.duration-s.currentTime;
-  const near=!!s.next&&!s.swap&&s.duration>300&&left<=40&&!s.paused&&ui.tracks.hidden;
+  const ui=s.ui,left=s.duration-s.currentTime,marks=s.segments||{};
+  const credits=marks.credits>0&&s.currentTime>=marks.credits;
+  const near=!!s.next&&!s.swap&&s.duration>300&&(left<=40||credits)&&!s.paused&&ui.tracks.hidden;
   if(ui.hint.hidden===near)ui.hint.hidden=!near;
   if(near&&s.asleep&&s.spot!==ui.hint)aim(s,ui.hint);
-  if(!near&&s.spot===ui.hint)aim(s,ui.key)
+  if(!near&&s.spot===ui.hint)aim(s,ui.key);
+  const kind=near||s.swap||!ui.tracks.hidden?'':['recap','intro'].find(k=>marks[k]&&s.currentTime>=marks[k][0]&&s.currentTime<marks[k][1]-1)||'';
+  if(kind!==s.skipKind){
+   s.skipKind=kind;s.skipSince=Date.now();
+   if(kind)ui.skip.innerHTML=icon('next')+(kind==='intro'?'Passer l’intro':'Passer le récap')
+  }
+  const on=!!kind&&(!s.asleep||Date.now()-s.skipSince<10000);
+  if(ui.skip.hidden===on)ui.skip.hidden=!on;
+  if(on&&s.asleep&&!s.paused&&s.spot!==ui.skip)aim(s,ui.skip);
+  if(!on&&s.spot===ui.skip)aim(s,ui.key)
+ }
+ // Retour en arrière : « qu'a-t-il dit ? ». Les sous-titres s'affichent jusqu'à l'endroit
+ // d'où l'on est parti, puis s'effacent. Un choix dans le menu garde la main.
+ function replay(s,from){
+  if(user.replaySubs===false||!s.ready||s.swap||!s.rows)return;
+  if(s.replay){s.replay.until=Math.max(s.replay.until,from+1);return}
+  const now=s.rows[1].find(t=>t.index===s.pick[1]);
+  if(now&&now.index>=0&&!now.forced)return;
+  const audio=s.rows[0].find(t=>t.index===s.pick[0]),full=s.rows[1].filter(t=>t.index>=0&&!t.forced);
+  const row=audio&&full.find(t=>t.title===audio.title)||full.find(t=>t.title===user.languages[1])||full.find(t=>t.title==='Français');
+  if(!row)return;
+  const back=s.pick[1];
+  if(apply(s,1,row.index))s.replay={until:from+1,back}
+ }
+ function endReplay(s){
+  const back=s.replay.back;
+  s.replay=null;apply(s,1,back)
+ }
+ // Dix secondes en avant ou en arrière, depuis la télécommande.
+ function move(s,step){
+  const from=s.currentTime;
+  jump(s,from+step);
+  if(step<0&&s.currentTime<from)replay(s,from)
  }
  function skip(s){
   s.ended=true;remember(s,true);
@@ -522,6 +680,8 @@ window.lecteur=(()=>{
   if(s.video&&!s.mkv)for(const tracks of [s.video.textTracks,s.video.audioTracks])if(tracks)try{tracks.onaddtrack=()=>refreshTracks(s)}catch(e){}
   // Ne pas écraser la position mémorisée si la préparation a pris plus de 5 s.
   s.saved=Date.now();update(s);
+  // Chapitres et format du fichier : lus une fois les images en route, pour ne pas retarder la lecture.
+  if(s.mkv&&window.loadMarks)loadMarks(s.f,s.src,s.mkv).then(m=>{if(session===s&&m){s.chapters=m.chapters;s.marksDirty=true}});
   const r=user.resume[s.f.id];if(!s.fromStart&&r&&r.t<s.duration)jump(s,r.t);
   s.poll=setInterval(()=>update(s),500);
   $('.languages').disabled=false;
@@ -530,7 +690,8 @@ window.lecteur=(()=>{
  }
  function stop(){
   const s=session;if(!s)return;
-  if(s.ready&&!s.ended&&s.currentTime>.5)remember(s);
+  // Quitté pendant le générique de fin : l'épisode est vu.
+  if(s.ready&&!s.ended&&s.currentTime>.5)remember(s,!!(s.segments&&s.segments.credits>0&&s.currentTime>=s.segments.credits));
   releaseMKV(s);
   clearCaption(s);session=null;
   for(const id of [...(s.trackTimers||[]),...s.checks])clearTimeout(id);
@@ -548,12 +709,16 @@ window.lecteur=(()=>{
   const src=new URL(api(f.url),location.href).href;
   document.body.classList.add('projection');
   modal('video',(av?'<object type="application/avplayer" id="av"></object>':'<video playsinline></video>')+
-   '<button class="btn nextHint" data-a="suivant" hidden>'+icon('play')+'Épisode suivant</button><div class="subtitles" hidden dir="auto"></div><div class="playStatus" role="status">Ouverture de la vidéo…</div><div class="transport"><strong>'+esc(f.title)+'</strong>'+
+   '<button class="btn nextHint" data-a="suivant" hidden>'+icon('play')+'Épisode suivant</button><button class="btn nextHint skipHint" data-a="passer" hidden></button><div class="subtitles" hidden dir="auto"></div><div class="subtitles subSample" aria-hidden="true">Exemple de sous-titres</div><div class="playStatus" role="status">Ouverture de la vidéo…</div><div class="transport"><span class="endsAt"></span><strong>'+esc(f.title)+'</strong>'+
    '<div class="scrub"><span class="timeNow">00:00</span><div class="timeline" tabindex="-1" role="slider" aria-label="Position"><i></i></div><span class="timeEnd">00:00</span></div>'+
-   '<div class="playerBtns">'+btn('marche','Lecture','btn primary playKey')+
+   '<div class="playerBtns">'+btn('marche','Lecture','btn primary playKey')+btn('chapitres',icon('stack')+'Chapitres','btn chapters')+
    btn('langues','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v14h-6l-3 3-3-3H3zM6 10h5m2 0h5M6 14h12"/></svg>Audio et sous-titres','btn languages')+'</div></div><div class="tracks" hidden></div>','player','.playKey');
   s.caption=$('.player .subtitles');
-  s.ui={player:$('.player'),key:$('.playKey'),now:$('.timeNow'),end:$('.timeEnd'),bar:$('.timeline i'),hint:$('.nextHint'),tracks:$('.tracks')};
+  s.ui={player:$('.player'),key:$('.playKey'),now:$('.timeNow'),end:$('.timeEnd'),bar:$('.timeline i'),hint:$('.nextHint'),skip:$('.skipHint'),ends:$('.endsAt'),line:$('.timeline'),chapters:$('.chapters'),tracks:$('.tracks')};
+  s.ui.chapters.hidden=s.ui.chapters.disabled=true;
+  dress(s);
+  // Intro et générique de l'épisode, d'après TheIntroDB si les chapitres du fichier ne les nomment pas.
+  if(f.serial&&window.loadIntro)loadIntro(f).then(x=>{if(session===s&&x){s.online=x;s.marksDirty=true}});
   $('.languages').disabled=true;aim(s,$('.playKey'));
   const end=()=>{if(s===session){s.ended=true;remember(s,true);if(s.next){stop();offerNext(s.next)}else back()}};
   function failed(){
@@ -649,7 +814,12 @@ window.lecteur=(()=>{
   switch(b.dataset.a){
    case 'close':back();break;
    case 'suivant':skip(s);break;
+   case 'passer':passSegment(s);break;
+   case 'chapitres':openChapters(s);break;
+   case 'chapitre':{const c=(s.chapterList||[])[+b.dataset.index];dismiss(s);if(c)jump(s,c.t+.05);break}
    case 'piste':choose(s,+b.dataset.col,+b.dataset.index);break;
+   case 'reglages':openTune(s);break;
+   case 'reglage':tune(s,b.dataset.kind,0);break;
    case 'langues':openSheet(s);break;
    case 'marche':togglePlay(s);break;
   }
@@ -668,7 +838,7 @@ window.lecteur=(()=>{
    else if(s.cursor&&k>=37&&k<=40)menuKey(s,k);
    return
   }
-  if(k===412||k===417){aim(s,$('.timeline'));jump(s,s.currentTime+(k===412?-10:10));return}
+  if(k===412||k===417){aim(s,$('.timeline'));move(s,k===412?-10:10);return}
   barKey(s,k,asleep)
  },true);
  document.addEventListener('mousemove',()=>{if(session)show(session)});

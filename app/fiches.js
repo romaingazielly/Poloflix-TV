@@ -69,8 +69,11 @@ async function tmdbMovie(wanted,seconds){
  const search=async query=>(await askTMDB(query)).results.map(x=>({id:x.id,titles:[x.title,x.original_title].filter(Boolean),year:yearOf(x.release_date),votes:x.vote_count||0}));
  const pick=async query=>chooseMovie(await search(query),wanted,seconds,async x=>(await detail(x.id)).runtime||0);
  const hit=wanted.year&&await pick(path+'&year='+wanted.year)||await pick(path);
- if(!hit)return null;
- const x=await detail(hit.id),{cast=[],crew=[]}=x.credits||{};
+ return hit?tmdbSheet(await detail(hit.id)):null
+}
+// La fiche d'un film d'après la réponse de TMDB à « movie/<id>?append_to_response=credits ».
+async function tmdbSheet(x){
+ const {cast=[],crew=[]}=x.credits||{};
  const person=(p,category,role)=>({name:String(p.name||''),role:role||makerRoles[category],category,photo:tmdbImage('w185',p.profile_path),tmdb:Number(p.id)});
  const countries=x.origin_country&&x.origin_country.length?x.origin_country:(x.production_countries||[]).map(c=>c.iso_3166_1);
  const sheet={title:x.title||'',original:x.original_title||'',year:yearOf(x.release_date),min:x.runtime||0,story:String(x.overview||'').trim(),
@@ -147,6 +150,25 @@ async function serialSheet(f){
 }
 
 let webSheets={};
+// Fiche ou affiche choisie à la main depuis « Corriger la fiche » : elle prime sur le catalogue et sur
+// la recherche automatique. Elle est gardée avec les fiches, sous le nom du fichier.
+const fixOf=f=>!f.serial&&!f.remote&&f.file&&webSheets['fix:'+f.file]||null;
+const fixedFields=['title','original','min','story','wikiUrl','online','art','backdrop','country','language','rating','ratingBy','year','people','cast','director','writers','genres'];
+function applyFix(f){
+ const fix=fixOf(f);
+ if(!fix)return false;
+ // Les valeurs du catalogue sont gardées pour revenir à la fiche d'origine. Un nouvel import les remplace.
+ if(!f.unfixed||f.art!==f.fixedArt){f.unfixed={};for(const k of fixedFields)f.unfixed[k]=f[k]}
+ Object.assign(f,f.unfixed);
+ if(fix.sheet)applySheet(f,fix.sheet);
+ if(fix.art)f.art=fix.art;
+ f.online=f.unfixed.online;f.fixedArt=f.art;
+ return true
+}
+function dropFix(f){
+ delete webSheets['fix:'+f.file];
+ if(f.unfixed){Object.assign(f,f.unfixed);delete f.unfixed;delete f.fixedArt}
+}
 function applySheet(f,sheet){
  const names=kind=>sheet.people.filter(p=>p.category===kind).map(p=>p.name).join(', ');
  // Le nom d'une série vient du fichier : il relie ses épisodes entre eux.
@@ -166,6 +188,7 @@ function applySheets(items=films){
  const known=new Map(),done=[];
  for(const f of films)if(f.serial&&!needsSheet(f)&&(!known.has(f.serial)||!known.get(f.serial).art&&f.art))known.set(f.serial,f);
  for(const f of items){
+  if(applyFix(f)){done.push(f);continue}
   if(!needsSheet(f))continue;
   const from=known.get(f.serial),saved=!from&&webSheets[sheetKey(f)];
   if(from)copySheet(f,from);

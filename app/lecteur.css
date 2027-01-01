@@ -59,3 +59,27 @@ html.nativeTV{background:transparent}
 .box.nextBox{width:min(44rem,90vw);padding:3rem}
 .nextBox h1{font-size:2.2rem;line-height:1.15;margin:0 0 .5rem}.nextBox .muted{margin:1rem 0 1.4rem}
 .player video::cue{font-weight:700}
+.transport .endsAt{float:right;margin-top:.55rem;color:#d7d8e0;font-size:.95rem;font-variant-numeric:tabular-nums}
+.timeline b{position:absolute;top:0;bottom:0;width:.16rem;margin-left:-.08rem;background:#08080ccc}
+.tracks .chapterList{width:100%}
+.tracks .chapterList small{font-variant-numeric:tabular-nums}
+/* Réglage des sous-titres : taille et fond par profil. */
+.player.subSize0 .subtitles{font-size:3.5vh}
+.player.subSize2 .subtitles{font-size:5.4vh}
+.player.subSize3 .subtitles{font-size:6.6vh}
+.player.subBack1 .subtitles,.player.subBack2 .subtitles{left:50%;right:auto;width:max-content;max-width:88%;transform:translateX(-50%);padding:.1em .5em .14em;border-radius:.18em;background:#000000a8;text-shadow:none}
+.player.subBack2 .subtitles{background:#000}
+.player.subSize0 video::cue{font-size:3.5vh}
+.player.subSize2 video::cue{font-size:5.4vh}
+.player.subSize3 video::cue{font-size:6.6vh}
+.player .subSample{display:none}
+.player.tuning .subtitles[hidden]+.subSample{display:block}
+.tracks .subTune{margin-top:.6rem}
+.tracks .subTune svg{visibility:visible}
+.tracks .subSet{width:100%}
+.tracks .subSet b{font-weight:650;color:#ff6b73;white-space:nowrap}
+.tracks .subSet button.sel b,body:not(.keys) .tracks .subSet button:hover b{color:#16161a}
+.tracks .subSet button.sel b:before{content:'‹  '}
+.tracks .subSet button.sel b:after{content:'  ›'}
+.tracks .subSet [aria-disabled=true]{opacity:.55}
+.tracks .subSet [aria-disabled=true] b{color:inherit;font-weight:400}

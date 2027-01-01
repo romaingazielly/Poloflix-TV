@@ -44,59 +44,72 @@ function shortStory(f){
  const text=(previewOf(f)||{}).story||synopsisOf(f);
  return !text?'Résumé indisponible.':text.length>300?text.slice(0,296).replace(/\s+\S*$/,'')+'…':text
 }
+let loadFilmExtras;
 function details(f,sel){
  if(f.remote&&!internet.online)return;
  active=f;
  const r=user.resume[f.id],pic=filmPic(f),wide=landscape(f),team=credits(f);
  const picture=wide||pic;
- const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" '+pictureAttr(picture,pic)+'></div>':'';
+ const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" '+posterAttr(f,picture)+'></div>':'';
  const resume=r?'Reprendre à '+resumeTime(r):'';
  const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
  const synopsis=synopsisOf(f);
  const directors=team.filter(x=>x.category==='director'||x.category==='creator');
- const tags=()=>[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('');
+ const tags=()=>scoreBadges(f)+[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('')+techBadges(f);
  const rating=Number(f.rating)>0?'<span class="score">★ '+esc(String(f.rating).replace('.',','))+' / 10</span>':'';
  const label=directors.length&&directors[0].category==='creator'?'Création':'Réalisation';
- // Une nouveauté n'est pas sur la Freebox : lecture grisée, ni liste, ni J'aime, ni masquage.
- const controls=f.remote?'<button class="btn primary absent" data-a="play" aria-disabled="true" aria-describedby="absentNote">'+icon('play')+'Lecture</button><span class="absentNote" id="absentNote">'+absentLabel+'</span>':
-  btn('play',icon('play')+playText,'btn primary')+listbtn(f)+btn('like',icon('heart'),'btn round '+(user.like.includes(f.id)?'on':''),user.like.includes(f.id)?'Retirer la mention J’aime':'J’aime')+btn('hide',icon('hide'),'btn round','Masquer ce titre');
- const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Note '+(f.remote?'TMDB':f.ratingBy||'IMDb'),Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
+ // Une nouveauté n'est pas sur la Freebox : ses plateformes ou la lecture grisée, ni liste, ni J'aime, ni masquage.
+ // Une nouveauté présente sur la Freebox garde sa lecture, suivie de ses plateformes.
+ const controls=f.remote?absentControls(f):
+  btn('play',icon('play')+playText,'btn primary')+offerButtons(f)+listbtn(f)+opinionButtons([f.id])+btn('hide',icon('hide'),'btn round','Masquer ce titre');
+ const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Disponible sur',offerNames(f)&&offerNames(f)+' (source : JustWatch)'],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Image',techOf(f).video],['Son',techOf(f).audio],...scoreRows(f),['Note '+(f.remote?'TMDB':f.ratingBy||'IMDb'),Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
  const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?(sagaOf(f)?'Film · Saga '+sagaOf(f).name:'Film · Nouveauté'):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
  '<p class="plot">'+esc(shortStory(f))+'</p>'+
  '<div class="actions" data-row>'+controls+'</div>'+
- filmTools(f)+'</div></div>';
+ fullTools(f)+'</div></div>';
  const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
- '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+pictureAttr(pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs"><h2>À propos '+(f.serial?'de la série':'du film')+'</h2>'+
+ '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+posterAttr(f,pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs">'+
  '<div class="specCols"><div class="specRows">'+facts()+'</div>'+
  (synopsis&&(f.serial||synopsis.length>300)?'<p class="about">'+esc(synopsis)+'</p>':'')+'</div></div></div></div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
- openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||'[data-a="play"]');
+ openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||(f.remote?'.actions button':'[data-a="play"]'));
  const loading=loadTeam(f);
  // La durée et le pays d'une nouveauté arrivent avec son équipe.
  if(f.remote)loading.then(()=>{
   if(mode!=='detail'||active!==f)return;
-  $('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts();
+  $('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts();showOffers(f);
   if(!synopsis)$('.plot').textContent=shortStory(f)
  });
- // La saga d'un film pas encore rangé arrive après coup : son bouton s'ajoute sans déplacer la sélection.
- if(!f.remote&&!f.serial&&!sagaOf(f))sagaFor(f).then(saga=>{
-  if(saga&&mode==='detail'&&active===f)addSagaButton(f)
- });
  probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
+ // Relancer aussi les demandes interrompues quand la fiche reste ouverte.
+ loadFilmExtras=()=>{
+  if(!f.remote&&!f.serial&&!sagaOf(f))sagaFor(f).then(saga=>{
+   if(saga&&mode==='detail'&&active===f)addSagaButton(f)
+  });
+  loadScores(f).then(changed=>{if(changed&&mode==='detail'&&active===f){$('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts()}});
+  loadTrailer(f).then(found=>{if(found&&mode==='detail'&&active===f)planBackTrailer(f)})
+ };
+ backTrailer(f);loadFilmExtras();
+ // La page du film chez ses plateformes est cherchée dès l'ouverture : OK l'ouvre sans attendre.
+ if(!f.remote&&filmOffers(f).length)loadLinks(offerFilm(f));
  // La lecture démarre plus vite si le fichier est déjà ouvert.
- if(available[f.id])window.lecteur.prepare(f)
+ if(available[f.id]){
+  const format=window.lecteur.prepare(f);
+  if(format)format.then(m=>{if(m&&mode==='detail'&&active===f){$('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts()}}).catch(()=>{})
+ }
 }
 // Le bouton Retour reste accessible même au bas d’une longue fiche.
 function focusFilmControl(el){
- const panel=el.closest('.filmPanel');
+ const panel=el.closest('.filmPanel,.sagaPanel');
  if(el.classList.contains('filmBack')){panel.scrollTop=0;return}
  if(el.closest('.actions,.watchTools'))panel.scrollTop=0;
- const row=el.closest('.team');
+ const row=el.closest('.team,.works');
  if(row){
-  const item=el.getBoundingClientRect(),box=row.getBoundingClientRect();
-  if(item.left<box.left+10)row.scrollLeft+=item.left-box.left-10;
-  else if(item.right>box.right-10)row.scrollLeft+=item.right-box.right+10
+  // Les films d'une saga vont jusqu'aux bords de l'écran : la carte choisie reste dans la marge de la page.
+  const item=el.getBoundingClientRect(),box=row.getBoundingClientRect(),gap=row.classList.contains('works')?parseFloat(getComputedStyle(row).paddingLeft)||10:10;
+  if(item.left<box.left+gap)row.scrollLeft+=item.left-box.left-gap;
+  else if(item.right>box.right-gap)row.scrollLeft+=item.right-box.right+gap
  }
  const rect=el.getBoundingClientRect(),top=$('.filmBack').getBoundingClientRect().bottom+18;
  const bottom=innerHeight*.95;
@@ -106,7 +119,7 @@ function focusFilmControl(el){
 function filmKeys(el,key){
  if(key<37||key>40)return false;
  const up=key===38,down=key===40;
- const panel=$('.filmPanel'),play=panel.querySelector('[data-a="play"]');
+ const panel=$('.filmPanel'),play=panel.querySelector('.actions button');
  if(el.classList.contains('filmBack')){
   if(down||key===39)focusOn(play);
   return true
@@ -119,6 +132,12 @@ function filmKeys(el,key){
   return true
  }
  if(!up&&!down)return false;
+ // Les plateformes d'un film absent peuvent tenir sur deux lignes.
+ if(el.closest('.actions')){
+  const gap=b=>b.offsetTop-el.offsetTop,line=$$('.filmPanel .actions button').filter(b=>up?gap(b)<-4:gap(b)>4);
+  const far=b=>Math.abs(gap(b))*9+Math.abs(b.offsetLeft-el.offsetLeft);
+  if(line.length){focusOn(line.sort((a,b)=>far(a)-far(b))[0]);return true}
+ }
  if(el.closest('.actions')&&up){focusOn($('.filmBack'));return true}
  if(up){focusOn(el.closest('.team')&&tools||play);return true}
  if(down){focusOn(el.closest('.actions')&&tools||!el.closest('.team')&&person||panel.querySelector('.extra'));return true}
@@ -131,7 +150,7 @@ function personView(i,sel){
  const collection=visible().filter(f=>credits(f).some(q=>norm(q.name)===norm(p.name))).sort((a,b)=>(b.year||0)-(a.year||0));
  const content='<div class="personInfo">'+face(p)+'<div><div class="filmType">'+esc(p.role)+'</div><h1>'+esc(p.name)+'</h1><div id="personFacts"></div><p id="bio" role="status">'+(internet.online?'Recherche de la fiche…':'')+'</p><p id="personCredit"></p></div></div>'+
  '<div class="actions" data-row>'+btn('returnfilm',personFrom?'Retour à la fiche':'Retour à la série','btn primary')+btn('likeperson',icon('heart')+(likesPerson(p.name)?'Aimé':'J’aime'),'btn'+(likesPerson(p.name)?' on':''),(likesPerson(p.name)?'Retirer la mention J’aime · ':'J’aime · ')+p.name)+'</div>'+
- '<h2>Dans '+(localBox?'ta collection':'le catalogue')+'</h2><div class="works" data-row>'+uniqueShows(collection).map(f=>btn((f.serial?'show-':'fromperson-')+f.id,(filmPic(f)?'<img alt="" '+pictureAttr(filmPic(f))+'>':'')+'<strong>'+esc(f.serial?seriesName(f):f.title)+'</strong><span>'+esc(f.year||'')+'</span>','work')).join('')+'</div>';
+ '<h2>Dans '+(localBox?'ta collection':'le catalogue')+'</h2><div class="works" data-row>'+uniqueShows(collection).map(f=>btn((f.serial?'show-':'fromperson-')+f.id,(filmPic(f)?'<img alt="" '+posterAttr(f)+'>':'')+'<strong>'+esc(f.serial?seriesName(f):f.title)+'</strong><span>'+esc(f.year||'')+'</span>','work')).join('')+'</div>';
  modal('person',content,'personBox',sel);
  loadPerson(active,p).then(sheet=>showPerson(p,sheet))
 }
@@ -148,8 +167,8 @@ document.addEventListener('error',e=>{
  const card=image.closest('.poster');
  // Affiche en ligne inaccessible : la carte garde sa taille.
  if(card&&!image.closest('.watchImage'))card.style.minHeight='calc(var(--w)*1.47)';
- if(image.closest('.poster,.cover,.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work,.sagaCover'))image.remove()
+ if(image.closest('.poster,.cover,.epCover,.epThumb,.nextStill,.face,.filmBg,.specs,.extra,.work'))image.remove()
 },true)
 
-function artwork(f){return '<img loading="lazy" '+pictureAttr(f.art)+' alt="'+esc(f.title)+'">'+(f.serial?'<span class="epno">S'+Number(f.sn)+' · E'+Number(f.en)+'</span>':'')}
-function seriesArt(f){return f.art?'<img loading="lazy" '+pictureAttr(f.art)+' alt="">':''}
+function artwork(f){return '<img loading="lazy" '+posterAttr(f)+' alt="'+esc(f.title)+'">'+(f.serial?'<span class="epno">S'+Number(f.sn)+' · E'+Number(f.en)+'</span>':'')}
+function seriesArt(f){return f.art?'<img loading="lazy" '+posterAttr(f)+' alt="">':''}

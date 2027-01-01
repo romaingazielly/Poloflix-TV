@@ -110,4 +110,4 @@ async function imageChargee(locator){
   return img.dataset.art
  })
 }
-module.exports={demarrer,video,episode,doc,etat,idTV,grandCatalogue,racine,box,imageChargee};
+module.exports={demarrer,video,episode,doc,etat,profil,idTV,grandCatalogue,racine,box,imageChargee};

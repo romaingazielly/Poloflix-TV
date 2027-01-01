@@ -27,7 +27,7 @@ const tvmaze={
  sheet:async id=>{
   const x=await askJSON(previewHost+'shows/'+Number(id)+'?embed=cast'),place=x.network||x.webChannel||{};
   const photo=p=>p&&p.image&&String(p.image.medium||'').startsWith(previewImages)?p.image.medium:'';
-  return {imdb:x.externals&&x.externals.imdb||'',story:'',country:place.country?countryName(place.country.code):'',
+  return {imdb:x.externals&&x.externals.imdb||'',ended:x.status==='Ended',story:'',country:place.country?countryName(place.country.code):'',
    year:Number(String(x.premiered||'').slice(0,4))||'',rating:x.rating&&x.rating.average||0,ratingBy:'TVmaze',backdrop:'',
    art:x.image&&String(x.image.original||'').startsWith(previewImages)?x.image.original:'',genres:x.genres||[],language:'',
    people:(x._embedded&&x._embedded.cast||[]).slice(0,12).map(c=>castMember(c.person.name,c.character&&c.character.name,photo(c.person)))}
@@ -48,7 +48,7 @@ const tmdbImage=(size,path)=>/^\/[\w-]+\.(?:jpg|png)$/.test(path||'')?'https://i
 const tmdb={
  sheet:async id=>{
   const x=await askTMDB('tv/'+Number(id)+'?append_to_response=aggregate_credits,external_ids');
-  return {imdb:x.external_ids&&x.external_ids.imdb_id||'',story:String(x.overview||'').trim(),country:(x.origin_country||[]).map(countryName).filter(Boolean).join(', '),
+  return {imdb:x.external_ids&&x.external_ids.imdb_id||'',tmdb:Number(x.id)||0,ended:/^(Ended|Canceled)$/.test(x.status||''),story:String(x.overview||'').trim(),country:(x.origin_country||[]).map(countryName).filter(Boolean).join(', '),
    year:Number(String(x.first_air_date||'').slice(0,4))||'',rating:Math.round((x.vote_average||0)*10)/10,ratingBy:'TMDB',backdrop:tmdbImage('w1280',x.backdrop_path),
    art:tmdbImage('w500',x.poster_path),genres:(x.genres||[]).map(g=>g.name),language:spokenName(x.original_language),
    people:(x.created_by||[]).map(p=>({name:p.name,role:'Création',category:'creator',photo:tmdbImage('w185',p.profile_path),tmdb:p.id}))
@@ -57,7 +57,8 @@ const tmdb={
  search:async name=>(await askTMDB('search/tv?query='+encodeURIComponent(name))).results.map(x=>({id:x.id,names:[x.name,x.original_name],date:x.first_air_date})),
  episodes:async(id,seasons)=>{
   const entries={};
-  await Promise.all(seasons.map(async n=>{
+  // La saison qui suit la dernière de la Freebox : ses épisodes annoncés ou déjà sortis.
+  await Promise.all(seasons.concat(Math.max(...seasons)+1).map(async n=>{
    let season;
    // Une saison inconnue de TMDB ne doit pas faire perdre les autres.
    try{season=await askTMDB('tv/'+Number(id)+'/season/'+Number(n))}catch(e){if(e.status===404)return;throw e}
@@ -148,16 +149,16 @@ function previewExpired(saved,items){
  const complete=saved.sheet&&!saved.sheet.partial&&items.every(f=>{const e=saved.entries[f.sn+'-'+f.en];return !f.sn||e&&e.image&&e.story});
  return age<0||age>(complete?30:1)*dayMs
 }
-function loadPreviews(serial){
- if(serial&&!previewLoads.has(serial))previewLoads.set(serial,fillPreviews(serial));
+function loadPreviews(serial,fresh=false){
+ if(serial&&(fresh||!previewLoads.has(serial)))previewLoads.set(serial,fillPreviews(serial,fresh));
  return previewLoads.get(serial)
 }
-async function fillPreviews(serial){
+async function fillPreviews(serial,fresh){
  const key='episodes:'+serial,items=films.filter(f=>f.serial===serial);
  let saved=null;
  try{saved=await window.PoloRecord(key)||null}catch(e){}
  if(saved){previews.set(serial,saved.entries);sheets.set(serial,saved.sheet||{});showPreviews(serial)}
- if(!internet.online||!previewExpired(saved,items))return;
+ if(!internet.online||!fresh&&!previewExpired(saved,items))return;
  try{
   const {entries,french,source,id}=await gatherPreviews(items);
   if(!internet.online)return;
@@ -186,6 +187,7 @@ function showIntro(){
 // Remplit l'écran affiché sans recréer les boutons : la sélection ne bouge pas.
 function showPreviews(serial){
  if(show===serial&&$('.epIntro'))showIntro();
+ if(show===serial)showAbsent();
  if(show===serial)for(const b of $$('.epPlay')){
   const f=by(Number(b.dataset.a.split('-')[1]));
   if(!f||!previewOf(f))continue;
@@ -223,7 +225,7 @@ async function saveTmdbKey(){
  checkingKey=true;state.textContent='Vérification de la clé…';
  try{
   await askTMDB('configuration',key);
-  localStorage.setItem(tmdbSlot,key);
+  localStorage.setItem(tmdbSlot,key);share();
   previewLoads.clear();teamLoads.clear();completeSheets();if(show)loadTeam(seriesSheet(shownEpisodes()));
   releaseTry=0;loadReleases();loadSagas();refreshHome();
   if(state.isConnected)back();
@@ -234,6 +236,7 @@ async function saveTmdbKey(){
 }
 function forgetTmdbKey(){
  try{localStorage.removeItem(tmdbSlot)}catch(e){}
+ share();
  refreshHome();
  tmdbPanel('Clé retirée. Les résumés déjà chargés restent en français.')
 }

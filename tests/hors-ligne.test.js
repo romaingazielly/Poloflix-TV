@@ -23,7 +23,7 @@ const copie=(p,values)=>p.evaluate(values=>new Promise((ok,ko)=>{
   tx.oncomplete=()=>{q.result.close();ok()};tx.onabort=ko
  }
 }),values);
-const distant=(tmdb,title)=>({remote:true,id:-tmdb,tmdb,title,art:image,story:'Résumé',genres:[],people:[]});
+const distant=(tmdb,title)=>({remote:true,id:-tmdb,tmdb,title,art:image,story:'Résumé',genres:[],people:[],offers:[{key:'netflix',name:'Netflix'}]});
 async function avecCle(p){
  await p.evaluate(k=>localStorage.setItem('poloflix.tmdb',k),cle);
  const stamp=Date.now();
@@ -42,6 +42,20 @@ async function connexion(p,on){
  await p.waitForFunction(on=>internet.online===on,on)
 }
 const focus=p=>p.evaluate(()=>document.activeElement.dataset.a||document.activeElement.id);
+const complements=async p=>{
+ const stamp=Date.now(),bande={stamp,v:2,site:'YouTube',key:'AAAAAAAAAAA',name:'Bande-annonce',lang:'fr'};
+ await copie(p,{
+  bandes:{'premier|2000':bande,'s:Escale':bande},
+  notes:{'premier|2000':{stamp,mc:78}},
+  'episodes:Escale':{stamp,french:true,sheet:{imdb:'tt10001',people:[],art:affiche},entries:{
+   '1-1':{name:'Arrivée',story:'La gare',image},
+   '1-2':{name:'L’attente',date:'2020-03-15'},
+   '2-1':{name:'À bord',date:new Date(stamp+3*86400000).toISOString().slice(0,10)}
+  }},
+  'intros:Escale':{'1-1':{stamp:1,intro:[10,45]}}
+ });
+ await p.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({contentType:'text/html',body:'<body>Vidéo</body>'}))
+};
 const lecteur=p=>p.addInitScript(()=>{
  window.webapis={avplay:{
   open(url){this.url=url;this.position=0},setDisplayRect(){},setListener(){},setDisplayMethod(){},setSilentSubtitle(){},
@@ -106,16 +120,16 @@ cas('TV hors ligne dès le lancement : catalogue, affiches, sagas locales et rep
  offline:true,cle:true,avant:lecteur,profil:{resume:{[idTV(a)]:{t:360,d:4000,stamp:1}}}
 },async(p,web)=>{
  assert.ok(await p.isVisible('header .offlineNote'));
- assert.equal(await p.locator('.rail[aria-label="Nouveautés"],.releasePoster').count(),0);
+ assert.equal(await p.locator('.rail[aria-label="Nouveautés"],.releasePoster,.offer').count(),0);
  assert.equal(await imageChargee(p.locator('.filmPoster img[src]').first()),affiche);
  await p.click('[data-a="saga-10"]');
- assert.deepEqual(await p.locator('.sagaBox .work').allTextContents(),['Premier2000 · Encore 1h01','Second2000']);
+ assert.deepEqual(await p.locator('.sagaPanel .work').allTextContents(),['Premier2000 · Encore 1h01','Second2000']);
  await p.keyboard.press('Enter');
  assert.deepEqual(await p.evaluate(()=>[mode,webapis.avplay.url,webapis.avplay.position]),['video',a.url,360000]);
  await p.keyboard.press('Escape');
  await p.click('[data-a="profiles"]');await p.click('[data-a="settings"]');
  assert.equal(await p.locator('[data-a="tmdb"]').count(),0);
- await p.keyboard.press('Escape');await p.click('.profilePicker [data-a="copie"]');
+ await p.keyboard.press('Escape');await p.click('[data-a="copie"]');
  assert.equal(await p.isVisible('#update'),false);
  for(const name of ['importer','videos','manual','cancel'])assert.ok(await p.isVisible('#'+name));
  await p.keyboard.press('Escape');await p.keyboard.press('Escape');
@@ -162,9 +176,9 @@ cas('une panne Internet avec le Wi-Fi actif est détectée, puis la TV se reconn
 });
 
 cas('perte et retour du Web sur une fiche distante, une saga et le menu de la Freebox',{cle:true},async p=>{
- await p.click('.releasePoster');await p.waitForSelector('.filmPanel');
+ await p.click('.releasePoster');await p.waitForSelector('.filmPanel .offer');
  await connexion(p,false);
- assert.equal(await p.locator('.releasePoster,.filmPanel').count(),0);
+ assert.equal(await p.locator('.releasePoster,.offer,.filmPanel').count(),0);
  assert.ok(await focus(p));
  await connexion(p,true);
  await p.click('[data-a="saga-10"]');await p.focus('.work.absent');
@@ -174,7 +188,7 @@ cas('perte et retour du Web sur une fiche distante, une saga et le menu de la Fr
  await connexion(p,true);
  assert.equal(await p.locator('.work.absent').count(),1);
  await p.keyboard.press('Escape');
- await p.click('[data-a="profiles"]');await p.click('.profilePicker [data-a="copie"]');await p.focus('#update');
+ await p.click('[data-a="profiles"]');await p.click('[data-a="copie"]');await p.focus('#update');
  await connexion(p,false);
  assert.equal(await focus(p),'manual');
  await p.keyboard.press('ArrowDown');assert.equal(await focus(p),'cancel');
@@ -298,6 +312,29 @@ cas('stockage saturé : seules les copies Web cèdent leur place aux données lo
  assert.deepEqual(result,[2,[[12,2700]],false,false,true,3])
 });
 
+cas('affiche personnalisée non téléchargée : utiliser la jaquette du disque pendant la coupure',{
+ offline:true,avant:async p=>{
+  await copie(p,{fiches:{['fix:'+a.name]:{stamp:Date.now(),fix:true,tmdb:1,art:image}}});
+  await p.route(image,r=>r.fulfill({headers:cors,contentType:'image/png',body:pixel}))
+ }
+},async(p,web)=>{
+ await p.click('[data-a="films"]');
+ const card=p.locator('.grid [data-a="open-'+idTV(a)+'"]');
+ assert.equal(await imageChargee(card.locator('img[src]')),affiche);
+ await card.click();
+ await p.focus('.filmPanel .extra');
+ assert.equal(await imageChargee(p.locator('.miniPoster[src]')),affiche);
+ assert.deepEqual(web,[]);
+ await connexion(p,true);
+ await p.waitForFunction(()=>['.miniPoster','.grid img[data-art^="https:"]'].every(s=>{
+  const img=document.querySelector(s);
+  return img&&img.complete&&img.naturalWidth===1
+ }));
+ assert.equal(await imageChargee(p.locator('.miniPoster')),image);
+ assert.equal(await imageChargee(card.locator('img')),image);
+ assert.ok(await p.isVisible('.filmPanel .extra:focus'))
+});
+
 cas('un aperçu illisible est retiré du cache et remplacé par le fond local de la série',{
  offline:true,avant:p=>copie(p,{'episodes:Escale':{stamp:1,entries:{'1-1':{name:'La gare',image}}}})
 },async(p,web)=>{
@@ -320,6 +357,75 @@ cas('la perte du réseau pendant la saisie TMDB ramène aux réglages locaux san
  await connexion(p,true);
  await p.keyboard.press('Enter');
  assert.equal(await focus(p),'tmdb')
+});
+
+cas('fiches hors ligne : notes et repères conservés, aucune vidéo ou correction distante',{
+ offline:true,cle:true,avant:complements,profil:{list:[idTV(ep)]}
+},async(p,web)=>{
+ await p.click('[data-a="films"]');await p.click('.grid [data-a="open-'+idTV(a)+'"]');
+ assert.match(await p.innerText('.filmMeta'),/Metacritic\s*78/);
+ assert.equal(await p.locator('[data-a="fix"],[data-a="trailer"]').count(),0);
+ await p.keyboard.press('Escape');
+ await p.click('[data-a="series"]');await p.click('.grid .serie');
+ await p.waitForFunction(()=>previews.has('Escale'));
+ assert.equal(await p.locator('[data-a^="trailer"],.epAbsent,.absentSeason').count(),0);
+ assert.deepEqual(await p.evaluate(async id=>(await loadIntro(by(id))).intro,idTV(ep)),[10,45]);
+ await p.click('.epMore');assert.match(await p.innerText('.epPlay'),/Arrivée/);
+ await p.click('[data-a="home"]');
+ assert.equal(await p.locator('.rail[aria-label="Prochainement"]').count(),0);
+ assert.deepEqual(web,[])
+});
+
+cas('la coupure ferme une bande-annonce ou une correction et rend la main au film local',{
+ cle:true,avant:complements
+},async p=>{
+ await p.click('[data-a="films"]');await p.click('.grid [data-a="open-'+idTV(a)+'"]');
+ await p.focus('[data-a="fix"]');await connexion(p,false);
+ assert.equal(await focus(p),'play');
+ assert.equal(await p.locator('[data-a="fix"],[data-a="trailer"]').count(),0);
+ // La bande-annonce du fond repart avec Internet et s'arrête avec lui.
+ await connexion(p,true);
+ await p.waitForSelector('.filmBg iframe',{state:'attached'});
+ await connexion(p,false);
+ assert.equal(await p.locator('iframe,[data-a="trailer"]').count(),0);
+ assert.equal(await focus(p),'play');
+ await connexion(p,true);await p.click('[data-a="fix"]');await p.waitForSelector('.fixBox');
+ await connexion(p,false);
+ assert.equal(await p.locator('.fixBox,[data-a="fix"]').count(),0);
+ assert.equal(await focus(p),'play');
+ assert.equal(await p.innerText('#filmTitle'),a.title)
+});
+
+cas('hors ligne, une saison absente cède la sélection au premier épisode de la Freebox',{
+ cle:true,avant:complements,profil:{list:[idTV(ep)]}
+},async p=>{
+ const row='.rail[aria-label="Prochainement"]';
+ await p.waitForSelector(row);
+ await connexion(p,false);
+ assert.equal(await p.locator(row).count(),0);
+ await connexion(p,true);await p.waitForSelector(row);
+ await p.click('[data-a="series"]');await p.click('.grid .serie');
+ await p.click('[data-a^="trailer-"]');await p.waitForSelector('iframe');
+ await connexion(p,false);
+ assert.equal(await p.locator('iframe,[data-a^="trailer-"]').count(),0);
+ assert.equal(await focus(p),'start-'+idTV(ep));
+ await connexion(p,true);await p.click('.epMore');await p.click('.absentSeason');
+ await p.focus('.epAbsent button');await connexion(p,false);
+ assert.equal(await p.locator('.epAbsent,.absentSeason').count(),0);
+ assert.equal(await focus(p),'episode-'+idTV(ep));
+ await connexion(p,true);
+ assert.equal(await p.locator('.absentSeason').count(),1);
+ assert.equal(await focus(p),'episode-'+idTV(ep))
+});
+
+cas('série sans clé : la sélection revient à un épisode si la traduction et les absents disparaissent ensemble',{
+ avant:complements
+},async p=>{
+ await p.click('[data-a="series"]');await p.click('.grid .serie');await p.click('.epMore');
+ await p.waitForSelector('.epAbsent');await p.focus('.epFrench');
+ await connexion(p,false);
+ assert.equal(await focus(p),'episode-'+idTV(ep));
+ assert.equal(await p.locator('.epAbsent,.epFrench:visible').count(),0)
 });
 
 cas('une série consultée hors ligne reçoit ses aperçus au retour du réseau',{
@@ -353,7 +459,7 @@ cas('import hors ligne : les profils et le nouveau catalogue remplacent la copie
   })
  },profil:{list:[idTV(b)]}
 },async(p,web)=>{
- await p.click('[data-a="profiles"]');await p.click('.profilePicker [data-a="copie"]');
+ await p.click('[data-a="profiles"]');await p.click('[data-a="copie"]');
  const pages=[];
  p.on('framenavigated',frame=>pages.push(frame.url()));
  await p.click('#importer');

@@ -19,6 +19,8 @@ function keepSagas(saved){
  for(const s of Object.values(saved.sagas||{})){
   if(!s||!Number.isSafeInteger(s.id)||typeof s.name!=='string'||!Array.isArray(s.parts))continue;
   s.parts=s.parts.filter(p=>p&&p.remote===true&&Number.isSafeInteger(p.tmdb)&&p.id===-p.tmdb&&typeof p.title==='string'&&Array.isArray(p.genres));
+  // Seules les plateformes proposées sont gardées. Les adresses des films chez elles sont relues.
+  for(const p of s.parts){p.offers=cleanOffers(p.offers);delete p.links}
   sagas.set(s.id,s)
  }
 }
@@ -208,17 +210,20 @@ function sagaView(id,sel){
   const shown=f||part,r=f&&user.resume[f.id];
   const state=f?(r?remaining(r)||'En cours':user.seen[f.id]?'Vu':''):!part.released||part.released>today?'À venir':absentLabel;
   const facts=[shown.year,state].filter(Boolean).join(' · ');
-  return btn(sagaCardKey(shown),(shown.art?'<img alt="" loading="lazy" '+pictureAttr(shown.art)+'>':'')+'<span class="workBlank"></span><strong>'+esc(shown.title)+'</strong><span>'+esc(facts)+'</span>',
+  return btn(sagaCardKey(shown),(shown.art?'<img alt="" loading="lazy" '+posterAttr(shown)+'>':'')+'<span class="workBlank"></span><strong>'+esc(shown.title)+'</strong><span>'+esc(facts)+'</span>',
    'work'+(f?'':' absent'),shown.title+(facts?' · '+facts:''))
  };
- const content=(saga.backdrop?'<div class="sagaCover"><img alt="" '+pictureAttr(saga.backdrop)+'></div>':'')+
-  '<div class="sagaBody"><div class="filmType">Saga · '+countLabel(rows.length,'film')+(own<rows.length?' · '+own+' sur la Freebox':'')+'</div><h1>'+esc(saga.name)+'</h1>'+
-  (saga.story?'<p class="sagaStory">'+esc(shorten(saga.story,420))+'</p>':'')+
-  '<div class="actions" data-row>'+(next?btn('start-'+next.id,icon('play')+esc(verb),'btn primary'):'')+(sagaBack?btn('close','Retour à la fiche'):'')+'</div>'+
-  '<h2>Dans l’ordre de sortie</h2><div class="works" data-row>'+rows.map(card).join('')+'</div></div>';
+ // Une page entière, comme la fiche d'un film : le bouton Retour ramène à l'accueil ou à la fiche d'origine.
+ const pic=saga.backdrop||saga.art;
+ const content=btn('close',icon('prev')+'Retour','filmBack')+
+  '<div class="filmHead">'+(pic?'<div class="filmBg'+(saga.backdrop?'':' soft')+'"><img alt="" '+pictureAttr(pic)+'></div>':'')+
+  '<div class="filmWords"><div class="filmType">Saga · '+countLabel(rows.length,'film')+(own<rows.length?' · '+own+' sur la Freebox':'')+'</div><h1 id="sagaTitle">'+esc(saga.name)+'</h1>'+
+  (saga.story?'<p class="plot">'+esc(shorten(saga.story,300))+'</p>':'')+
+  (next?'<div class="actions" data-row>'+btn('start-'+next.id,icon('play')+esc(verb),'btn primary')+'</div>':'')+'</div></div>'+
+  '<div class="filmBody"><h2>Dans l’ordre de sortie</h2><div class="works" data-row>'+rows.map(card).join('')+'</div></div>';
  // La carte d'un film absent disparaît lorsque la TV passe hors ligne.
  if(!internet.online&&sel&&sel.includes('sagapart-'))sel='';
- modal('saga',content,'personBox sagaBox',sel||(next?'[data-a="start-'+next.id+'"]':'.work'))
+ openView('saga','<article class="sagaPanel" aria-labelledby="sagaTitle">'+content+'</article>',sel||(next?'[data-a="start-'+next.id+'"]':'.work'))
 }
 // Depuis l'accueil.
 function openSaga(id){sagaBack=null;filmSaga=0;sagaView(id)}

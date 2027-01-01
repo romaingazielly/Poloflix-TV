@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.28';
+ window.POLO_VERSION='0.9.29';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -64,12 +64,12 @@
  function record(key,value){
   return value===undefined?transaction('readonly',store=>store.get(key)):saveLocal(store=>store.put(value,key))
  }
- // Service 0.9.3, ou 0.9.1 s’il ne démarre pas.
+ // Service 0.9.4 ou 0.9.3, ou 0.9.1 s’ils ne démarrent pas.
  let servicePort=18550;
- async function request(url,format){
+ async function request(url,format,body){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
   try{
-   const r=await fetch(serviceAddress(servicePort)+'/'+url,{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+   const r=await fetch(serviceAddress(servicePort)+'/'+url,{method:'POST',body,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
    if(!r.ok)throw Error((await r.json()).erreur);
    if(format==='json')return await r.json();
    const blob=await r.blob();
@@ -308,7 +308,7 @@
   window.PoloRecord=record;
   window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','episodes','netflix','personnes','nouveautes','preferences-cinema','sagas','cinema','lecteur','fiches'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','reperes','netflix','personnes','nouveautes','preferences-cinema','sagas','cinema','lecteur','fiches','complements','suivi','partage'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));
@@ -316,7 +316,7 @@
   startHome()
  }
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- const json=path=>request(path,'json');
+ const json=(path,body)=>request(path,'json',body);
  const update=get('update');
  function connection(){
   const focused=document.activeElement===update;
@@ -428,7 +428,7 @@
  function controls(){return Array.from(form.querySelectorAll('button:not([hidden]):not(:disabled)'))}
  window.PoloSync=()=>{
   setup.hidden=false;form.hidden=false;cancel.hidden=!started;
-  show((silentError?'Recherche automatique des nouvelles vidéos : '+silentError+' ':'')+(access?'':'Le premier import demande une confirmation sur le boîtier Freebox Server. ')+'Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
+  show((silentError?'Recherche automatique des nouvelles vidéos : '+silentError+' ':'')+(access?'':'Le premier import demande une confirmation sur le boîtier Freebox Server. ')+(window.PoloPartage&&window.PoloPartage.status()?window.PoloPartage.status()+' ':'')+'Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
   importer.focus()
  };
  cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions [data-a="copie"]')||document.querySelector('#top .active'))}};
@@ -567,34 +567,53 @@
   throw Error(legacy&&reason==='attente'?'ancien':reason)
  }
  // Le service 0.9.3 joint le serveur multimédia directement, réutilise l’autorisation de la
- // Freebox et lit l’historique Netflix. S’il ne démarre pas, le service habituel prend le relais.
+ // Freebox et lit l’historique Netflix. Le 0.9.4 garde en plus les profils sur le disque.
+ // Dans TizenBrew, il faut la référence du commit publié qui contient service094.js : tant
+ // qu’elle est vide, le 0.9.3 est utilisé. Si aucun ne démarre, le service habituel prend le relais.
+ const profileRelease='';
+ const services=[[18556,'0.9.4',profileRelease,'service094.js'],[18553,'0.9.3','44864474527dcb055c84b403c285d1e1d6e621e8','service093.js']];
  async function connectBest(){
   if(window.PoloLocal){
-   servicePort=18553;
-   await embeddedService(servicePort,'0.9.3');
+   servicePort=18556;
+   await embeddedService(servicePort,'0.9.4');
    return
   }
   servicePort=18550;
-  const ready=async()=>await health(18553)==='0.9.3';
-  if(!await ready()){
-   if(!internet.online){await connect();return}
-   let reason='';
-   recover(serviceRepo+'@44864474527dcb055c84b403c285d1e1d6e621e8','service093.js').then(result=>{reason=result});
-   let ok=false;
-   for(let i=0;i<24&&!ok&&internet.online;i++){
-    await delay(350);ok=await ready();
-    if(['origine','canal','module','echec'].includes(reason))break
+  for(const [port,version,release,name] of services){
+   if(!release)continue;
+   const ready=async()=>await health(port)===version;
+   let ok=await ready(),reason='';
+   if(!ok&&internet.online){
+    recover(serviceRepo+'@'+release,name).then(result=>{reason=result});
+    for(let i=0;i<24&&!ok&&internet.online;i++){
+     await delay(350);ok=await ready();
+     if(['origine','canal','module','echec'].includes(reason))break
+    }
    }
-   if(!ok){await connect();return}
+   if(ok){servicePort=port;return}
   }
-  servicePort=18553
+  await connect()
  }
+ // Le service traite une demande à la fois : recherche des vidéos et profils passent l’un après l’autre.
+ let turn=Promise.resolve();
+ function inTurn(job){const result=turn.then(job);turn=result.catch(()=>{});return result}
+ // Ouvre la Freebox avec l’autorisation gardée, sans jamais faire apparaître de demande sur le boîtier.
+ window.PoloBox=job=>inTurn(async()=>{
+  if(busy||!access||!valid(autoIP())||!window.PoloLocal&&!profileRelease)return;
+  await connectBest();
+  if(servicePort!==18556||busy)return;
+  try{
+   await json('jeton/'+encodeURIComponent(access));
+   await json('reprendre/'+autoIP());
+   await job({read:()=>json('profils'),write:doc=>json('profils/ecrire',JSON.stringify(doc))})
+  }finally{await json('quitter').catch(()=>{})}
+ });
  async function fromDisk(){
   show('Connexion à la Freebox…');
   const ip=explicit||autoIP();
   const url=ip?'autoriser/'+(explicit?'manuel':'auto')+'/'+ip:'autoriser';
   explicit='';
-  if(access&&servicePort===18553)await json('jeton/'+encodeURIComponent(access));
+  if(access&&servicePort!==18550)await json('jeton/'+encodeURIComponent(access));
   let auth=await json(url);
   if(auth.pending){
    show('Sur le boîtier Freebox Server, accepte la demande de Poloflix TV avec la flèche indiquée sur son écran.');
@@ -616,7 +635,7 @@
   try{doc=check(raw)}catch(e){throw Error('format')}
   if(navigator.storage&&navigator.storage.persist)try{await navigator.storage.persist()}catch(e){}
   let netflix=null;
-  if(servicePort===18553)try{
+  if(servicePort!==18550)try{
    const list=(await json('historique')).fichiers;
    if(Array.isArray(list))netflix=list.filter(f=>f&&typeof f.nom==='string'&&typeof f.texte==='string')
   }catch(e){}
@@ -686,7 +705,7 @@
  async function readServer(quiet){
   const say=quiet?()=>{}:show;
   say('Recherche du serveur multimédia de la Freebox…');
-  const hints=servicePort===18553?mediaHints():'';
+  const hints=servicePort!==18550?mediaHints():'';
   const {ip}=await json('serveur'+(hints?'/'+hints:''));
   if(!local(ip))throw Error('upnp');
   const rows=[],seen=new Set(),visited=new Set(),queue=[['0','']];
@@ -799,6 +818,7 @@
   try{
    stopSilent=true;silentError='';
    if(silent)await silent;
+   await turn;
    await connectBest();
    let data;
    try{data=await source()}finally{if(source===fromDisk)try{await json('fermer')}catch(e){}}
@@ -823,6 +843,7 @@
    if(started){await record('message',info);location.reload();return}
    await launch(doc);notify(info);
    completeSheets();
+   if(source===fromDisk)setTimeout(window.PoloPartage.sync,0);
    if(window.lecteur)window.lecteur.prepare()
   }catch(e){if(['box','adresse','injoignable','autre'].includes(e.message))button=manual;show(messages[e.message]||'Connexion interrompue. Vérifie le réseau et relance Poloflix.')}
   finally{busy=false;update.disabled=importer.disabled=manual.disabled=videos.disabled=false;if(!setup.hidden)button.focus()}
@@ -838,7 +859,8 @@
    if(last){
     await launch(check(last));
     const msg=await record('message');if(msg){notify(msg);await record('message','')}
-    silent=searchNew();
+    // Les profils d’abord : les reprises d’une autre TV arrivent avant le choix du film.
+    silent=window.PoloPartage.sync().then(()=>inTurn(searchNew));
     silent.then(()=>completeSheets());
     // Le service de lecture démarre ensuite, avant la première vidéo.
     silent.then(()=>{if(window.lecteur)window.lecteur.prepare()})

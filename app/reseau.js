@@ -42,12 +42,14 @@ const internet=(()=>{
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else check()});
  check();
 
- async function get(url,image=false){
+ // « send » : un corps JSON envoyé en POST, pour les services qui ne répondent pas à une simple adresse.
+ async function get(url,image=false,send=null){
   if(!online)throw Error('hors ligne');
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
   requests.add(controller);
   try{
-   const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:image?'force-cache':'default',signal:controller.signal});
+   const r=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:image?'force-cache':'default',signal:controller.signal,
+    ...(send?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(send)}:{})});
    if(!r.ok)throw Object.assign(Error('réponse '+r.status),{status:r.status});
    return image?await r.blob():await r.json()
   }catch(e){
@@ -58,5 +60,5 @@ const internet=(()=>{
  }
  return {get online(){return online},get}
 })();
-const askJSON=url=>internet.get(url);
+const askJSON=(url,send)=>internet.get(url,false,send);
 const serviceAddress=port=>window.PoloLocal?window.PoloLocal.address(port):'http://127.0.0.1:'+port;

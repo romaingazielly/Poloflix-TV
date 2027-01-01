@@ -7,6 +7,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 const {generer}=require('./apercu');
 const {box,video,doc,idTV,imageChargee}=require('./outils');
+const {fausseFreebox}=require('./freebox');
 const fichiers=require('../accueil/paquet-local')();
 const fichier=uri=>fichiers.find(f=>f.uri===uri).data.toString();
 const media=video('Local',{art:'a'.repeat(64)+'.jpg',story:'Depuis le disque de la Freebox.'});
@@ -24,28 +25,13 @@ test('paquet autonome : version, ressources et service compatibles avec les TV',
  }
 });
 
-// Freebox OS pour l'import initial. Aucune découverte ni requête sur le vrai réseau.
-function freebox(req,res,film){
- const json=value=>res.end(JSON.stringify(value)),result=value=>json({success:true,result:value});
- if(req.url===new URL(media.url).pathname){
-  const plage=req.headers.range.match(/^bytes=(\d+)-(\d*)$/);
-  const debut=Number(plage[1]),fin=Math.min(Number(plage[2]||film.length-1),film.length-1);
-  res.writeHead(206,{'Content-Range':'bytes '+debut+'-'+fin+'/'+film.length,'Content-Length':fin-debut+1,'Accept-Ranges':'bytes','Content-Type':'video/x-matroska'});
-  return res.end(film.subarray(debut,fin+1))
- }
- if(req.url==='/api_version')return json({api_base_url:'/api/',api_version:'10.0'});
- const resource=req.url.slice('/api/v4/'.length);
- if(resource==='login/authorize/')return result({app_token:'test',track_id:4});
- if(resource==='login/authorize/4')return result({status:'granted'});
- if(resource==='login/')return result({challenge:'test'});
- if(resource==='login/session/')return result({session_token:'autorisation',permissions:{explorer:true}});
- if(resource==='login/logout/')return result({});
- const val=Buffer.from(resource.split('/').pop(),'base64').toString();
- if(val==='/')return result([{type:'dir',path:Buffer.from('/Disque').toString('base64')}]);
- if(val==='/Disque/Poloflix')return result([]);
- if(val==='/Disque/Poloflix/catalogue-tv.json')return json(doc([media]));
- if(val==='/Disque/Poloflix/Images/'+media.art)return res.end(pixel);
- res.writeHead(404);res.end()
+// Lecture d'un film sur le serveur multimédia. Le reste passe par la fausse Freebox OS.
+function servirFilm(req,res,film){
+ if(req.url!==new URL(media.url).pathname)return false;
+ const plage=req.headers.range.match(/^bytes=(\d+)-(\d*)$/);
+ const debut=Number(plage[1]),fin=Math.min(Number(plage[2]||film.length-1),film.length-1);
+ res.writeHead(206,{'Content-Range':'bytes '+debut+'-'+fin+'/'+film.length,'Content-Length':fin-debut+1,'Accept-Ranges':'bytes','Content-Type':'video/x-matroska'});
+ res.end(film.subarray(debut,fin+1));return true
 }
 test('démarrage à froid sans Internet : service local, autorisation, import, redémarrage et lecture',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'poloflix-local-'));
@@ -55,17 +41,17 @@ test('démarrage à froid sans Internet : service local, autorisation, import, r
   fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data)
  }
  let film;
- const boxServer=http.createServer((req,res)=>freebox(req,res,film)),serveurs=[boxServer];
- t.after(()=>serveurs.forEach(s=>s.close()));
- await new Promise(ok=>boxServer.listen(0,'127.0.0.1',ok));
+ const fbx=await fausseFreebox((req,res)=>servirFilm(req,res,film)),serveurs=[];
+ fbx.vider({'/Disque/Poloflix/catalogue-tv.json':JSON.stringify(doc([media])),['/Disque/Poloflix/Images/'+media.art]:pixel});
+ t.after(()=>{fbx.fermer();serveurs.forEach(s=>s.close())});
  const localHTTP={
   request(options,cb){
    assert.equal(options.host,box);
-   return http.request({...options,host:'127.0.0.1',port:boxServer.address().port},cb)
+   return http.request({...options,host:'127.0.0.1',port:fbx.port},cb)
   },
   get(options,cb){
    assert.equal(options.host,box);
-   return http.get({...options,host:'127.0.0.1',port:boxServer.address().port},cb)
+   return http.get({...options,host:'127.0.0.1',port:fbx.port},cb)
   },
   createServer(cb){const s=http.createServer(cb);serveurs.push(s);return s}
  };
@@ -109,11 +95,11 @@ test('démarrage à froid sans Internet : service local, autorisation, import, r
  await p.keyboard.press('Enter');
  assert.equal(await imageChargee(p.locator('.filmPoster img[src]').first()),media.art);
  // Les autres origines et les pages file: sans la session de la TV sont refusées.
- const endpoint=await p.evaluate(()=>serviceAddress(18553));
+ const endpoint=await p.evaluate(()=>serviceAddress(18556));
  const etat=(url,origin)=>fetch(url+'/etat',{method:'POST',headers:{Origin:origin}}).then(r=>r.status);
  assert.equal(await etat(endpoint,'null'),200);
  assert.equal(await etat(endpoint,'https://exemple.test'),403);
- assert.equal(await etat('http://127.0.0.1:18555','null'),403);
+ assert.equal(await etat('http://127.0.0.1:18558','null'),403);
  assert.equal(await etat(await p.evaluate(()=>serviceAddress(18552)),'null'),200);
  // Un autre appel Tizen, ou un appel incomplet, ne peut pas changer la session.
  appel={appControl:{data:[{key:'session',value:['a'.repeat(48)]}]},callerAppId:'autre'};
@@ -121,6 +107,15 @@ test('démarrage à froid sans Internet : service local, autorisation, import, r
  appel={appControl:{},callerAppId:'PoloLocal1.Poloflix'};
  service.exports.onRequest();
  assert.equal(await etat(endpoint,'null'),200);
+ // Les profils sont gardés sur la Freebox, puis retrouvés après une réinstallation.
+ await p.evaluate(async id=>{state.users[0].list.push(id);save();await PoloPartage.sync()},idTV(media));
+ assert.match(await p.evaluate(()=>PoloPartage.status()),/^Profils enregistrés sur la Freebox/);
+ assert.equal(fbx.demandes,1);
+ await p.evaluate(()=>{localStorage.clear();return new Promise(ok=>{const q=indexedDB.open('poloflix-collection-4',1);q.onsuccess=()=>{const tx=q.result.transaction('local','readwrite');tx.objectStore('local').clear();tx.oncomplete=ok}})});
+ await p.reload();await p.click('#importer');
+ await p.waitForFunction(id=>typeof state!=='undefined'&&state.users[0].list.includes(id),idTV(media));
+ if(await p.isVisible('[data-a="user-0"]'))await p.click('[data-a="user-0"]');
+ await p.evaluate(()=>PoloPartage.sync());
  // Même en perdant le LAN, l'interface et les images de la TV restent disponibles.
  await p.context().setOffline(true);
  await p.reload();await p.waitForSelector('.filmPoster');
