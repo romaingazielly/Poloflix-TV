@@ -176,7 +176,7 @@ cas('une panne Internet avec le Wi-Fi actif est détectée, puis la TV se reconn
 });
 
 cas('perte et retour du Web sur une fiche distante, une saga et le menu de la Freebox',{cle:true},async p=>{
- await p.click('.releasePoster');await p.waitForSelector('.offer');
+ await p.click('.releasePoster');await p.waitForSelector('.filmPanel .offer');
  await connexion(p,false);
  assert.equal(await p.locator('.releasePoster,.offer,.filmPanel').count(),0);
  assert.ok(await focus(p));

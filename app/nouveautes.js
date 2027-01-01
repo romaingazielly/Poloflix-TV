@@ -267,7 +267,8 @@ function openRelease(id){
 }
 const absentNotice=()=>notify('Ce film n’est pas sur la Freebox');
 const offerLabel=o=>'Voir sur '+o.name;
-const offerButtons=f=>filmOffers(f).map((o,i)=>btn('offer-'+i,(o.logo?'<img src="'+esc(o.logo)+'" alt="">':'')+'Voir sur '+esc(o.name),'btn offer',offerLabel(o))).join('');
+// action : « offer » sur une fiche, « heroffer » à la une de l'accueil.
+const offerButtons=(f,action='offer')=>filmOffers(f).map((o,i)=>btn(action+'-'+i,(o.logo?'<img src="'+esc(o.logo)+'" alt="">':'')+'Voir sur '+esc(o.name),'btn offer',offerLabel(o))).join('');
 // Commandes de la fiche d'un film absent : ses plateformes, sinon la lecture grisée.
 // Pour un film de la Freebox qui est aussi une sortie, les mêmes boutons suivent celui de lecture (cinema.js).
 function absentControls(f){

@@ -901,7 +901,7 @@ function hero(){
  let actions;
  if(f.remote){
   // Une sortie absente de la Freebox : ses plateformes, puis sa fiche.
-  const offers=offerButtons(f);
+  const offers=offerButtons(f,'heroffer');
   actions=offers+btn('new-'+f.tmdb,icon('info')+'Voir la fiche',offers?'btn':'btn primary')+(offers?'':'<span class="absentNote">'+absentLabel+'</span>')
  }else{
   const target=f.serial?upNext(items):f,resume=user.resume[target.id];
@@ -1492,7 +1492,8 @@ document.addEventListener('click',e=>{
   notify((active.serial?'Épisode':'Film')+' masqué pour '+user.name);break
  }
  case 'play':if(active.remote)absentNotice();else play(active);break;
- case 'offer':{const f=b.closest('.hero')?heroNow:active;openOffer(offerFilm(f),filmOffers(f)[i]);break}
+ case 'offer':openOffer(offerFilm(active),filmOffers(active)[i]);break;
+ case 'heroffer':if(heroNow)openOffer(offerFilm(heroNow),filmOffers(heroNow)[i]);break;
  case 'library':page='films';genre='Mes vidéos';render(true);focusOn($('.poster')||$('.chip'));break;
  case 'import':pending=null;input.multiple=true;input.click();break;
  case 'shelf':libraryTab=i;gridCount=gridStep;render();focusOn($('.libraryTabs .on'));break;
