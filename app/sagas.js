@@ -19,6 +19,8 @@ function keepSagas(saved){
  for(const s of Object.values(saved.sagas||{})){
   if(!s||!Number.isSafeInteger(s.id)||typeof s.name!=='string'||!Array.isArray(s.parts))continue;
   s.parts=s.parts.filter(p=>p&&p.remote===true&&Number.isSafeInteger(p.tmdb)&&p.id===-p.tmdb&&typeof p.title==='string'&&Array.isArray(p.genres));
+  // Seules les plateformes proposées sont gardées. Les adresses des films chez elles sont relues.
+  for(const p of s.parts){p.offers=cleanOffers(p.offers);delete p.links}
   sagas.set(s.id,s)
  }
 }
@@ -72,7 +74,7 @@ function ensureCollection(id){
 // En arrière-plan, deux films à la fois. Après trois échecs de suite, nouvel essai dix minutes plus tard.
 function loadSagas(){
  const now=Date.now();
- if(sagaScan||!tmdbKey()||now<sagaWait||sagaDone.count===films.length&&now-sagaDone.at<dayMs)return;
+ if(!internet.online||sagaScan||!tmdbKey()||now<sagaWait||sagaDone.count===films.length&&now-sagaDone.at<dayMs)return;
  sagaScan=scanSagas().catch(()=>{sagaWait=Date.now()+6e5}).then(()=>{sagaScan=null})
 }
 async function scanSagas(){
@@ -85,7 +87,7 @@ async function scanSagas(){
  }
  let failures=0,done=0,changed=false;
  const worker=async()=>{
-  while(queue.length&&failures<3){
+  while(internet.online&&queue.length&&failures<3){
    // Une lecture en cours garde le réseau pour elle.
    if(mode==='video'){await sagaPause(5000);continue}
    const f=queue.shift();
@@ -94,16 +96,17 @@ async function scanSagas(){
     failures=0;
     if(entry.c){changed=true;await ensureCollection(entry.c)}
     if(++done%25===0)saveSagas()
-   }catch(e){failures=e.status===401?3:failures+1;await sagaPause(1000)}
+   }catch(e){if(!internet.online)return;failures=e.status===401?3:failures+1;await sagaPause(1000)}
   }
  };
  await Promise.all([worker(),worker()]);
  const used=new Set();
  for(const key of keys){const e=sagaFilms.get(key);if(e&&e.c)used.add(e.c)}
  for(const id of used){
-  if(failures>=3)break;
+  if(!internet.online||failures>=3)break;
   try{if(await ensureCollection(id))changed=true}catch(e){failures=e.status===401?3:failures+1}
  }
+ if(!internet.online)return;
  // Ce qui ne correspond plus à aucun film du catalogue est oublié.
  for(const key of Array.from(sagaFilms.keys()))if(!keys.has(key)){sagaFilms.delete(key);done++}
  for(const id of Array.from(sagas.keys()))if(!used.has(id)){sagas.delete(id);changed=true}
@@ -138,7 +141,7 @@ function sagaParts(saga){
  const {mine,hidden}=sagaLocals(),rows=[];
  for(const part of saga.parts){
   const f=mine.get(part.tmdb)||null;
-  if(f||!hidden.has(part.tmdb))rows.push({part,f})
+  if(f||internet.online&&!hidden.has(part.tmdb))rows.push({part,f})
  }
  return rows
 }
@@ -149,8 +152,8 @@ function sagaNext(rows){
 }
 const sagaCount=(own,total)=>own<total?own+' films sur '+total:countLabel(own,'film');
 function sagaCard({saga,parts,own}){
- const pic=saga.art||(own.find(f=>f.art)||{}).art,count=sagaCount(own.length,parts.length);
- return btn('saga-'+saga.id,(pic?'<img loading="lazy" '+pictureAttr(pic)+' alt="">':'')+
+ const backup=(own.find(f=>f.art)||{}).art,pic=saga.art||backup,count=sagaCount(own.length,parts.length);
+ return btn('saga-'+saga.id,(pic?'<img loading="lazy" '+pictureAttr(pic,backup)+' alt="">':'')+
   '<span class="caption posterInfo" style="--hue:'+saga.id%360+'"><small>Saga · '+esc(count)+'</small><b>'+esc(saga.name)+'</b></span>'+
   '<span class="sagaBadge">'+icon('stack')+own.length+'</span>','poster sagaPoster','Saga '+saga.name+' · '+count)
 }
@@ -187,7 +190,7 @@ function addSagaButton(f){
 // Sur une fiche, la saga du film est demandée sans attendre son tour.
 async function sagaFor(f){
  const key=sagaKey(f);
- if(!key||!tmdbKey())return sagaOf(f);
+ if(!internet.online||!key||!tmdbKey())return sagaOf(f);
  try{
   let entry=sagaFilms.get(key),fresh=false;
   if(sagaStale(entry)){entry=await lookupSaga(f);fresh=true}
@@ -207,15 +210,20 @@ function sagaView(id,sel){
   const shown=f||part,r=f&&user.resume[f.id];
   const state=f?(r?remaining(r)||'En cours':user.seen[f.id]?'Vu':''):!part.released||part.released>today?'À venir':absentLabel;
   const facts=[shown.year,state].filter(Boolean).join(' · ');
-  return btn(sagaCardKey(shown),(shown.art?'<img alt="" loading="lazy" '+pictureAttr(shown.art)+'>':'')+'<span class="workBlank"></span><strong>'+esc(shown.title)+'</strong><span>'+esc(facts)+'</span>',
+  return btn(sagaCardKey(shown),(shown.art?'<img alt="" loading="lazy" '+posterAttr(shown)+'>':'')+'<span class="workBlank"></span><strong>'+esc(shown.title)+'</strong><span>'+esc(facts)+'</span>',
    'work'+(f?'':' absent'),shown.title+(facts?' · '+facts:''))
  };
- const content=(saga.backdrop?'<div class="sagaCover"><img alt="" '+pictureAttr(saga.backdrop)+'></div>':'')+
-  '<div class="sagaBody"><div class="filmType">Saga · '+countLabel(rows.length,'film')+(own<rows.length?' · '+own+' sur la Freebox':'')+'</div><h1>'+esc(saga.name)+'</h1>'+
-  (saga.story?'<p class="sagaStory">'+esc(shorten(saga.story,420))+'</p>':'')+
-  '<div class="actions" data-row>'+(next?btn('start-'+next.id,icon('play')+esc(verb),'btn primary'):'')+(sagaBack?btn('close','Retour à la fiche'):'')+'</div>'+
-  '<h2>Dans l’ordre de sortie</h2><div class="works" data-row>'+rows.map(card).join('')+'</div></div>';
- modal('saga',content,'personBox sagaBox',sel||(next?'[data-a="start-'+next.id+'"]':'.work'))
+ // Une page entière, comme la fiche d'un film : le bouton Retour ramène à l'accueil ou à la fiche d'origine.
+ const pic=saga.backdrop||saga.art;
+ const content=btn('close',icon('prev')+'Retour','filmBack')+
+  '<div class="filmHead">'+(pic?'<div class="filmBg'+(saga.backdrop?'':' soft')+'"><img alt="" '+pictureAttr(pic)+'></div>':'')+
+  '<div class="filmWords"><div class="filmType">Saga · '+countLabel(rows.length,'film')+(own<rows.length?' · '+own+' sur la Freebox':'')+'</div><h1 id="sagaTitle">'+esc(saga.name)+'</h1>'+
+  (saga.story?'<p class="plot">'+esc(shorten(saga.story,300))+'</p>':'')+
+  (next?'<div class="actions" data-row>'+btn('start-'+next.id,icon('play')+esc(verb),'btn primary')+'</div>':'')+'</div></div>'+
+  '<div class="filmBody"><h2>Dans l’ordre de sortie</h2><div class="works" data-row>'+rows.map(card).join('')+'</div></div>';
+ // La carte d'un film absent disparaît lorsque la TV passe hors ligne.
+ if(!internet.online&&sel&&sel.includes('sagapart-'))sel='';
+ openView('saga','<article class="sagaPanel" aria-labelledby="sagaTitle">'+content+'</article>',sel||(next?'[data-a="start-'+next.id+'"]':'.work'))
 }
 // Depuis l'accueil.
 function openSaga(id){sagaBack=null;filmSaga=0;sagaView(id)}
@@ -231,7 +239,7 @@ function openFilmSaga(){
  sagaBack=active;filmSaga=0;sagaView(saga.id,'[data-a="'+sagaCardKey(active)+'"]')
 }
 function openSagaFilm(f){
- if(!f)return;
+ if(!f||f.remote&&!internet.online)return;
  filmSaga=sagaShown;details(f)
 }
 const sagaPart=id=>((sagas.get(sagaShown)||{}).parts||[]).find(p=>p.tmdb===id);

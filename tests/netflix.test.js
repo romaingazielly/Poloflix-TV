@@ -63,6 +63,24 @@ cas('titres absents de la Freebox : orientent la sélection sans jamais s’affi
  assert.ok(b.titres.some(t=>t.startsWith('Parce que tu as regardé Ailleurs')));
  assert.ok(b.rangs.slice(0,30).includes('Horreur')&&b.rangs.slice(0,30).includes('Drame'))
 });
+const ages='Title,Date\n"Ailleurs 0","12/20/26"\n"Ailleurs 1","1/15/16"';
+cas('un long historique pèse au plus dix « J’aime », et ses vieux titres 15 % d’un titre récent',{etat:etat({like:[idTV(films[0])]}),avant:poser([{nom:'Ana.csv',texte:beaucoup},{nom:'fiches.json',texte:fiches}])},async page=>{
+ const r=await page.evaluate(texte=>{
+  const {taste,signals}=recommendations(),avant=['horreur','drame'].map(taste.genre);
+  // Deux fois plus de titres dans l'historique : le poids de l'ensemble ne change pas.
+  const double=new Map(signals);
+  for(const [k,x] of signals)if(x.reason==='netflix')double.set('bis'+k,x);
+  const apres=['horreur','drame'].map(tasteProfile(double).genre);
+  netflixFiles.find(f=>f.nom==='Ana.csv').texte=texte;netflixCache.clear();
+  const valeurs=[...tasteSignals().values()].filter(x=>x.reason==='netflix').map(x=>Math.round(x.value*100)/100);
+  return {avant,apres,valeurs}
+ },ages);
+ assert.deepEqual(r.apres.map(n=>n.toFixed(6)),r.avant.map(n=>n.toFixed(6)));
+ assert.ok(r.avant[0]>1,'300 titres d’horreur : un goût net');
+ assert.equal(r.valeurs.length,2);
+ assert.ok(r.valeurs[0]>.9&&r.valeurs[0]<=1,JSON.stringify(r.valeurs));
+ assert.equal(r.valeurs[1],.15)
+});
 cas('ordre jour et mois déduit du fichier',{},async page=>{
  const jour=t=>page.evaluate(x=>netflixRows(x).map(r=>new Date(r.stamp).toISOString().slice(0,10)),t);
  assert.deepEqual(await jour('Title,Date\n"A","25/03/24"\n"B","02/03/24"'),['2024-03-25','2024-03-02']);

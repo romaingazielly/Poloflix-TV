@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {demarrer,episode,doc,etat,idTV}=require('./outils');
+const {demarrer,episode,doc,etat,idTV,imageChargee}=require('./outils');
 
 let app;
 test.before(async()=>{app=await demarrer()});
@@ -98,7 +98,7 @@ cas('clé TMDB saisie à la télécommande : les fiches anglaises passent en fra
  assert.match(await texte(page,0),/Titre français 1[\s\S]*★ 7,5/);
  assert.match(await texte(page,1),/Titre 2[\s\S]*Résumé 2/,'l’anglais complète un résumé absent');
  assert.doesNotMatch(await texte(page,2),/Résumé 3/,'autre date : pas de mélange');
- assert.match(await page.locator('.still').first().getAttribute('src'),/image\.tmdb\.org\/t\/p\/w300\/abc1/)
+ assert.match(await imageChargee(page.locator('.epScroll li:first-child .still[src]')),/image\.tmdb\.org\/t\/p\/w300\/abc1/)
 });
 cas('clé TMDB refusée ou trop courte : rien n’est enregistré',{avant:tmdb([])},async page=>{
  await saisirCle(page,'abc');

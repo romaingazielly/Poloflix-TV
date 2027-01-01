@@ -21,12 +21,14 @@ const attendre=async condition=>{
 };
 // Service MKV : chaque ouverture reçoit une nouvelle clé et remplace la précédente.
 async function pont(p,{vivant=true,lent=0}={}){
- const appels=[],adresses=[];
+ const appels=[],adresses=[],entetes=[];
  let cle='';
  await p.evaluate(()=>{window.poloMKV=async()=>{}});
  await p.route('http://127.0.0.1:18552/**',r=>{
   const chemin=new URL(r.request().url()).pathname.slice(1);
   const repondre=(status,data)=>r.fulfill({status,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(data)});
+  // Lecture de l'en-tête pour les chapitres et le format : à part des appels de la lecture.
+  if(/^film\/[a-f0-9]{40}\/0\.mkv$/.test(chemin)){entetes.push(chemin);return r.fulfill({status:404})}
   appels.push(chemin);
   if(chemin==='ouvrir'){
    adresses.push(r.request().postData());
@@ -38,7 +40,7 @@ async function pont(p,{vivant=true,lent=0}={}){
   r.fulfill({status:404})
  });
  const nombre=debut=>appels.filter(x=>x.startsWith(debut)).length;
- return {appels,adresses,nombre}
+ return {appels,adresses,entetes,nombre}
 }
 const lien=v=>v.url;
 

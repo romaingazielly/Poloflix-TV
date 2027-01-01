@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.25';
+ window.POLO_VERSION='0.9.28';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -37,19 +37,39 @@
    q.onsuccess=()=>ok(q.result>0);q.onerror=()=>fail()
   })
  }
- function record(key,value){
+ let cacheFull=false;
+ function transaction(mode,operation){
   return new Promise((ok,fail)=>{
-   const tx=database.transaction('local',value===undefined?'readonly':'readwrite'),store=tx.objectStore('local');
-   const request=value===undefined?store.get(key):store.put(value,key);
-   tx.oncomplete=()=>ok(request.result);tx.onabort=tx.onerror=()=>fail()
+   const tx=database.transaction('local',mode);
+   let request;
+   try{request=operation(tx.objectStore('local'))}catch(e){tx.abort();fail(e);return}
+   tx.oncomplete=()=>ok(request&&request.result);tx.onabort=()=>fail(tx.error)
   })
  }
- // Service 0.9.3, ou 0.9.1 s’il ne démarre pas.
+ // Le catalogue, les photos du disque et les réglages ont priorité. Si la TV
+ // manque de place, libérer uniquement les images Web puis réessayer l'écriture.
+ let freeing=null;
+ async function saveLocal(operation){
+  try{return await transaction('readwrite',operation)}catch(e){
+   if(!e||e.name!=='QuotaExceededError')throw e;
+   cacheFull=true;
+   if(!freeing)freeing=transaction('readwrite',store=>{
+    store.delete(IDBKeyRange.bound('imageWeb:','imageWeb;',false,true));
+    store.delete('imagesWeb')
+   }).finally(()=>{freeing=null});
+   await freeing;
+   return transaction('readwrite',operation)
+  }
+ }
+ function record(key,value){
+  return value===undefined?transaction('readonly',store=>store.get(key)):saveLocal(store=>store.put(value,key))
+ }
+ // Service 0.9.4 ou 0.9.3, ou 0.9.1 s’ils ne démarrent pas.
  let servicePort=18550;
- async function request(url,format){
+ async function request(url,format,body){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
   try{
-   const r=await fetch('http://127.0.0.1:'+servicePort+'/'+url,{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+   const r=await fetch(serviceAddress(servicePort)+'/'+url,{method:'POST',body,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
    if(!r.ok)throw Error((await r.json()).erreur);
    if(format==='json')return await r.json();
    const blob=await r.blob();
@@ -82,28 +102,116 @@
   return full?'Mémoire TV pleine. Certaines images manquent.':miss?miss+' images indisponibles.':''
  }
  function promote(doc){
-  return new Promise((ok,fail)=>{
-   const tx=database.transaction('local','readwrite'),st=tx.objectStore('local');
-   st.put(doc,'catalogue');st.delete('enAttente');
-   tx.oncomplete=()=>ok();tx.onabort=tx.onerror=()=>fail()
-  })
+  return saveLocal(store=>{store.put(doc,'catalogue');store.delete('enAttente')})
  }
  function prune(doc){
   const keep=new Set(refs(doc));
   const tx=database.transaction('local','readwrite'),req=tx.objectStore('local').openCursor();
   req.onsuccess=()=>{const cursor=req.result;if(cursor){if(file.test(cursor.key)&&!keep.has(cursor.key))cursor.delete();cursor.continue()}}
  }
+ // Cache facultatif des images Web effectivement consultées. L'index et les
+ // blobs sont modifiés ensemble, sans évincer les images importées du disque.
+ function cachePicture(key,blob){
+  if(cacheFull&&blob)return;
+  transaction('readwrite',store=>{
+   const index=store.get('imagesWeb');
+   index.onsuccess=()=>{
+    const list=(index.result||[]).filter(pair=>pair[0]!==key);
+    if(!blob){store.delete(key);store.put(list,'imagesWeb');return}
+    list.push([key,blob.size]);
+    let bytes=list.reduce((sum,pair)=>sum+pair[1],0);
+    while(bytes>48*1024*1024||list.length>800){
+     const [old,size]=list.shift();
+     if(old.startsWith('imageWeb:'))store.delete(old);
+     bytes-=size
+    }
+    store.put(blob,key);store.put(list,'imagesWeb')
+   }
+  }).catch(e=>{if(e&&e.name==='QuotaExceededError')cacheFull=true})
+ }
  // Les données des images restent dans la TV. Lecture par petites séries près de l'écran.
  function setupPictures(){
   const ready=new Map(),pending=new Map();
+  const downloads=new Map(),direct=new Set();
   let scheduled=false;
+  async function webPicture(url){
+   const key='imageWeb:'+url;
+   const copy=await record(key).catch(()=>null);
+   if(copy instanceof Blob&&copy.size)return copy;
+   if(!internet.online||direct.has(url))return null;
+   try{
+    const blob=await internet.get(url,true);
+    if(!blob.size||!/^image\/(jpeg|png|webp|avif)$/.test(blob.type))return null;
+    if(blob.size<=3000000)cachePicture(key,blob);
+    return blob
+   }catch(e){
+    // Certains hébergeurs autorisent l'affichage mais pas la copie (CORS).
+    if(internet.online&&e.name==='TypeError')direct.add(url);
+    return null
+   }
+  }
+  function release(img){
+   if(!img.dataset.object)return;
+   URL.revokeObjectURL(img.dataset.object);delete img.dataset.object
+  }
+  async function displayWeb(img,key){
+   if(!downloads.has(key))downloads.set(key,webPicture(key).finally(()=>downloads.delete(key)));
+   const blob=await downloads.get(key);
+   if(!img.isConnected||img.dataset.art!==key)return;
+   if(blob){
+    release(img);
+    img.dataset.object=URL.createObjectURL(blob);
+    paint(img,img.dataset.object)
+   }else paint(img,internet.online&&direct.has(key)?key:'')
+  }
   function paint(img,url){
    if(!img.isConnected)return;
    if(url){img.src=url;return}
+   if(img.dataset.fallback){
+    if(!internet.online&&img.dataset.art.startsWith('https://')){
+     img.dataset.retry=img.dataset.art;
+     if(img.classList.contains('still'))img.dataset.still='1'
+    }
+    img.dataset.art=img.dataset.fallback;delete img.dataset.fallback;
+    img.classList.remove('still');
+    fetchLocal(img);return
+   }
    // Même remplacement par le titre qu'en cas d'image illisible.
    if(img.closest('.filmPoster'))revealPoster(img);
-   img.remove()
+   if(img.closest('.nextStill')){img.closest('.nextStill').remove();return}
+   if(img.dataset.art.startsWith('https://')&&!internet.online){
+    // La page restera ouverte au retour d'Internet, y compris pendant une recherche.
+    const saved=document.createElement('template');
+    saved.className='waitingPicture';img.replaceWith(saved);saved.content.appendChild(img)
+   }else img.remove()
   }
+  // Une copie illisible ne doit ni cacher l'affiche de secours, ni être
+  // réutilisée indéfiniment par les prochains lancements.
+  document.addEventListener('error',e=>{
+   const img=e.target;
+   if(img.tagName!=='IMG'||!img.dataset.art||!img.isConnected)return;
+   if(img.dataset.object){
+    cachePicture('imageWeb:'+img.dataset.art,null);release(img)
+   }
+   if(img.dataset.fallback||img.closest('.nextStill')){
+    e.stopImmediatePropagation();img.removeAttribute('src');paint(img,'')
+   }
+  },true);
+  window.addEventListener('poloflix-connexion',()=>{
+   if(internet.online){
+    direct.clear();
+    document.querySelectorAll('img[data-retry]').forEach(img=>{
+     img.dataset.fallback=img.dataset.art;img.dataset.art=img.dataset.retry;delete img.dataset.retry;
+     if(img.dataset.still){img.classList.add('still');delete img.dataset.still}
+     fetchLocal(img)
+    });
+    document.querySelectorAll('template.waitingPicture').forEach(t=>t.replaceWith(t.content))
+   }else{
+    document.querySelectorAll('img[data-art][src^="https://"]').forEach(img=>{
+     if(!img.complete){img.removeAttribute('src');paint(img,'')}
+    })
+   }
+  });
   function next(){
    if(!scheduled&&pending.size){scheduled=true;setTimeout(flush,0)}
   }
@@ -116,7 +224,7 @@
     for(const key of keys){
      const targets=pending.get(key)||[];
      pending.delete(key);
-     for(const img of targets)paint(img,ready.get(key))
+     for(const img of targets)if(img.dataset.art===key)paint(img,ready.get(key))
     }
     scheduled=false;next()
    }
@@ -135,7 +243,9 @@
   }
   function fetchLocal(img){
    const key=img.getAttribute('data-art');
-   if(!file.test(key)||!img.isConnected)return;
+   if(!img.isConnected)return;
+   if(key.startsWith('https://')){displayWeb(img,key);return}
+   if(!file.test(key)){paint(img,'');return}
    if(ready.has(key)){paint(img,ready.get(key));return}
    if(!pending.has(key))pending.set(key,[]);
    pending.get(key).push(img);next()
@@ -146,7 +256,11 @@
   const collect=(node,add)=>{
    if(node.nodeType!==1)return;
    const visit=img=>{
-    if(!add){if(watched)watched.unobserve(img);return}
+    if(!add){
+     if(watched)watched.unobserve(img);
+     release(img);
+     return
+    }
     const key=img.getAttribute('data-art');
     if(!watched||ready.has(key)||img.closest('.cover,.filmBg,.epCover'))fetchLocal(img);
     else watched.observe(img)
@@ -194,7 +308,7 @@
   window.PoloRecord=record;
   window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','episodes','netflix','personnes','nouveautes','sagas','cinema','lecteur','fiches'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','reperes','netflix','personnes','nouveautes','preferences-cinema','sagas','cinema','lecteur','fiches','complements','suivi','partage'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));
@@ -202,10 +316,21 @@
   startHome()
  }
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- const json=path=>request(path,'json');
+ const json=(path,body)=>request(path,'json',body);
  const update=get('update');
+ function connection(){
+  const focused=document.activeElement===update;
+  update.hidden=!internet.online||!!window.PoloLocal;
+  if(focused&&update.hidden)get('manual').focus();
+  if(started){
+   connectionChanged();
+   if(internet.online)Promise.resolve(silent).then(()=>completeSheets())
+  }
+ }
+ window.addEventListener('poloflix-connexion',connection);
+ connection();
  update.onclick=()=>{
-  if(!busy)location.replace('/module/'+encodeURIComponent('gh/romaingazielly/Poloflix-TV@main')+'/app/start.html?verifier')
+  if(!busy&&!update.hidden)location.replace('/module/'+encodeURIComponent('gh/romaingazielly/Poloflix-TV@main')+'/app/start.html?verifier')
  };
  const importer=get('importer'),videos=get('videos');
  const address=get('address'),manual=get('manual'),display=get('display');
@@ -275,6 +400,8 @@
   actif:'TV06 · TizenBrew indique que le service est chargé mais la liaison locale ne répond pas.',
   ancien:'TV07 · Seul l’ancien service répond sur la TV.',
   versionService:'TV08 · Le service TV répond avec une version incompatible.',
+  serviceAbsent:'Le service d’import n’est pas chargé sur cette TV. Relance Poloflix une fois Internet rétabli.',
+  serviceLocal:'Le service local de Poloflix ne répond pas. Ferme l’application et relance-la. Les vidéos déjà importées restent accessibles.',
   box:'Adresse introuvable. Choisis « Saisir l’adresse de la Freebox » et indique son adresse IPv4 locale.',
   adresse:'Adresse locale incorrecte. Vérifie les quatre nombres et les points.',
   injoignable:'Freebox OS ne répond pas. Vérifie le réseau de la TV ou saisis l’adresse locale de la Freebox.',
@@ -288,7 +415,7 @@
   applications:'Les demandes d’autorisation sont désactivées dans Freebox OS.',
   disque:'Catalogue introuvable. Vérifie le dossier Poloflix à la racine du disque et les droits sur les fichiers. Tu peux aussi actualiser les vidéos.',
   format:'Catalogue illisible ou incompatible. La copie précédente reste disponible.',
-  chargement:'Un fichier de Poloflix n’a pas pu être chargé. Vérifie l’accès à Internet et relance Poloflix.',
+  chargement:window.PoloLocal?'Un fichier de Poloflix Local manque. Vérifie l’installation de l’application.':'Un fichier de Poloflix n’a pas pu être chargé. Vérifie l’accès à Internet et relance Poloflix.',
   volume:'Catalogue trop volumineux pour la TV.',
   lecture:'Lecture du disque impossible. Vérifie le partage et les droits dans Freebox OS.',
   mediacoupe:'La Freebox répond mais pas son serveur multimédia. Dans Freebox OS, active « UPnP AV » dans les paramètres, puis réessaie.',
@@ -301,7 +428,7 @@
  function controls(){return Array.from(form.querySelectorAll('button:not([hidden]):not(:disabled)'))}
  window.PoloSync=()=>{
   setup.hidden=false;form.hidden=false;cancel.hidden=!started;
-  show((silentError?'Recherche automatique des nouvelles vidéos : '+silentError+' ':'')+(access?'':'Le premier import demande une confirmation sur le boîtier Freebox Server. ')+'Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
+  show((silentError?'Recherche automatique des nouvelles vidéos : '+silentError+' ':'')+(access?'':'Le premier import demande une confirmation sur le boîtier Freebox Server. ')+(window.PoloPartage&&window.PoloPartage.status()?window.PoloPartage.status()+' ':'')+'Pour rechercher uniquement les vidéos, choisis « Actualiser les vidéos ».');
   importer.focus()
  };
  cancel.onclick=()=>{if(!busy){setup.hidden=true;focusOn(document.querySelector('#overlay .pickerActions [data-a="copie"]')||document.querySelector('#top .active'))}};
@@ -331,17 +458,31 @@
  async function health(port){
   const c=new AbortController(),timer=setTimeout(()=>c.abort(),1100);
   try{
-   const r=await fetch('http://127.0.0.1:'+port+'/etat',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:c.signal});
+   const r=await fetch(serviceAddress(port)+'/etat',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:c.signal});
    if(!r.ok)return '';
    return (await r.json()).version||''
   }catch(e){return ''}finally{clearTimeout(timer)}
  }
+ async function embeddedService(port,version){
+  if(await health(port)===version)return;
+  try{
+   await window.PoloLocal.launch();
+   for(let i=0;i<16;i++){
+    if(await health(port)===version)return;
+    await delay(250)
+   }
+  }catch(e){}
+  throw Error('serviceLocal')
+ }
  function recover(release=serviceRelease,fileName='service091.js'){
   const listModules=4,startService=6,getStatuses=7;
+  if(!internet.online)return Promise.resolve('serviceAbsent');
   if(location.origin!==localOrigin)return Promise.resolve('origine');
   return new Promise(resolve=>{
    let ws,timer,asked=false,refresh=false;
+   const lost=()=>{if(!internet.online)finish('serviceAbsent')};
    const finish=reason=>{
+    window.removeEventListener('poloflix-connexion',lost);
     clearTimeout(timer);
     if(ws){ws.onclose=ws.onerror=ws.onmessage=ws.onopen=null;try{ws.close()}catch(e){}}
     resolve(reason)
@@ -355,6 +496,7 @@
     timer=setTimeout(()=>finish('attente'),3000)
    }
    try{
+    window.addEventListener('poloflix-connexion',lost);
     ws=new WebSocket('ws://127.0.0.1:8081');
     timer=setTimeout(()=>finish('canal'),5500);
     ws.onclose=ws.onerror=()=>finish('canal');
@@ -387,12 +529,15 @@
  }
  let startingMKV=null;
  window.poloMKV=async()=>{
+  if(window.PoloLocal)return embeddedService(18552,'0.9.9');
   if(location.origin!==localOrigin)throw Error('service');
   if(await health(18552)==='0.9.9')return;
+  // Sans le service MKV déjà prêt, passer directement au lecteur de la TV.
+  if(!internet.online)throw Error('service');
   if(!startingMKV)startingMKV=(async()=>{
    const release=serviceRepo+'@db039828bce96d93cb2bd42b65b8ff95b5e4a313';
    const pending=recover(release,'mkv099.js');
-   for(let i=0;i<24;i++){
+   for(let i=0;i<24&&internet.online;i++){
     await delay(350);
     if(await health(18552)==='0.9.9')return
    }
@@ -402,6 +547,7 @@
  };
  async function connect(){
   if(await health(18550)===serviceVersion)return;
+  if(!internet.online)throw Error('serviceAbsent');
   await delay(400);
   if(await health(18550)===serviceVersion)return;
   const legacy=await health(18549)==='0.9';
@@ -409,7 +555,7 @@
   let reason='attente';
   const launch=recover().then(result=>{reason=result});
   const until=Date.now()+16500;
-  while(Date.now()<until){
+  while(internet.online&&Date.now()<until){
    await delay(450);
    const v=await health(18550);
    if(v===serviceVersion)return;
@@ -421,28 +567,53 @@
   throw Error(legacy&&reason==='attente'?'ancien':reason)
  }
  // Le service 0.9.3 joint le serveur multimédia directement, réutilise l’autorisation de la
- // Freebox et lit l’historique Netflix. S’il ne démarre pas, le service habituel prend le relais.
+ // Freebox et lit l’historique Netflix. Le 0.9.4 garde en plus les profils sur le disque.
+ // Dans TizenBrew, il faut la référence du commit publié qui contient service094.js : tant
+ // qu’elle est vide, le 0.9.3 est utilisé. Si aucun ne démarre, le service habituel prend le relais.
+ const profileRelease='';
+ const services=[[18556,'0.9.4',profileRelease,'service094.js'],[18553,'0.9.3','44864474527dcb055c84b403c285d1e1d6e621e8','service093.js']];
  async function connectBest(){
-  servicePort=18550;
-  const ready=async()=>await health(18553)==='0.9.3';
-  if(!await ready()){
-   let reason='';
-   recover(serviceRepo+'@44864474527dcb055c84b403c285d1e1d6e621e8','service093.js').then(result=>{reason=result});
-   let ok=false;
-   for(let i=0;i<24&&!ok;i++){
-    await delay(350);ok=await ready();
-    if(['origine','canal','module','echec'].includes(reason))break
-   }
-   if(!ok){await connect();return}
+  if(window.PoloLocal){
+   servicePort=18556;
+   await embeddedService(servicePort,'0.9.4');
+   return
   }
-  servicePort=18553
+  servicePort=18550;
+  for(const [port,version,release,name] of services){
+   if(!release)continue;
+   const ready=async()=>await health(port)===version;
+   let ok=await ready(),reason='';
+   if(!ok&&internet.online){
+    recover(serviceRepo+'@'+release,name).then(result=>{reason=result});
+    for(let i=0;i<24&&!ok&&internet.online;i++){
+     await delay(350);ok=await ready();
+     if(['origine','canal','module','echec'].includes(reason))break
+    }
+   }
+   if(ok){servicePort=port;return}
+  }
+  await connect()
  }
+ // Le service traite une demande à la fois : recherche des vidéos et profils passent l’un après l’autre.
+ let turn=Promise.resolve();
+ function inTurn(job){const result=turn.then(job);turn=result.catch(()=>{});return result}
+ // Ouvre la Freebox avec l’autorisation gardée, sans jamais faire apparaître de demande sur le boîtier.
+ window.PoloBox=job=>inTurn(async()=>{
+  if(busy||!access||!valid(autoIP())||!window.PoloLocal&&!profileRelease)return;
+  await connectBest();
+  if(servicePort!==18556||busy)return;
+  try{
+   await json('jeton/'+encodeURIComponent(access));
+   await json('reprendre/'+autoIP());
+   await job({read:()=>json('profils'),write:doc=>json('profils/ecrire',JSON.stringify(doc))})
+  }finally{await json('quitter').catch(()=>{})}
+ });
  async function fromDisk(){
   show('Connexion à la Freebox…');
   const ip=explicit||autoIP();
   const url=ip?'autoriser/'+(explicit?'manuel':'auto')+'/'+ip:'autoriser';
   explicit='';
-  if(access&&servicePort===18553)await json('jeton/'+encodeURIComponent(access));
+  if(access&&servicePort!==18550)await json('jeton/'+encodeURIComponent(access));
   let auth=await json(url);
   if(auth.pending){
    show('Sur le boîtier Freebox Server, accepte la demande de Poloflix TV avec la flèche indiquée sur son écran.');
@@ -464,7 +635,7 @@
   try{doc=check(raw)}catch(e){throw Error('format')}
   if(navigator.storage&&navigator.storage.persist)try{await navigator.storage.persist()}catch(e){}
   let netflix=null;
-  if(servicePort===18553)try{
+  if(servicePort!==18550)try{
    const list=(await json('historique')).fichiers;
    if(Array.isArray(list))netflix=list.filter(f=>f&&typeof f.nom==='string'&&typeof f.texte==='string')
   }catch(e){}
@@ -534,7 +705,7 @@
  async function readServer(quiet){
   const say=quiet?()=>{}:show;
   say('Recherche du serveur multimédia de la Freebox…');
-  const hints=servicePort===18553?mediaHints():'';
+  const hints=servicePort!==18550?mediaHints():'';
   const {ip}=await json('serveur'+(hints?'/'+hints:''));
   if(!local(ip))throw Error('upnp');
   const rows=[],seen=new Set(),visited=new Set(),queue=[['0','']];
@@ -647,6 +818,7 @@
   try{
    stopSilent=true;silentError='';
    if(silent)await silent;
+   await turn;
    await connectBest();
    let data;
    try{data=await source()}finally{if(source===fromDisk)try{await json('fermer')}catch(e){}}
@@ -662,8 +834,17 @@
    }catch(e){extra=' · Historique Netflix non enregistré'}
    else if(source===fromDisk)extra=' · Historique Netflix non lu';
    const info=(warning?warning+' ':'')+doc.videos.length+' vidéos · Freebox'+extra;
+   if(started&&!internet.online){
+    current=doc;window.POLO_PROFILES=doc.profiles;
+    if(netflix)window.POLO_NETFLIX=netflix;
+    window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
+    setup.hidden=true;replaceCatalogue();notify(info);return
+   }
    if(started){await record('message',info);location.reload();return}
-   await launch(doc);notify(info)
+   await launch(doc);notify(info);
+   completeSheets();
+   if(source===fromDisk)setTimeout(window.PoloPartage.sync,0);
+   if(window.lecteur)window.lecteur.prepare()
   }catch(e){if(['box','adresse','injoignable','autre'].includes(e.message))button=manual;show(messages[e.message]||'Connexion interrompue. Vérifie le réseau et relance Poloflix.')}
   finally{busy=false;update.disabled=importer.disabled=manual.disabled=videos.disabled=false;if(!setup.hidden)button.focus()}
  }
@@ -678,7 +859,8 @@
    if(last){
     await launch(check(last));
     const msg=await record('message');if(msg){notify(msg);await record('message','')}
-    silent=searchNew();
+    // Les profils d’abord : les reprises d’une autre TV arrivent avant le choix du film.
+    silent=window.PoloPartage.sync().then(()=>inTurn(searchNew));
     silent.then(()=>completeSheets());
     // Le service de lecture démarre ensuite, avant la première vidéo.
     silent.then(()=>{if(window.lecteur)window.lecteur.prepare()})

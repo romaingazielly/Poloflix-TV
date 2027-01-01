@@ -2,7 +2,8 @@
 'use strict';
 (function(){
 const http=require('http'),url=require('url'),crypto=require('crypto');
-const host='127.0.0.1',port=18552,origin='http://127.0.0.1:8081';
+const embedded=typeof acceptLocal==='function';
+const host='127.0.0.1',port=embedded?18554:18552,origin='http://127.0.0.1:8081';
 // Sans nouvelle de la Freebox pendant ce délai, la lecture est reprise sur une autre connexion.
 const idle=Number(process.env.POLOFLIX_DELAI)||25000;
 const magic=Buffer.from([31,67,182,117]),limit=1024*1024;
@@ -289,11 +290,12 @@ function body(req){
  })
 }
 const server=http.createServer(async(req,res)=>{
+ if(embedded&&!acceptLocal(req)){res.writeHead(403);res.end();return}
  const play=req.url.match(/^\/film\/([a-f0-9]{40})\/(\d{1,5})\.mkv$/);
- if(req.headers.host!==host+':'+port||req.headers.origin!==origin&&!(play&&!req.headers.origin)){
+ if(req.headers.host!==host+':'+port||!embedded&&req.headers.origin!==origin&&!(play&&!req.headers.origin)){
   res.writeHead(403);res.end();return
  }
- res.setHeader('Access-Control-Allow-Origin',origin);
+ res.setHeader('Access-Control-Allow-Origin',embedded?req.headers.origin||'null':origin);
  res.setHeader('Cache-Control','no-store');
  res.setHeader('X-Content-Type-Options','nosniff');
  function reply(code,data){res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}

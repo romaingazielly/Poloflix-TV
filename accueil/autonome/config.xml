@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://github.com/romaingazielly/Poloflix-TV/local" version="0.9.28" viewmodes="maximized">
+    <tizen:application id="PoloLocal1.Poloflix" package="PoloLocal1" required_version="5.0"/>
+    <content src="run.html"/>
+    <feature name="http://tizen.org/feature/screen.size.all"/>
+    <feature name="http://tizen.org/feature/web.service"/>
+    <icon src="logo-carre.png"/>
+    <name>Poloflix Local</name>
+    <access origin="*" subdomains="true"/>
+    <tizen:metadata key="http://samsung.com/tv/metadata/prelaunch.support" value="false"/>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/unlimitedstorage"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:profile name="tv-samsung"/>
+    <tizen:service id="PoloLocal1.Freebox">
+        <tizen:content src="service/poloflix.js"/>
+        <tizen:name>Poloflix Freebox</tizen:name>
+        <tizen:description>Import et lecture des vidéos de la Freebox sur le réseau local.</tizen:description>
+    </tizen:service>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

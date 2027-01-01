@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {demarrer,video,episode,doc,etat,idTV}=require('./outils');
+const {demarrer,video,episode,doc,etat,idTV,imageChargee}=require('./outils');
 
 let app;
 test.before(async()=>{app=await demarrer()});
@@ -45,7 +45,7 @@ cas('film déjà importé sans fiche : jaquette, résumé, genres et équipe, ga
  assert.equal((await lire(page,garni)).story,'Son résumé.','une fiche existante ne change pas');
  assert.match(await page.textContent('#toast'),/Fiche complétée · Le Titre/);
  await page.click('[data-a="films"]');
- assert.equal(await page.locator('.grid [data-a="open-'+idTV(inception)+'"] img').getAttribute('src'),f.art);
+ assert.equal(await imageChargee(page.locator('.grid [data-a="open-'+idTV(inception)+'"] img[src]')),f.art);
  assert.equal(await page.locator('.chip',{hasText:'Science-fiction'}).count(),1,'le nouveau genre devient un filtre');
  await page.click('.grid [data-a="open-'+idTV(inception)+'"]');
  assert.match(await page.innerText('.specs'),/Note TMDB\s+7,8/);
@@ -64,7 +64,7 @@ cas('série sans fiche : jaquette dans les rayons sans avoir à l’ouvrir',{vid
  assert.deepEqual(f.genres,['Action','Aventure','Drame']);
  assert.equal(f.title,'IT Welcome to Derry · S01E02');
  await page.click('[data-a="series"]');
- assert.equal(await page.locator('.grid .serie img').getAttribute('src'),f.art);
+ assert.equal(await imageChargee(page.locator('.grid .serie img[src]')),f.art);
  await page.click('.grid .serie');
  assert.match(await page.innerText('.epPlot'),/Résumé de la série/);
  assert.equal(await page.locator('.personTile[data-who="Bill Clown"] .who > span').innerText(),'Pennywise')

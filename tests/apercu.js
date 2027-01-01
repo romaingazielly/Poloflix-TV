@@ -1,16 +1,20 @@
 'use strict';
 // Aperçu sur l'ordinateur : la vraie application dans une fenêtre, avec un catalogue fictif,
-// une fausse Freebox et le service MKV du dépôt. Ni TV, ni Freebox. Internet reste coupé, sauf TMDB :
+// une fausse Freebox et le service MKV du dépôt. Ni TV, ni Freebox. Internet reste coupé, sauf TMDB, les bandes-annonces
+// et les adresses des films chez Netflix et Canal+ :
 // avec une clé saisie dans « Réglages PoloFlix », le rayon « Nouveautés » et les sagas s'affichent.
+// « Voir sur … » ouvre la page du film dans un nouvel onglet, qui a tout Internet.
 // La clé est gardée dans tests/.apercu/cle-tmdb, hors du dépôt, pour le lancement suivant.
 //   npm run apercu               fenêtre à piloter au clavier
 //   npm run apercu -- --controle sans fenêtre : lance une lecture et enregistre des captures
+//   npm run apercu -- --hors-ligne pour simuler une coupure Internet, Freebox accessible
 const http=require('http'),fs=require('fs'),path=require('path');
 const {chromium}=require('playwright');
 const {demarrer,grandCatalogue,etat,idTV,box,racine}=require('./outils');
 const dossier=path.join(__dirname,'.apercu'),film=path.join(dossier,'essai.mkv'),fichierCle=path.join(dossier,'cle-tmdb');
 const cleGardee=()=>{try{const k=fs.readFileSync(fichierCle,'utf8').trim();return /^[\w.-]{16,400}$/.test(k)?k:''}catch(e){return ''}};
 const controle=process.argv.includes('--controle');
+const horsLigne=process.argv.includes('--hors-ligne');
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 
 // Vidéo d'essai fabriquée par Chromium : image VP8, deux pistes audio (français grave,
@@ -143,12 +147,14 @@ function freebox(){
  })
 }
 
-(async()=>{
+module.exports={generer};
+if(require.main===module)(async()=>{
  let app;
  try{
   // Sans le Chromium complet de Playwright, la fenêtre est celle de Google Chrome, avec un profil provisoire.
   const canal=controle||fs.existsSync(chromium.executablePath())?{}:{channel:'chrome'};
-  app=await demarrer({port:8081,lancement:{headless:controle,...canal,args:['--autoplay-policy=no-user-gesture-required','--window-size=1296,820']}})
+  // Échelle d'affichage à 1 : sur un écran Retina, une vidéo YouTube ou Vimeo intégrée serait sinon dessinée deux fois trop grande.
+  app=await demarrer({port:8081,lancement:{headless:controle,...canal,args:['--autoplay-policy=no-user-gesture-required','--window-size=1296,820','--force-device-scale-factor=1']}})
  }catch(e){
   console.error(e.code==='EADDRINUSE'?'Le port 8081 est déjà utilisé : ferme l’autre aperçu, puis relance.':
    'Aucun navigateur pour la fenêtre. Installe Google Chrome ou lance : npx playwright install chromium\n'+e.message);process.exit(1)
@@ -163,21 +169,76 @@ function freebox(){
  for(const nom of ['mkv098.js','mkv099.js'])if(fs.existsSync(path.join(racine,nom)))require(path.join(racine,nom));
 
  const catalogue=grandCatalogue(60,3,8),id=i=>idTV(catalogue.videos[i]);
+ // De vrais titres pour les films : TMDB leur trouve une bande-annonce, qui joue à la une et sur la fiche.
+ // Avec la clé TMDB, ils prennent aussi leur vraie affiche, leur vrai fond et leur résumé. Le reste des fiches est fictif.
+ const titres=[['Inception',2010],['Interstellar',2014],['Gladiator',2000],['Avatar',2009],['Titanic',1997],['Matrix',1999],['Le Parrain',1972],['Pulp Fiction',1994],['Forrest Gump',1994],['Fight Club',1999],
+  ['Jurassic Park',1993],['Le Roi lion',1994],['Shrek',2001],['Ratatouille',2007],['Là-haut',2009],['WALL·E',2008],['Coco',2017],['Vice-versa',2015],['Le Monde de Nemo',2003],['Toy Story',1995],
+  ['Les Indestructibles',2004],['Joker',2019],['Parasite',2019],['Dune',2021],['Oppenheimer',2023],['Barbie',2023],['Top Gun : Maverick',2022],['Skyfall',2012],['Casino Royale',2006],['Mad Max : Fury Road',2015],
+  ['Blade Runner 2049',2017],['Drive',2011],['La La Land',2016],['Whiplash',2014],['Intouchables',2011],['Le Fabuleux Destin d’Amélie Poulain',2001],['Le Dîner de cons',1998],['Les Visiteurs',1993],['Le Cinquième Élément',1997],['Léon',1994],
+  ['Seven',1995],['Le Silence des agneaux',1991],['Les Évadés',1994],['La Ligne verte',1999],['Il faut sauver le soldat Ryan',1998],['Le Loup de Wall Street',2013],['Django Unchained',2012],['Inglourious Basterds',2009],['Kill Bill : Volume 1',2003],['Batman Begins',2005],
+  ['Iron Man',2008],['Avengers',2012],['Les Gardiens de la Galaxie',2014],['Le Voyage de Chihiro',2001],['Princesse Mononoké',1997],['Mon voisin Totoro',1988],['Retour vers le futur',1985],['Les Dents de la mer',1975],['Shining',1980],['Alien, le huitième passager',1979]];
+ catalogue.videos.filter(v=>!v.serial).forEach((v,i)=>{if(titres[i])[v.title,v.year]=titres[i]});
+ // Ce que TMDB sait de chaque film est gardé dans tests/.apercu/films.json : une seule recherche par film.
+ const vrais=[];
+ if(!controle&&!horsLigne&&cleGardee()){
+  const fichier=path.join(dossier,'films.json'),cle=cleGardee();
+  let connus={};
+  try{connus=JSON.parse(fs.readFileSync(fichier,'utf8'))}catch(e){}
+  await Promise.all(catalogue.videos.filter(v=>!v.serial).map(async v=>{
+   const nom=v.title+'|'+v.year;
+   if(!connus[nom])try{
+    const r=await fetch('https://api.themoviedb.org/3/search/movie?language=fr-FR&query='+encodeURIComponent(v.title)+'&year='+v.year+'&api_key='+encodeURIComponent(cle),{signal:AbortSignal.timeout(8000)});
+    const x=r.ok&&((await r.json()).results||[])[0];
+    if(x)connus[nom]={affiche:String(x.poster_path||''),fond:String(x.backdrop_path||''),resume:String(x.overview||'')}
+   }catch(e){}
+   const vu=connus[nom];
+   if(!vu)return;
+   if(vu.resume)v.story=vu.resume;
+   if(/^\/[\w.-]+$/.test(vu.affiche))vrais.push([v.art,'https://image.tmdb.org/t/p/w500'+vu.affiche]);
+   if(/^\/[\w.-]+$/.test(vu.fond))vrais.push([v.backdrop,'https://image.tmdb.org/t/p/w1280'+vu.fond])
+  }));
+  try{fs.writeFileSync(fichier,JSON.stringify(connus))}catch(e){}
+ }
  const ouvrir=()=>app.ouvrir(catalogue,{images:true,ecran:{width:1280,height:720},
   etat:etat({genres:['Aventure'],list:[5,12].map(id),resume:{[id(2)]:{t:95,d:330,stamp:Date.now()}}}),
   avant:async p=>{
    await p.route('http://'+box+':52424/**',r=>r.continue({url:'http://127.0.0.1:'+local.port+'/film.mkv'}));
+   if(horsLigne){
+    await p.addInitScript(()=>Object.defineProperty(navigator,'onLine',{value:false}));
+    return
+   }
    if(controle)return;
-   await p.route(/^https:\/\/(api\.themoviedb\.org|image\.tmdb\.org)\//,r=>r.continue());
+   await p.route(/^https:\/\/(api\.themoviedb\.org|image\.tmdb\.org|apis\.justwatch\.com)\//,r=>r.continue());
+   // L'onglet ouvert par « Voir sur … » n'est pas la page de Poloflix : lui seul a tout Internet.
+   await p.context().route(/^https:/,route=>{
+    // La première demande d'un nouvel onglet n'a pas encore de page.
+    let ailleurs=false;
+    try{ailleurs=route.request().frame().page()!==p}catch(e){ailleurs=route.request().isNavigationRequest()}
+    return ailleurs?route.continue():route.fallback()
+   });
+   // Les bandes-annonces en fond de fiche viennent de YouTube ou de Vimeo.
+   await p.route(/^https:\/\/([\w-]+\.)*(youtube-nocookie\.com|youtube\.com|ytimg\.com|googlevideo\.com|ggpht\.com|vimeo\.com|vimeocdn\.com)\//,r=>r.continue());
    const cle=cleGardee();
-   if(cle)await p.evaluate(k=>localStorage.setItem('poloflix.tmdb',k),cle)
+   if(cle)await p.evaluate(k=>localStorage.setItem('poloflix.tmdb',k),cle);
+   // Les vraies images remplacent les images fictives dans la mémoire de la page, avant son ouverture.
+   if(vrais.length)await p.evaluate(async liste=>{
+    const images=await Promise.all(liste.map(([nom,adresse])=>fetch(adresse).then(r=>r.ok?r.blob():null,()=>null).then(image=>[nom,image])));
+    const db=await new Promise((ok,ko)=>{const q=indexedDB.open('poloflix-collection-4',1);q.onsuccess=()=>ok(q.result);q.onerror=ko});
+    await new Promise((ok,ko)=>{
+     const tx=db.transaction('local','readwrite'),st=tx.objectStore('local');
+     for(const [nom,image] of images)if(image&&/^image\//.test(image.type))st.put(image,nom);
+     tx.oncomplete=ok;tx.onerror=ko
+    });
+    db.close()
+   },vrais).catch(()=>{})
   }});
  // Au lancement, Google Chrome recharge parfois l'onglet pendant la préparation du catalogue : nouvel essai.
  const page=await ouvrir().catch(e=>{if(!/context was destroyed/.test(e.message))throw e;return ouvrir()});
  if(controle){
-  const capture=nom=>page.screenshot({path:path.join(dossier,nom+'.png')});
+  const capture=nom=>page.screenshot({path:path.join(dossier,horsLigne?'hors-ligne':'',nom+'.png')});
   const etatLecteur=()=>page.evaluate(()=>{const v=document.querySelector('.player video');return {temps:Math.round(v.currentTime),duree:Math.round(v.duration),source:v.currentSrc.replace(/[a-f0-9]{40}/,'CLE'),texte:document.querySelector('.player .subtitles').textContent,statut:document.querySelector('.playStatus').textContent}});
   const lecture=apres=>page.waitForFunction(t=>{const v=document.querySelector('.player video');return v&&!v.paused&&v.videoWidth>0&&v.currentTime>t},apres,{timeout:20000});
+  if(horsLigne)await page.waitForSelector('header .offlineNote');
   await capture('1-accueil');
   await page.evaluate(n=>details(by(n)),id(7));await pause(600);await capture('2-fiche');
   await page.evaluate(()=>play(active));await lecture(2);
@@ -197,12 +258,12 @@ function freebox(){
  console.log(['','Poloflix est ouvert dans une fenêtre du navigateur.',
   'Flèches : se déplacer · Entrée : OK · Échap : Retour · Espace : lecture ou pause.',
   'Toutes les vidéos sont la même vidéo d’essai de 5 min 30, lue par le service MKV comme sur la TV.',
-  cleGardee()?'Clé TMDB reprise du dernier aperçu : le rayon « Nouveautés » arrive quelques secondes après l’accueil.':
+  horsLigne?'Internet coupé, Freebox accessible.':cleGardee()?'Clé TMDB reprise du dernier aperçu : le rayon « Nouveautés » arrive quelques secondes après l’accueil.':
    'Pour le rayon « Nouveautés » : profil en haut à droite, « Réglages PoloFlix », puis saisis ta clé TMDB (gardée pour la prochaine fois).',
   'Ferme la fenêtre pour arrêter.',''].join('\n'));
  // La clé TMDB saisie ou retirée dans la fenêtre est reportée dans le fichier.
- let connue=cleGardee();
- const veille=setInterval(async()=>{
+ let connue=horsLigne?'':cleGardee();
+ const veille=horsLigne?null:setInterval(async()=>{
   try{
    const cle=await page.evaluate(()=>localStorage.getItem('poloflix.tmdb')||'');
    if(cle===connue)return;

@@ -48,8 +48,31 @@ cas('un visionnage récent donne « Parce que tu as regardé »',{etat:etat({see
  assert.ok(await rayon(page,'Parce que tu as regardé Film 025'));
  assert.equal(await rayon(page,'Parce que tu as regardé Film 085'),undefined)
 });
-cas('masquer un film jamais vu fait reculer ses voisins',{etat:etat({hide:[id(60),id(64),id(68)]})},async page=>{
- assert.equal((await rayon(page,'Sélection pour Ana')).ids.some(x=>theme(x)===3),false)
+cas('un film masqué compte comme déjà vu : ses voisins remontent, sans rayon à son nom',{etat:etat({hide:[id(60),id(64),id(68)]})},async page=>{
+ const conseils=await rayon(page,'Sélection pour Ana'),masques=[60,64,68].map(id);
+ assert.ok(conseils.ids.filter(x=>theme(x)===3).length>=4);
+ for(const r of await rayons(page)){
+  assert.equal(r.ids.some(x=>masques.includes(x)),false,r.titre);
+  assert.doesNotMatch(r.titre,/Film 06[048]/)
+ }
+});
+// 12 drames, 12 films de guerre, 12 dessins animés, chacun avec son réalisateur.
+const gouts=['Drame','Guerre','Animation'].flatMap(g=>Array.from({length:12},(_,i)=>video(g+' '+i,{genres:[g],director:g+' '+i,rating:6})));
+const vus=Object.fromEntries([...gouts.slice(0,6),...gouts.slice(12,15)].map(f=>[idTV(f),Date.now()-1000]));
+cas('le goût se lit dans l’écart à la moyenne : un genre rare très regardé passe devant, un genre boudé recule',{catalogue:doc(gouts),etat:etat({seen:vus})},async page=>{
+ const r=await page.evaluate(()=>{
+  const {taste,rows}=recommendations();
+  return {ecarts:['guerre','drame','animation','sport'].map(taste.genre),rangs:rows.filter(x=>!x.known).map(x=>x.f.genres[0])}
+ });
+ // Six drames contre trois films de guerre : le drame est partout, la guerre est un vrai goût.
+ const [guerre,drame,animation,inconnu]=r.ecarts;
+ assert.ok(guerre>drame&&drame>0&&animation<0,JSON.stringify(r.ecarts));
+ assert.equal(inconnu,0,'un genre sans part connue ne fait pas reculer');
+ assert.deepEqual(r.rangs.slice(0,9),Array(9).fill('Guerre'));
+ assert.deepEqual(r.rangs.slice(-12),Array(12).fill('Animation'))
+});
+cas('sans historique, aucun genre n’est avantagé',{catalogue:doc(gouts)},async page=>{
+ assert.deepEqual(await page.evaluate(()=>['guerre','drame','animation'].map(recommendations().taste.genre)),[0,0,0])
 });
 cas('une série commencée n’est plus recommandée',{etat:etat({genres:['Horreur'],seen:{[idTV(serie[0])]:Date.now()}})},async page=>{
  const eps=serie.map(idTV);
