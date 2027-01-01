@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.28
+# Poloflix TV 0.9.29
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
