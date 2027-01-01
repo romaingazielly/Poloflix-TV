@@ -375,3 +375,38 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 @media(prefers-reduced-motion:reduce){.working .brand:after{animation:none}}
 #toast{font-size:1.1rem;max-width:80vw}
 .sheetsNote{margin:1.4rem 0}
+/* Préférences cinéma : menu et choix visibles ensemble à la télécommande. */
+.tastePanel .settingsTitle h1,.cinemaName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tastePanel .cinemaSetup{margin-left:auto;font-size:.92rem;height:2.5rem;padding:0 1rem}
+.box.cinemaPanel{width:78vw;max-width:70rem;padding:1.75rem 2rem}
+.cinemaPanel .settingsTitle{margin-bottom:1.35rem}
+.cinemaPanel h1{flex-shrink:0;font-size:1.65rem}
+.cinemaName{margin-left:1rem;color:#c5c6cf;font-size:1.05rem}
+.cinemaBody,.cinemaTab,.cinemaChoice{display:flex}
+.cinemaMenu{width:32%;padding-right:1.35rem;border-right:1px solid #ffffff20}
+.cinemaTab,.cinemaChoice{align-items:center;text-align:left;justify-content:flex-start;border-radius:.55rem;line-height:1.25;font-weight:600}
+.cinemaTab{width:100%;padding:.68rem .86rem;justify-content:space-between}
+.cinemaTab+.cinemaTab{margin-top:.34rem}
+.cinemaTab span{min-width:0}
+.cinemaTab small,.cinemaChoice small{display:block;color:#b9bbc7;font-weight:400;font-size:.84rem;margin-top:.21rem}
+.cinemaTab small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cinemaTab svg,.cinemaChoice svg{flex:none;width:1em;height:1em}
+.cinemaTab[aria-current=true]{background:#373842}
+.cinemaChoices{width:68%;min-width:0;padding-left:1.6rem}
+.cinemaChoices h2{font-size:1.3rem}
+#cinemaHint{color:#c3c4ce;line-height:1.35;font-size:.93rem;margin:.5rem 0 1rem}
+.cinemaOptions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:.4rem;overflow:auto;max-height:20.2rem;margin:-.45rem;padding:.45rem}
+.cinemaOptions.discovery{grid-template-columns:1fr}
+.cinemaChoice{white-space:normal;overflow-wrap:anywhere;min-height:2.4rem;padding:.5rem .65rem;background:#292a33;font-size:.9rem}
+.cinemaChoice svg{visibility:hidden;margin-right:.2rem}
+.cinemaChoice[aria-pressed=true]{background:#552731;color:#ffdfdf}
+.cinemaChoice[aria-pressed=true] svg{visibility:visible;color:#ff9097}
+.cinemaChoice[aria-pressed=true]:not(:focus) small{color:#edced4}
+.discovery .cinemaChoice{padding:.86rem 1rem;font-size:1rem}
+.cinemaChoice:focus,.cinemaTab:focus{background:white;color:#101014}
+.cinemaChoice:focus[aria-pressed=true] svg{color:#c51729}
+.cinemaChoice:focus small,.cinemaTab:focus small{color:#43454f}
+.cinemaPanel .actions{margin-top:1.4rem}
+@media(min-width:1200px) and (min-height:700px){.cinemaBody{min-height:25rem}.cinemaTab{padding:1.04rem .86rem}}
+@media(max-width:1000px){.box.cinemaPanel{width:94vw;padding:1.2rem}.cinemaOptions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.cinemaOptions{grid-template-columns:1fr}.cinemaMenu{width:43%;padding-right:.65rem}.cinemaChoices{width:57%;padding-left:.8rem}.cinemaTab{white-space:normal;padding:.6rem}.cinemaTab svg,.cinemaName{display:none}.cinemaPanel .actions{flex-wrap:wrap}}
