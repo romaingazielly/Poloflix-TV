@@ -169,7 +169,8 @@ if(require.main===module)(async()=>{
  for(const nom of ['mkv098.js','mkv099.js'])if(fs.existsSync(path.join(racine,nom)))require(path.join(racine,nom));
 
  const catalogue=grandCatalogue(60,3,8),id=i=>idTV(catalogue.videos[i]);
- // De vrais titres pour les films : TMDB leur trouve une bande-annonce, qui joue à la une et sur la fiche.
+ // De vrais titres pour les films : TMDB leur trouve une bande-annonce, qui joue sur la fiche. À la une joue celle du film
+ // sélectionné dans le rayon « Nouveautés », ou celle d'un de ces films quand le rayon est absent.
  // Avec la clé TMDB, ils prennent aussi leur vraie affiche, leur vrai fond et leur résumé. Le reste des fiches est fictif.
  const titres=[['Inception',2010],['Interstellar',2014],['Gladiator',2000],['Avatar',2009],['Titanic',1997],['Matrix',1999],['Le Parrain',1972],['Pulp Fiction',1994],['Forrest Gump',1994],['Fight Club',1999],
   ['Jurassic Park',1993],['Le Roi lion',1994],['Shrek',2001],['Ratatouille',2007],['Là-haut',2009],['WALL·E',2008],['Coco',2017],['Vice-versa',2015],['Le Monde de Nemo',2003],['Toy Story',1995],
