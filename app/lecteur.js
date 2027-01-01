@@ -65,10 +65,12 @@ window.lecteur=(()=>{
   s.video.ontimeupdate=null;s.video.muted=false;
   clearCaption(s);s.mkv=null
  }
+ // « Forced », « Forcé », « Forcés » dans le nom d'une piste : elle ne traduit que quelques répliques.
+ const forcedName=value=>/\bforc(?:ed|ée?s?)(?![a-zà-ÿ])/i.test(value||'');
  function mkRows(s){
   const build=(t,i)=>{
    const row=track(t.number,{language:t.lang,label:t.name},i);
-   row.forced=!!t.forced||/\bforc(?:ed|és?)\b/i.test(t.name||'');
+   row.forced=!!t.forced||!!row.forced;
    row.extra=[row.forced?'Forcés':'',t.name,codecName(t.codec)].filter(Boolean).join(' · ');
    return row
   };
@@ -130,7 +132,7 @@ window.lecteur=(()=>{
    if(index===s.goodAudio){s.direct();return}
    const row=s.rows[0].find(t=>t.index===index),pair=user.pistes[s.key];
    if(pair&&pair[0]===index){pair[0]=null;save()}
-   s.pick[0]=s.goodAudio;markSelected(s);
+   s.pick[0]=s.goodAudio;followAudio(s);markSelected(s);
    s.failure='Piste refusée : '+(row?[row.title,row.extra].filter(Boolean).join(' · '):index);
    notify('La TV ne lit pas cette piste audio. Retour à la précédente.');
    playMKV(s,s.goodAudio,swap.position,swap.paused)
@@ -228,6 +230,7 @@ window.lecteur=(()=>{
    if(c)clearCaption(s);
    const pair=user.pistes[s.key];
    if(pair&&pair[c]===index){pair[c]=null;save()}
+   if(!c)followAudio(s);
    markSelected(s);notify(c?'La TV a conservé les sous-titres précédents.':'La TV a conservé la piste audio précédente.')
   }
   s.checks[c]=setTimeout(()=>verify(true),1200)
@@ -268,6 +271,34 @@ window.lecteur=(()=>{
   const row=audio&&s.rows[1].find(t=>t.forced&&t.title===audio.title);
   return row?row.index:null
  }
+ // Sous-titres désactivés et son dans une autre langue que celle du profil : les sous-titres de cette langue,
+ // une piste complète avant une piste forcée. La langue du profil est celle d'« Audio par défaut », le français
+ // en « Automatique ». En « Version originale », le profil ne dit pas quelle langue traduire : rien n'est activé.
+ // La piste lue fait foi : la langue d'une fiche ne garantit pas un doublage. Si sa langue n'est pas reconnue,
+ // la langue d'origine du titre la remplace ; inconnue elle aussi, le son est tenu pour étranger.
+ function autoSubtitle(s){
+  const value=user.languages[0];
+  if(user.languages[1]!==languageOptions[1][0]||value==='Version originale')return null;
+  const wanted=value===languageOptions[0][0]?'Français':value;
+  const audio=s.rows[0].find(t=>t.index===s.pick[0]);
+  const spoken=audio&&!audio.unknown?audio.title:firstLanguage(s.f.language||sheetOf(s.f).language);
+  if(spoken===wanted)return null;
+  const rows=s.rows[1].filter(t=>t.index>=0&&t.title===wanted);
+  const row=rows.find(t=>!t.forced)||rows[0];
+  return row?row.index:null
+ }
+ // Sans choix pour cette vidéo, cette série ou ce profil (s.autoSubs), les sous-titres suivent le son :
+ // après un changement de piste audio, ou quand la TV annonce ses pistes après le début de la lecture.
+ function followAudio(s){
+  if(!s.autoSubs||!s.rows)return;
+  let target=autoSubtitle(s);
+  if(target===null)target=forcedTrack(s);
+  if(target===null)target=-1;
+  if(target===s.pick[1])return;
+  s.replay=null;
+  if(!apply(s,1,target)&&target!==-1)apply(s,1,-1);
+  markSelected(s)
+ }
  function restoreTrack(s,c){
   const pair=user.pistes&&user.pistes[s.key];
   const saved=pair&&pair[c];
@@ -275,7 +306,11 @@ window.lecteur=(()=>{
   const found=explicit&&s.rows[c].some(t=>t.index===saved);
   let target=found?saved:seriesTrack(s,c);
   if(target===null)target=defaultTrack(s,c);
-  if(target===null&&c===1)target=forcedTrack(s);
+  if(c===1){
+   s.autoSubs=target===null;
+   if(target===null)target=autoSubtitle(s);
+   if(target===null)target=forcedTrack(s)
+  }
   if(found||(!explicit&&target!==null))s.pendingTrack[c]=false;
   if(target!==null&&apply(s,c,target))return;
   if(c===1)apply(s,1,-1)
@@ -290,7 +325,9 @@ window.lecteur=(()=>{
   let title=trackLanguage(raw)||trackLanguage(info.label);
   if(!title&&code&&code!=='und')try{const label=new Intl.DisplayNames('fr',{type:'language'}).of(code);if(label&&label!==code)title=label[0].toUpperCase()+label.slice(1)}catch(e){}
   const channels=({1:'Mono',2:'Stéréo',6:'5.1',8:'7.1'})[info.channels]||'';
-  return {index:Number(index),title:title||'Piste '+(n+1),extra:[info.fourCC,channels].filter(Boolean).join(' · ')}
+  // unknown : langue non reconnue, la piste porte alors son numéro. forced : le nom de la piste le dit.
+  const forced=forcedName(info.label);
+  return Object.assign({index:Number(index),title:title||'Piste '+(n+1),extra:[forced?'Forcés':'',info.fourCC,channels].filter(Boolean).join(' · ')},!title&&{unknown:true},forced&&{forced:true})
  }
  function list(s){
   if(s.mkv){mkRows(s);return}
@@ -375,11 +412,14 @@ window.lecteur=(()=>{
   try{list(s)}catch(e){return}
   if(!s.rows[0].length&&old[0].length)s.rows[0]=old[0];
   if(s.rows[1].length===1&&old[1].length>1)s.rows[1]=old[1];
+  const changed=JSON.stringify(old)!==JSON.stringify(s.rows);
   for(let c=0;c<2;c++){
    if(s.rows[c].some(t=>t.index===before[c]))s.pick[c]=before[c];
    if(s.pendingTrack[c]&&JSON.stringify(old[c])!==JSON.stringify(s.rows[c]))restoreTrack(s,c)
   }
-  if(!$('.tracks').hidden&&!s.menuFrom&&!s.ui.player.classList.contains('tuning')&&JSON.stringify(old)!==JSON.stringify(s.rows))renderSheet(s,s.cursor)
+  // Une piste audio reconnue après coup peut rendre les sous-titres inutiles, ou nécessaires.
+  if(changed)followAudio(s);
+  if(!$('.tracks').hidden&&!s.menuFrom&&!s.ui.player.classList.contains('tuning')&&changed)renderSheet(s,s.cursor)
  }
  function apply(s,col,index,retry=false){
   if(!s.rows[col].some(t=>t.index===index))return false;
@@ -421,6 +461,8 @@ window.lecteur=(()=>{
   s.pendingTrack[c]=false;
   const pair=user.pistes[s.key]||[null,null];
   pair[c]=i;user.pistes[s.key]=pair;keepSeriesTrack(s,c,i);save();
+  // Un choix de sous-titres, « Désactivés » compris, garde la main. Un autre son peut en demander d'autres.
+  if(c)s.autoSubs=false;else followAudio(s);
   markSelected(s);dismiss(s)
  }
  function openSheet(s){

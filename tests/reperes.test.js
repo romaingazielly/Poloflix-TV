@@ -41,14 +41,15 @@ const cas=(name,options,run)=>test(name,async()=>{
  try{await run(p);assert.deepEqual(p.erreurs,[])}finally{await p.context().close()}
 });
 // Service MKV : pistes annoncées à l'ouverture, film servi par plages, texte des sous-titres par piste.
-async function pont(p,{forces=true}={}){
+// vo : la piste anglaise est celle que le fichier désigne par défaut.
+async function pont(p,{forces=true,vo=false}={}){
  const appels=[];
  await p.evaluate(()=>{window.poloMKV=async()=>{}});
  await p.route('http://127.0.0.1:18552/**',r=>{
   const chemin=new URL(r.request().url()).pathname.slice(1),ouvert={'Access-Control-Allow-Origin':'*'};
   appels.push(chemin);
   if(chemin==='ouvrir')return r.fulfill({contentType:'application/json',headers:ouvert,body:JSON.stringify({key:String(appels.filter(x=>x==='ouvrir').length).repeat(40),
-   audio:[{number:1,codec:'A_EAC3',lang:'fre',name:'',forced:false,main:true},{number:2,codec:'A_AAC',lang:'eng',name:'',forced:false,main:false}],
+   audio:[{number:1,codec:'A_EAC3',lang:'fre',name:'',forced:false,main:!vo},{number:2,codec:'A_AAC',lang:'eng',name:'',forced:false,main:vo}],
    subs:[...(forces?[{number:3,codec:'S_TEXT/UTF8',lang:'fre',name:'',forced:true}]:[]),{number:4,codec:'S_TEXT/UTF8',lang:'fre',name:'',forced:false},{number:5,codec:'S_TEXT/UTF8',lang:'eng',name:'',forced:false}],images:0})});
   if(chemin.startsWith('texte/')){const piste=Number(chemin.split('/')[2]);return r.fulfill({contentType:'application/json',headers:ouvert,body:JSON.stringify(piste?[[piste,0,duree*1000,'Réplique '+piste]]:[])})}
   if(chemin.startsWith('fermer/'))return r.fulfill({contentType:'application/json',headers:ouvert,body:'{}'});
@@ -126,6 +127,31 @@ cas('sous-titres forcés choisis seuls ; un retour en arrière affiche les sous-
  // Revenu à l'endroit quitté : retour à la piste forcée.
  await aller(p,31.2);
  await sousTitre(p,'Réplique 3');
+ assert.ok(s.nombre('texte/'+'1'.repeat(40)+'/4/')>0)
+});
+
+cas('son anglais, sous-titres désactivés dans le profil : les sous-titres français complets, qui suivent le son choisi',{},async p=>{
+ const s=await pont(p,{vo:true});
+ await lire(p,a);
+ // La piste complète, pas la piste forcée qui ne traduit que quelques répliques.
+ await sousTitre(p,'Réplique 4');
+ await p.click('.languages');
+ assert.deepEqual(await p.$$eval('.tracks [data-a="piste"][aria-checked="true"]',l=>l.map(b=>+b.dataset.index)),[2,4]);
+ // Son français choisi dans le menu : il ne reste que la piste forcée française.
+ await p.click('.tracks [data-col="0"][data-index="1"]');
+ await sousTitre(p,'Réplique 3');
+ // Retour au son anglais : les sous-titres complets reviennent.
+ await p.click('.languages');
+ await p.click('.tracks [data-col="0"][data-index="2"]');
+ await sousTitre(p,'Réplique 4');
+ // « Désactivés » choisi à la main : plus rien, même à la réouverture du film.
+ await p.click('.languages');
+ await p.click('.tracks [data-col="1"][data-index="-1"]');
+ await sousTitre(p,'');
+ await p.keyboard.press('Escape');
+ await lire(p,a);
+ await p.waitForTimeout(1500);
+ assert.equal(await p.textContent('.player .subtitles'),'');
  assert.ok(s.nombre('texte/'+'1'.repeat(40)+'/4/')>0)
 });
 
