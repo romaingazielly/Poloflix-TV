@@ -227,19 +227,9 @@ window.lecteur=(()=>{
   }
   s.checks[c]=setTimeout(()=>verify(true),1200)
  }
- function originalLanguage(f){
-  const first=String(f.language||'').split(/[,;/|]|\s+et\s+/i)[0].trim();
-  return languageName(first)
- }
- function languageName(input){
-  const value=String(input||'').trim().toLowerCase();
-  const code=value.split(/[-_]/)[0];
-  const aliases={english:'Anglais',french:'Français',korean:'Coréen',japanese:'Japonais',german:'Allemand',spanish:'Espagnol',italian:'Italien',chinese:'Chinois',mandarin:'Chinois',portuguese:'Portugais'};
-  return trackLanguages[code]||aliases[value]||langChoices.find(name=>norm(name)===norm(value))||''
- }
  function defaultTrack(s,c){
   const value=user.languages[c];
-  const wanted=value==='Version originale'?originalLanguage(s.f):value;
+  const wanted=value==='Version originale'?firstLanguage(s.f.language):value;
   if(!wanted||value===languageOptions[c][0])return null;
   const rows=s.rows[c].filter(t=>t.title===wanted);
   // À langue égale, éviter les formats que beaucoup de TV Samsung ne décodent pas.
@@ -264,7 +254,7 @@ window.lecteur=(()=>{
   info=info||{};
   const raw=info.track_lang||info.language||info.lang||info.track_language||'';
   const code=String(raw).toLowerCase().split(/[-_]/)[0];
-  let title=languageName(raw)||languageName(info.label);
+  let title=trackLanguage(raw)||trackLanguage(info.label);
   if(!title&&code&&code!=='und')try{const label=new Intl.DisplayNames('fr',{type:'language'}).of(code);if(label&&label!==code)title=label[0].toUpperCase()+label.slice(1)}catch(e){}
   const channels=({1:'Mono',2:'Stéréo',6:'5.1',8:'7.1'})[info.channels]||'';
   return {index:Number(index),title:title||'Piste '+(n+1),extra:[info.fourCC,channels].filter(Boolean).join(' · ')}

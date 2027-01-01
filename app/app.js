@@ -65,6 +65,22 @@ const originGenres=f=>[korean(f)&&'Coréen',french(f)&&'Français'].filter(Boole
 const langChoices=['Français','Anglais',...Array.from(new Set(Object.values(trackLanguages))).filter(v=>!['Français','Anglais'].includes(v)).sort((a,b)=>a.localeCompare(b,'fr'))];
 const languageOptions=[['Automatique','Version originale',...langChoices],['Désactivés',...langChoices]];
 const defaultLanguages=values=>languageOptions.map((options,c)=>values&&options.includes(values[c])?values[c]:options[0]);
+// Même libellé pour une langue d’origine et pour une piste audio, réglages indépendants.
+function trackLanguage(input){
+ const value=String(input||'').trim().toLowerCase();
+ const code=value.split(/[-_]/)[0];
+ const aliases={english:'Anglais',french:'Français',korean:'Coréen',japanese:'Japonais',german:'Allemand',spanish:'Espagnol',italian:'Italien',chinese:'Chinois',mandarin:'Chinois',portuguese:'Portugais'};
+ return trackLanguages[code]||aliases[value]||langChoices.find(name=>norm(name)===norm(value))||''
+}
+const firstLanguage=value=>trackLanguage(String(value||'').split(/[,;/|]|\s+et\s+/i)[0]);
+const cinemaRatings=[0,5,6,6.5,7,7.5,8];
+function cinemaDefaults(saved){
+ const c=saved||{},names=list=>Array.isArray(list)?list.filter(x=>typeof x==='string'&&x.length<=80):[];
+ const languages=names(c.languages);
+ return {discovery:['only','more'].includes(c.discovery)?c.discovery:'first',
+  excluded:cleanGenres(names(c.excluded)),languages:langChoices.filter(name=>languages.includes(name)),
+  minimum:cinemaRatings.includes(c.minimum)?c.minimum:0}
+}
 const profile=(name,genres=[])=>({name,genres,list:[],like:[],people:[],hide:[],dismissed:[],resume:{},seen:{},elsewhere:{},pistes:{}});
 const profileKey='poloflix.08.tv';
 // Au-delà de 95 % de la durée, seul le générique reste en général.
@@ -101,6 +117,7 @@ function loadProfiles(){
    delete result.resume[id]
   }
   result.languages=defaultLanguages(prev&&prev.languages);
+  result.cinema=cinemaDefaults(prev&&prev.cinema);
   result.genres=cleanGenres(result.genres);
   result.hideSeen=!!(prev&&prev.hideSeen===true);
   result.autoNext=!prev||prev.autoNext!==false;
@@ -816,11 +833,11 @@ function recentRail(items){
 function home(){
  const resumed=continueWatching();
  const arr=visible(),shows=sortedSeries(arr.filter(f=>f.serial));
- // Sans clé, garder le trajet direct des reprises à la liste avant de proposer l’activation.
+ // Seule l’invitation à activer les sorties, sans aucun film à montrer, passe après la liste.
  const favs=rail('Ma liste',myList()),recent=releasesRail();
  const filmsOnly=arr.filter(f=>!f.serial);
  return (hero()||'<div class="intro"><h1>Pour '+esc(user.name)+'</h1><p>'+countLabel(filmsOnly.length,'film')+' · '+countLabel(shows.length,'série')+' · '+countLabel(arr.length-filmsOnly.length,'épisode')+'</p><div class="actions" data-row>'+localBtn()+btn('prefs',icon('tune')+'Mes préférences')+'</div></div>')+
- rail('Reprendre la lecture',resumed,resumeCard)+(tmdbKey()?recent+favs:favs+recent)+recentRail(arr)+
+ (recent||'')+rail('Reprendre la lecture',resumed,resumeCard)+favs+(recent===null?releaseSetup():'')+recentRail(arr)+
  adviceRails()+sagasRail()+
  rail('Films sur la Freebox',filmsOnly.slice(0,36))+rail('Séries sur la Freebox',shows.slice(0,36))
 }
@@ -1030,7 +1047,7 @@ function render(reset=false){
 function focusOn(el){if(!el)return;if(el.closest('.epBrowser'))browseEpisodes(true);else if(el.closest('.epIntro'))browseEpisodes(false);el.focus({preventScroll:true});if(el.closest('header'))return;
  if(el.closest('.filmPanel')){focusFilmControl(el);return}
  const rec=el.getBoundingClientRect();
- const area=el.closest('.epScroll,.seasonScroll,.epIntro .team,.languageList,.tastePanel .chips,.manageRows');
+ const area=el.closest('.epScroll,.seasonScroll,.epIntro .team,.languageList,.tastePanel .chips,.cinemaOptions,.manageRows');
  if(area){
   const box=area.getBoundingClientRect(),margin=10;
   if(rec.top<box.top+margin)area.scrollTop+=rec.top-box.top-margin;
@@ -1081,16 +1098,17 @@ function profiles(){
  modal('profiles',content,'profilePicker'+(!user?' firstPick':''),choices?'[data-a="user-'+who+'"]':'[data-a="copie"]')
 }
 let draftHideSeen=false,draftAutoNext=true,draftOptions=[],draftLanguages=[],languageColumn=0;
-function prefs(){
+function prefs(cinema=false){
  draftHideSeen=user.hideSeen;draftAutoNext=user.autoNext;draft=user.genres.slice();draftLanguages=user.languages.slice();
- draftOptions=cleanGenres([...genres,...draft,...Object.values(releaseGenres).map(localGenre),'Coréen','Français']).sort((a,b)=>a.localeCompare(b,'fr'));
- preferencePanel(0)
+ draftOptions=cleanGenres([...genres,...draft,...user.cinema.excluded,...Object.values(releaseGenres).map(localGenre),'Coréen','Français']).sort((a,b)=>a.localeCompare(b,'fr'));
+ if(cinema)openCinemaPrefs(false);else preferencePanel(0)
 }
 function preferencePanel(focus){
  const buttons=['Audio par défaut','Sous-titres par défaut'].map((title,i)=>
   btn('language-'+i,'<span><small>'+title+'</small><strong>'+esc(draftLanguages[i])+'</strong></span>'+icon('down'),'languageBtn')).join('');
  const option=(action,label,on)=>'<button class="prefCheck" role="checkbox" aria-checked="'+on+'" data-a="'+action+'"><span>'+icon('check')+'</span>'+label+'</button>';
- modal('prefs','<div class="settingsTitle">'+avatar(user,state.who)+'<h1>'+esc(user.name)+'</h1></div>'+
+ modal('prefs','<div class="settingsTitle">'+avatar(user,state.who)+'<h1>'+esc(user.name)+'</h1>'+
+  btn('cinemaprefs',icon('tune')+'Nouveautés cinéma','btn cinemaSetup')+'</div>'+
   '<div class="languageRow" data-row>'+buttons+'</div>'+
   '<p class="muted">Si une piste manque, la TV garde son audio ou lit la vidéo sans sous-titres.</p>'+
   '<div class="prefChecks" data-row>'+option('hideSeen','Masquer les films vus',draftHideSeen)+
@@ -1249,6 +1267,7 @@ function openGenres(expanded){
 }
 function back(){
  if(mode==='profiles'&&!user)return;
+ if(mode==='cinemaPrefs'){cancelCinemaPrefs();return}
  if(mode==='language'){preferencePanel(languageColumn);return}
  if(mode==='tmdb'&&tmdbFrom){settings();return}
  if(mode==='settings'){profiles();focusOn($('#overlay [data-a="settings"]'));return}
@@ -1306,6 +1325,11 @@ document.addEventListener('click',e=>{
  case 'close':back();break;
  case 'profiles':profiles();break;
  case 'prefs':if(user)prefs();break;
+ case 'cinemaprefs':if(mode==='prefs')openCinemaPrefs(true);else prefs(true);break;
+ case 'cinematab':cinemaTab(i);break;
+ case 'cinemaoption':cinemaOption(i);break;
+ case 'cinemareset':resetCinemaPrefs();break;
+ case 'cinemasave':saveCinemaPrefs();break;
  case 'pref':if(draftOptions[i]){toggle(draft,draftOptions[i]);b.classList.toggle('on')}break;
  case 'hidden':hiddenFromPrefs=mode==='prefs';hiddenFilms();break;
  case 'restore':restoreTitles(i,b);break;
@@ -1374,6 +1398,13 @@ document.addEventListener('keydown',e=>{
   if(k===40)focusOn(head?$('.manageRows > *'):el.nextElementSibling);
   if(k===38&&!head)focusOn(el.previousElementSibling||$('.manageHead button'));
   return
+ }
+ if(mode==='cinemaPrefs'&&k>=37&&k<=40){e.preventDefault();cinemaKeys(el,k);return}
+ if(mode==='prefs'&&k===38&&el.classList.contains('languageBtn')){
+  e.preventDefault();focusOn($('.cinemaSetup'));return
+ }
+ if(mode==='prefs'&&k===40&&el.classList.contains('cinemaSetup')){
+  e.preventDefault();focusOn($('.tastePanel .languageBtn'));return
  }
  if(mode==='prefs'&&k===40&&el.classList.contains('languageBtn')){
   e.preventDefault();focusOn($$('.prefCheck')[$$('.languageBtn').indexOf(el)]);return

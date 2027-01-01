@@ -11,7 +11,7 @@ module.exports=function fichiersLocaux(){
  ajout('local.js',read('autonome','local.js'));
  ajout('run.html',app('run.html').toString().replace('<script src="reseau.js">','<script src="local.js"></script>\n<script src="reseau.js">'));
  for(const name of ['logo.webp','logo-gratte.webp','style.css','cinema.css','lecteur.css','sync.css',
-  'reseau.js','collection.js','app.js','episodes.js','netflix.js','personnes.js','nouveautes.js','sagas.js','cinema.js','lecteur.js','fiches.js'])ajout(name,app(name));
+  'reseau.js','collection.js','app.js','episodes.js','netflix.js','personnes.js','nouveautes.js','preferences-cinema.js','sagas.js','cinema.js','lecteur.js','fiches.js'])ajout(name,app(name));
  // Même code de lecture et d'import que dans TizenBrew, démarré par Tizen.
  ajout('service/poloflix.js',read('autonome','service.js')+'\nfunction startServices(acceptLocal){\n'+
   read('..','service093.js')+'\n'+read('..','mkv099.js')+'\n}\n');

@@ -20,6 +20,8 @@ function keepReleases(saved){
  if(!saved||!Array.isArray(saved.films))return;
  releaseStamp=Number(saved.stamp)||0;
  releaseList=saved.films.filter(f=>f&&f.remote===true&&Number.isSafeInteger(f.tmdb)&&f.tmdb>0&&f.id===-f.tmdb&&typeof f.title==='string'&&Array.isArray(f.genres)&&f.genres.every(g=>typeof g==='string'));
+ // Les anciennes listes ne conservaient pas la langue originale.
+ if(releaseList.some(f=>typeof f.originalLanguage!=='string'))releaseStamp=Math.min(releaseStamp,Date.now()-dayMs);
  releases.clear();
  for(const f of releaseList)releases.set(f.tmdb,f)
 }
@@ -38,6 +40,7 @@ async function askReleases(){
   if(!x||!Number.isSafeInteger(x.id)||x.id<=0||ids.has(x.id)||x.adult||x.genre_ids&&!Array.isArray(x.genre_ids)||!(x.title||x.original_title)||!tmdbImage('w342',x.poster_path))continue;
   ids.add(x.id);
   const f=releaseFilm(x);
+  f.originalLanguage=String(x.original_language||'');
   f.genres=cleanGenres([...f.genres,...originGenres({language:x.original_language,country:x.origin_country})]);
   list.push(f)
  }
@@ -80,28 +83,51 @@ function releaseCard(f){
  return btn('new-'+f.tmdb,'<img loading="lazy" src="'+esc(f.art)+'" alt="">'+
   '<span class="caption posterInfo" style="--hue:'+f.tmdb%360+'"><small>'+esc(facts)+'</small><b>'+esc(f.title)+'</b></span>','poster releasePoster',f.title+' · '+absentLabel)
 }
-// TMDB fournit les genres dès la liste. Ne pas exiger deux exemplaires du genre
-// dans la collection comme pour vector() : un seul film aimé suffit ici.
+// Les choix du profil sont appliqués à la liste commune, jamais envoyés à TMDB.
+function cinemaGenre(name){
+ const key=norm(name),family=sameGenres.find(group=>group.includes(key));
+ return family?family[0]:key
+}
 function releaseRanking(items){
- const key=g=>norm(localGenre(g)),preferred=new Set(user.genres.map(key));
- const weights=tasteWeights(recommendations().signals,f=>f.genres.map(g=>[key(g),1/Math.sqrt(f.genres.length)]));
- const rows=items.map(({f,genres},i)=>{
-  const keys=genres.map(key),matches=keys.filter(k=>preferred.has(k)).length;
+ const {excluded,languages,minimum,discovery}=user.cinema;
+ const preferred=new Set(user.genres.map(cinemaGenre)),avoid=new Set(excluded.map(cinemaGenre));
+ const weights=tasteWeights(recommendations().signals,f=>f.genres.map(g=>[cinemaGenre(g),1/Math.sqrt(f.genres.length)]));
+ const people=new Set(user.people.map(personKey)),rows=[],today=Date.now();
+ for(const [i,{f,source}] of items.entries()){
+  // La carte locale garde sa lecture, mais sa fiche peut être moins complète que celle de la sortie.
+  const genres=f===source?f.genres:source.genres.concat(f.genres);
+  const keys=[...new Set(genres.map(cinemaGenre))];
+  const rating=Number(source.rating||f.rating)||0;
+  if(keys.some(k=>avoid.has(k))||rating<minimum)continue;
+  const matches=keys.filter(k=>preferred.has(k)).length;
+  if(discovery==='only'&&preferred.size&&!matches)continue;
+  const language=languages.length>0&&languages.includes(firstLanguage(source.originalLanguage||source.language||f.language));
+  const person=people.size>0&&(f.remote?teamOf(f).people.some(p=>people.has(personKey(p.name))):user.people.some(name=>peopleOf(f).has(personKey(name))));
   const taste=keys.reduce((sum,k)=>sum+(weights.get(k)||0),0)/Math.sqrt(keys.length||1);
-  return {f,i,taste,matches}
- });
- const top=rows.reduce((max,x)=>Math.max(max,Math.abs(x.taste)),0);
- const personal=!!top||rows.some(x=>x.matches);
- // Sans indice pertinent, garder la popularité TMDB (ou l’année sur la Freebox).
- if(!personal)return {films:rows.slice(0,20).map(x=>x.f),personal};
- // Les genres choisis priment. Les sorties les plus récentes départagent les goûts proches.
- const today=Date.now();
- for(const x of rows){
-  const age=(today-Date.parse(x.f.released||''))/dayMs;
+  const age=(today-Date.parse(source.released||''))/dayMs;
   const fresh=age>=0&&age<45?1-age/45:0;
-  x.n=(x.matches?5+Math.min(x.matches,3):0)+4*x.taste/(top||1)+fresh-x.i/rows.length
+  rows.push({f,matches,language,person,taste,fresh,i})
  }
- return {films:varied(rows.sort((a,b)=>b.n-a.n),20),personal}
+ const top=rows.reduce((max,x)=>Math.max(max,Math.abs(x.taste)),0);
+ const personal=!!(top||preferred.size||avoid.size||languages.length||minimum||rows.some(x=>x.person));
+ if(!personal)return {films:rows.slice(0,20).map(x=>x.f),personal};
+ // L'historique, la variété et la popularité ne départagent que les films d'un même groupe.
+ for(const x of rows)x.n=4*x.matches+6*Number(x.language)+5*Number(x.person)+3*x.taste/(top||1)+x.fresh-x.i/items.length;
+ rows.sort((a,b)=>b.n-a.n);
+ const chosen=rows.filter(x=>x.matches),other=rows.filter(x=>!x.matches);
+ // « Plus de découvertes » réserve jusqu'à cinq places en fin de rayon.
+ const reserved=discovery==='more'?Math.min(5,other.length):0;
+ const films=varied(chosen,20-reserved);
+ return {films:films.concat(varied(other,20-films.length)),personal}
+}
+function releaseStatus(text,action){
+ return '<section class="releaseStatus"><div class="line"><h2>Nouveautés cinéma</h2><span class="railNote" role="status">'+esc(text)+'</span>'+action+'</div></section>'
+}
+function noReleases(action=''){
+ return releaseStatus('Aucun film ne correspond à tes critères',btn('cinemaprefs','Modifier mes critères','btn releaseAction')+action)
+}
+function releaseSetup(){
+ return releaseStatus('Clé TMDB gratuite requise',btn('releasetmdb','Activer les sorties cinéma','btn releaseAction'))
 }
 // Une clé absente ou refusée et une panne de TMDB ont des solutions différentes.
 function localReleases(){
@@ -110,9 +136,11 @@ function localReleases(){
  const action=setup?btn('releasetmdb',enabled?'Modifier la clé TMDB':'Activer les sorties cinéma','btn releaseAction'):
   releaseLoad?'':btn('retryreleases','Réessayer','btn releaseAction');
  const local=visible().filter(f=>!f.serial&&f.year>=year-1&&f.year<=year)
-  .sort((a,b)=>b.year-a.year).map(f=>({f,genres:f.genres}));
- if(!local.length)return '<section class="releaseStatus"><div class="line"><h2>Nouveautés cinéma</h2><span class="railNote" role="status">'+text+'</span>'+action+'</div></section>';
+  .sort((a,b)=>b.year-a.year).map(f=>({f,source:f}));
+ if(!local.length&&!enabled)return null;
+ if(!local.length)return releaseStatus(text,action);
  const ranked=releaseRanking(local);
+ if(!ranked.films.length)return releaseLoad?releaseStatus(text,action):noReleases(action);
  return rail('Nouveautés',ranked.films,poster,'Sur la Freebox · '+(year-1)+'–'+year+(ranked.personal?' · Pour '+user.name:'')+
   (enabled?' · '+text:''),action)
 }
@@ -132,13 +160,14 @@ function releasesRail(){
   const mine=ownedRelease(x,owned),f=mine||x;
   if(used.has(f.id)||mine&&(hidden.has(f.id)||!showFilm(f)))continue;
   used.add(f.id);
-  items.push({f,genres:x.genres.length?x.genres:f.genres})
+  items.push({f,source:x})
  }
  const ranked=releaseRanking(items);
+ const refused=releaseError===401,action=refused?btn('releasetmdb','Modifier la clé TMDB','btn releaseAction'):'';
+ if(items.length&&!ranked.films.length)return noReleases(action);
  const note=ranked.personal?'Sorties cinéma pour '+user.name:'Sorties populaires en France';
- const refused=releaseError===401;
  return rail('Nouveautés',ranked.films,f=>f.remote?releaseCard(f):poster(f),
-  note+(refused?' · Clé TMDB refusée':' · TMDB'),refused?btn('releasetmdb','Modifier la clé TMDB','btn releaseAction'):'')
+  note+(refused?' · Clé refusée':''),action)
 }
 function languageName(code){
  try{return new Intl.DisplayNames(['fr'],{type:'language'}).of(code)||''}catch(e){return ''}

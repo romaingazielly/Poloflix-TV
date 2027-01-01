@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.27
+# Poloflix TV 0.9.28
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
@@ -72,11 +72,20 @@ Au premier lancement avec une clé, la TV demande à TMDB, en arrière-plan, la 
 
 ## Nouveautés
 
-Le rayon « Nouveautés » se trouve juste sous le film à la une ou après « Reprendre la lecture » si tu as des vidéos en cours. Avec une [clé TMDB](https://www.themoviedb.org/settings/api), il présente jusqu’à 20 films sortis en France ces 45 derniers jours, en salle ou en vidéo.
+Sur l’accueil, **Nouveautés** précède **Reprendre la lecture**. Avec une [clé TMDB](https://www.themoviedb.org/settings/api), le rayon présente jusqu’à 20 films sortis en France ces 45 derniers jours, en salle ou en vidéo.
 
-La TV classe les films selon les genres préférés du profil, ses avis, les titres vus ou commencés et sa liste. Tu peux choisir un genre dans « Préférences » même si tu n’as encore aucun film de ce genre. Sans préférence ni historique correspondant, la TV garde l’ordre de popularité de TMDB. Change de profil pour voir sa sélection.
+Ouvre ton profil en haut à droite, puis **Préférences de [ton prénom] → Nouveautés cinéma**. Choisis les genres que tu aimes, même s’ils sont absents de la Freebox. Ils sont communs aux recommandations de ton profil. Quatre réglages supplémentaires s’appliquent aux nouveautés.
 
-Sans clé, le rayon suit « Ma liste » et propose les films de l’année en cours et de l’année précédente présents sur la Freebox. Le bouton **Activer les sorties cinéma** reste accessible même si ta collection n’en contient aucun. Avec la télécommande, appuie sur **Haut** depuis une affiche du rayon puis sur **OK** pour saisir la clé. Une seule clé suffit pour tous les profils.
+- **Découvertes** — Par défaut, « Mes genres d’abord » place les films qui ont au moins un de tes genres préférés en tête et complète la sélection avec d’autres films. « Mes genres uniquement » limite le rayon à ces genres. « Plus de découvertes » réserve jusqu’à cinq places en fin de rayon à d’autres genres. Sans genre choisi, la TV s’appuie sur tes autres préférences et ton historique.
+- **Genres à exclure** — Un seul genre exclu suffit à écarter un film, même s’il fait aussi partie de tes genres préférés.
+- **Langues originales** — Les langues choisies sont prioritaires dans chaque groupe. Ce choix ne change ni l’audio ni les sous-titres.
+- **Note minimale** — Si tu fixes un seuil sur 10, la TV écarte aussi les films sans note.
+
+La TV tient compte de tes avis, des titres vus ou commencés, de ta liste et de tes personnalités préférées quand l’équipe du film est connue. Sans préférence ni historique correspondant, elle conserve l’ordre de popularité.
+
+**Enregistrer** applique les choix au profil actif. **Retour** annule les modifications du panneau. Si tous les films sont écartés, **Modifier mes critères** permet de rouvrir le panneau depuis l’accueil. **Réinitialiser les filtres** conserve tes genres préférés.
+
+Sans clé, le rayon propose les films de l’année en cours et de l’année précédente présents sur la Freebox. Appuie sur **Haut** depuis une affiche puis sur **OK** pour activer les sorties cinéma. Si la collection ne contient aucun film récent, **Activer les sorties cinéma** reste accessible après « Ma liste ». Une seule clé suffit pour tous les profils.
 
 **OK** ouvre la fiche du film. Un film déjà sur la Freebox garde sa jaquette et sa lecture. La TV le reconnaît à son titre, à un an près. Les films masqués et le réglage « Masquer les films vus » sont respectés. Pour un film absent de la Freebox, la fiche indique « Pas sur la Freebox » et le bouton de lecture est grisé.
 
