@@ -5,7 +5,7 @@ const http=require('http'),crypto=require('crypto');
 const b64=s=>Buffer.from(s).toString('base64'),clair=s=>Buffer.from(s,'base64').toString();
 // « avant » répond à la place de la Freebox pour certaines adresses, s'il renvoie true.
 async function fausseFreebox(avant=()=>false){
- const f={fichiers:{},dossiers:new Set(),demandes:0,revoque:false,refus:'',tronque:false};
+ const f={fichiers:{},dates:{},dossiers:new Set(),demandes:0,revoque:false,refus:'',tronque:false};
  f.vider=(fichiers={})=>{
   for(const k of Object.keys(f.fichiers))delete f.fichiers[k];
   f.dossiers.clear();f.dossiers.add('/Disque');Object.assign(f.fichiers,fichiers);
@@ -15,7 +15,7 @@ async function fausseFreebox(avant=()=>false){
  const enfants=dossier=>{
   const prefixe=dossier==='/'?'/':dossier+'/',direct=k=>k.startsWith(prefixe)&&!k.slice(prefixe.length).includes('/');
   return [...[...f.dossiers].filter(direct).map(k=>['dir',k]),...Object.keys(f.fichiers).filter(direct).map(k=>['file',k])]
-   .map(([type,k])=>({type,name:k.slice(prefixe.length),path:b64(k)}))
+   .map(([type,k])=>({type,name:k.slice(prefixe.length),path:b64(k),...(type==='file'?{size:f.fichiers[k].length,modification:f.dates[k]||Math.floor(Date.now()/1000)}:{})}))
  };
  const serveur=http.createServer((req,res)=>{
   if(avant(req,res))return;
