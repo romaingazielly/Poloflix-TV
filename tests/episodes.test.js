@@ -156,7 +156,8 @@ cas('Ma liste et J’aime portent sur la série entière',{videos:riche,profil:{
  await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
  assert.deepEqual((await profil()).list,[]);
  assert.equal(await actif(page),'serieslist');
- await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+ // OK ouvre la bulle des avis sur « J’aime », OK le choisit.
+ await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');await page.keyboard.press('Enter');
  assert.equal((await profil()).like.length,1)
 });
 

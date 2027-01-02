@@ -115,7 +115,6 @@ const scoreLogos={
  mc:scoreLogo('88 88',1.6,'<circle fill="#001b36" stroke="#fc0" stroke-width="4.6" cx="44" cy="44" r="41.6"/><path transform="translate(-10 -961) matrix(1.2756629 -1.3487733 1.3685717 1.2634987 -267.04706 1066.0743)" fill="#fff" d="m126.73438,92.087002 5.05859,0 0,2.832031 c 1.80989-2.200501 3.96483-3.30076 6.46484-3.300781 1.32811,2.1e-5 2.48045,.273458 3.45703,.820312 .97655,.546895 1.77733,1.373717 2.40235,2.480469 .91144-1.106752 1.89451-1.933574 2.94922-2.480469 1.05466-0.546854 2.18096-0.820291 3.3789-0.820312 1.52341,2.1e-5 2.81247,.309265 3.86719,.927734 1.05466,.618509 1.84242,1.526711 2.36328,2.724609 .37757,.885434 .56637,2.317724 .56641,4.296875 l 0,13.26172-5.48828,0 0-11.85547 c-3e-5-2.057277-0.18883-3.385401-0.56641-3.984375-0.50784-0.781233-1.28909-1.171858-2.34375-1.171875-0.76825,1.7e-5-1.49091,.234392-2.16797,.703125-0.6771,.468766-1.16538,1.155614-1.46484,2.060547-0.2995,.904961-0.44924,2.333998-0.44922,4.287108 l 0,9.96094-5.48828,0 0-11.36719 c-2e-5-2.018214-0.0977-3.320296-0.29297-3.906248-0.19533-0.585922-0.49806-1.02212-0.9082-1.308594-0.41017-0.286442-0.96681-0.429671-1.66993-0.429688-0.84636,1.7e-5-1.60808,.227882-2.28515,.683594-0.6771,.455745-1.16212,1.113297-1.45508,1.972656-0.29298,.859389-0.43946,2.28517-0.43945,4.27734 l 0,10.07813-5.48828,0z"/>')
 };
 const scoreBadges=f=>scoreList(f).map(x=>'<span class="scoreBy" role="img" aria-label="'+x.by+' : '+esc(x.value+x.of)+'">'+scoreLogos[x.key]+esc(x.value+(x.of===' %'?x.of:''))+'</span>').join('');
-const scoreRows=f=>scoreList(f).map(x=>[x.by==='IMDb'?'Note IMDb':x.by,x.value+x.of]);
 // Sur la page d'une série : au-dessus de son résumé.
 function scoreLine(f){
  loadScores(f).then(changed=>{if(changed&&show===f.serial&&$('.epIntro')&&scoreList(f).length)showIntro()});
@@ -197,8 +196,8 @@ const fixButton=f=>!f.serial&&!f.remote&&f.file&&internet.online?btn('fix',icon(
 // Sur la fiche d'un film : la vidéo du fond, en plein écran. Le bouton attend qu'une bande-annonce soit trouvée.
 const filmTrailerButton=f=>trailerOf(f)||internet.online&&(fileEntry(f)||{}).t?trailerButton():'';
 const withTools=(row,extra)=>!extra?row:row?row.replace(/<\/div>$/,extra+'</div>'):'<div class="watchTools" data-row>'+extra+'</div>';
-// Sous les commandes de la fiche, après « Depuis le début », la bande-annonce et la saga.
-const fullTools=f=>withTools(filmTools(f),fixButton(f));
+// Tout en bas de la fiche, sous « À propos » : un dépannage, rarement utile.
+const fixRow=f=>{const button=fixButton(f);return button?'<div class="fixRow" data-row>'+button+'</div>':''};
 // Sur la page d'une série : avec « Depuis le début », s'il y a lieu.
 function seriesTools(f,items){
  loadTrailer(f).then(found=>{if(found&&show===f.serial&&$('.epIntro')&&!$('.epIntro [data-a^="trailer"]'))showIntro()});
@@ -207,15 +206,16 @@ function seriesTools(f,items){
 // Garder la fiche, le défilement et la sélection, même si les commandes
 // en ligne disparaissent pendant que l'utilisateur les parcourt.
 function refreshWatchTools(){
- const replace=(panel,html,anchor)=>{
-  const row=panel.querySelector('.watchTools'),focused=row&&row.contains(document.activeElement)&&document.activeElement.dataset.a;
+ const replace=(panel,html,anchor,kind='.watchTools')=>{
+  const row=panel.querySelector(kind),focused=row&&row.contains(document.activeElement)&&document.activeElement.dataset.a;
   const main=panel.querySelector(anchor);
   if(row)row.outerHTML=html;
   else if(html)main.insertAdjacentHTML('afterend',html);
-  if(focused)focusOn(panel.querySelector('[data-a="'+focused+'"]')||main.querySelector('button'))
+  if(focused)focusOn(panel.querySelector('[data-a="'+focused+'"]')||panel.querySelector('.actions button,.epActions button'))
  };
  if(mode==='detail'){
-  replace($('.filmPanel'),fullTools(active),'.actions');
+  replace($('.filmPanel'),filmTools(active),'.actions');
+  replace($('.filmPanel'),fixRow(active),'.extra','.fixRow');
   const frame=backFrame();
   if(!internet.online||frame&&!backSource(active,frame))stopBackTrailer();
   else if(!frame)planBackTrailer(active);
@@ -800,7 +800,7 @@ async function fixPick(i){
   const sheet=await tmdbSheet(await askTMDB('movie/'+hit.id+'?append_to_response=credits'));
   if(!internet.online)return;
   keepFix(f,{tmdb:hit.id,sheet});
-  if(active===f&&mode==='fix'){details(f,'[data-a="fix"]');notify('Fiche corrigée · '+f.title)}
+  if(active===f&&mode==='fix'){details(f);notify('Fiche corrigée · '+f.title)}
  }catch(e){if(mode==='fix')fixNote('TMDB ne répond pas. Réessaie dans un instant.')}
  finally{fixBusy=false}
 }
@@ -838,6 +838,6 @@ actions.fixart=i=>{
  keepFix(f,Object.assign({tmdb:art.tmdb},fixOf(f),{art:tmdbImage('w500',art.path)}));
  details(f,'[data-a="fix"]');notify('Affiche remplacée')
 };
-actions.fixreset=()=>{const f=active;keepFix(f,null);details(f,'[data-a="fix"]');notify('Fiche d’origine rétablie')};
+actions.fixreset=()=>{const f=active;keepFix(f,null);details(f);notify('Fiche d’origine rétablie')};
 backs.fix=()=>{details(active,'[data-a="fix"]');return true};
 backs.fixarts=()=>{fixPanel('','[data-a="fixarts"]');return true};

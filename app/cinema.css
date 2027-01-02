@@ -49,6 +49,7 @@ body.readingFilm #detailTrailer~#overlay,#detailTrailer~#overlay .filmPanel{back
 .who{display:flex;flex-direction:column;gap:.24rem;line-height:1.2;font-size:.9rem;letter-spacing:-.02em;overflow-wrap:anywhere;max-width:8.3rem}
 .who span,.work span,.note{font-size:.83rem;color:#b9bac3;letter-spacing:0}
 .extra{display:flex;align-items:flex-start;gap:1.6rem;padding-top:1.4rem;margin-top:.5rem}
+.fixRow{margin:1.4rem 0 0 -.5rem}.fixRow .watchAction{color:#b9bac3}.fixRow .watchAction:hover,.fixRow .watchAction:focus{color:white}
 .miniPoster{width:8.2rem;border-radius:.46rem;max-height:12.5rem;object-fit:cover}
 .specs{flex:1;overflow-wrap:anywhere}.specs p{margin:.28rem 0;font-size:.96rem}.specs p span{color:#a9abb5;margin-right:.42rem}
 .specCols{display:flex;align-items:flex-start;gap:2.4rem}.specRows{flex:0 0 20rem}.specRows:only-child{flex:1}.specRows p:first-child,.specs .about{margin-top:0}.specs .about{flex:1;line-height:1.5;text-wrap:pretty}.specs .about p:first-child{margin-top:0}

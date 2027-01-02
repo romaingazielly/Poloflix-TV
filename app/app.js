@@ -199,7 +199,9 @@ function replaceCatalogue(){
 function refreshPage(){
  stale=false;
  if(!user)return;
- const el=document.activeElement,key=el&&el.dataset&&el.dataset.a,rail=el&&el.closest('.rail'),title=rail&&rail.parentNode.querySelector('h2').textContent;
+ // La page redessinée n'a plus la bulle des avis : revenir au bouton qui l'ouvre.
+ const held=document.activeElement,bubble=held&&held.closest('.opinionPop'),el=bubble?opinionSource(bubble):held;
+ const key=el&&el.dataset&&el.dataset.a,rail=el&&el.closest('.rail'),title=rail&&rail.parentNode.querySelector('h2').textContent;
  // La une peut changer de titre à l'arrivée des nouveautés : la sélection y reste.
  const onHero=!!key&&!!el.closest('.hero');
  render();
@@ -351,7 +353,7 @@ function seriesIntro(items){
   '<div class="filmMeta">'+['Série',...sheet.genres.slice(0,2),seasonSpan(items)].map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>'+
   '<div class="epActions">'+btn('start-'+f.id,icon('play')+verb+' épisode '+Number(f.en)+' · '+(f.sn?'saison '+Number(f.sn):'hors-série'),'btn epResume')+
   btn('serieslist',icon(has('list')?'check':'plus'),'btn round',has('list')?'Retirer de ma liste':'Ajouter à ma liste')+
-  opinionButtons(items.map(x=>x.id),'series')+'</div>'+
+  opinionButton(items.map(x=>x.id),'series')+'</div>'+
   seriesTools(f,items)+'</div>'+
   '<div class="epAbout">'+scoreLine(sheet)+'<p class="epPlot">'+esc(story||'Résumé indisponible en français.')+'</p>'+
   facts.map(([k,v])=>'<p><span>'+k+' :</span> '+esc(v)+'</p>').join('')+
@@ -367,9 +369,9 @@ function toggleSeries(field,button,serial=show){
  save();render();focusOn($('[data-a="'+button+'"]'));
  notify(field==='like'?'Recommandations mises à jour':on?'Retiré de ma liste':'Ajouté à ma liste')
 }
-function rateSeries(value,button,serial=show){
+function rateSeries(value,serial=show){
  rate(films.filter(f=>f.serial===serial).map(f=>f.id),seriesSheet(seriesItems(serial)).id,value);
- save();render();focusOn($('[data-a="'+button+'"]'));notify(opinionNote())
+ save();render();focusOn($('[data-a="seriesopinion"]'));notify(opinionNote())
 }
 function episodeBrowser(items){
  const groups=new Map();
@@ -481,7 +483,8 @@ let news='';
 function announce(t){if(mode==='video')news=t;else{news='';notify(t,9000)}}
 function toggle(a,v){let i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)}
 // Avis du profil sur un titre. « J’adore » reste aussi rangé dans « J’aime », pour la liste et les rayons.
-const opinions=[['like','thumb','J’aime'],['love','thumbs','J’adore'],['dislike','thumbdown','Pas pour moi']];
+// Dans l'ordre de la bulle, comme chez Netflix : le pouce simple au centre, sous le bouton qui l'ouvre.
+const opinions=[['dislike','thumbdown','Pas pour moi'],['like','thumb','J’aime'],['love','thumbs','J’adore']];
 const opinionOf=ids=>ids.some(id=>user.love.includes(id))?'love':ids.some(id=>user.like.includes(id))?'like':ids.some(id=>user.dislike.includes(id))?'dislike':'';
 // Un seul avis par titre : choisir le même le retire, en choisir un autre le remplace.
 let lastOpinion='';
@@ -494,9 +497,42 @@ function rate(ids,keep,value){
  else{user.like.push(keep);if(value==='love')user.love.push(keep)}
 }
 const opinionNote=()=>lastOpinion==='dislike'?'Pas pour moi · Ce titre ne sera plus conseillé':lastOpinion?opinions.find(x=>x[0]===lastOpinion)[2]+' · Recommandations mises à jour':'Avis retiré';
-function opinionButtons(ids,prefix=''){
- const now=opinionOf(ids);
- return opinions.map(([k,picture,name])=>btn(prefix+k,icon(picture),'btn round'+(now===k?' on':''),now===k?'Retirer l’avis « '+name+' »':name)).join('')
+// Un seul bouton sur la fiche : il montre l'avis donné et ouvre la bulle des trois choix.
+function opinionButton(ids,prefix=''){
+ const now=opinions.find(x=>x[0]===opinionOf(ids));
+ return btn(prefix+'opinion',icon(now?now[1]:'thumb'),'btn round opinionBtn'+(now?' on':''),now?'Ton avis : '+now[2]:'Donner ton avis')
+}
+const opinionPop=()=>$('.opinionPop');
+// La bulle se pose sur le bouton, dans la même ligne : elle le suit si la fiche bouge.
+function openOpinion(button,ids,choice){
+ closeOpinion(false);
+ const row=button.parentNode,now=opinionOf(ids),prefix=button.dataset.a.slice(0,-'opinion'.length),pop=document.createElement('div');
+ pop.className='opinionPop';pop.setAttribute('role','group');pop.setAttribute('aria-label','Ton avis');
+ pop.innerHTML=opinions.map(([k,picture,name])=>{
+  const label=now===k?'Retirer l’avis « '+name+' »':name;
+  return btn(prefix+k,'<span class="opinionName">'+(now===k?'Retirer l’avis':name)+'</span>'+icon(picture),'opinionChoice'+(now===k?' on':''),label)
+ }).join('');
+ row.appendChild(pop);button.setAttribute('aria-expanded','true');
+ const left=button.offsetLeft+(button.offsetWidth-pop.offsetWidth)/2,start=row.getBoundingClientRect().left;
+ pop.style.left=Math.round(Math.max(12-start,Math.min(left,innerWidth-12-start-pop.offsetWidth)))+'px';
+ pop.style.top=Math.round(button.offsetTop+(button.offsetHeight-pop.offsetHeight)/2)+'px';
+ focusOn(pop.querySelector('[data-a="'+(choice||prefix+(now||'like'))+'"]'))
+}
+const opinionSource=pop=>pop.parentNode.querySelector('.opinionBtn');
+function closeOpinion(refocus=true){
+ const pop=opinionPop();if(!pop)return false;
+ const button=opinionSource(pop);
+ pop.remove();button.removeAttribute('aria-expanded');
+ if(refocus)focusOn(button);
+ return true
+}
+// Gauche et droite parcourent les trois avis. Haut et bas referment la bulle sans rien changer.
+function opinionKeys(el,key){
+ const pop=opinionPop();
+ if(!pop||!pop.contains(el)||key===13)return false;
+ if(key===37||key===39)focusOn(key===37?el.previousElementSibling:el.nextElementSibling);
+ else closeOpinion();
+ return true
 }
 const showFilm=f=>!!f&&(!user.hideSeen||f.serial||!user.seen[f.id]||!!user.resume[f.id]);
 // Gardé jusqu’au prochain enregistrement du profil. Ne pas modifier ce tableau.
@@ -1136,6 +1172,8 @@ function searchResults(){
 const railOffsets=()=>new Map($$('.rail').map(r=>[r.getAttribute('aria-label'),r.scrollLeft]));
 function positionOf(el){
  if(!el||!el.dataset.a)return {};
+ // La page redessinée n'a plus la bulle : revenir au bouton qui l'ouvre.
+ const pop=el.closest('.opinionPop');if(pop)el=opinionSource(pop);
  const row=el.closest('.rail,.grid');
  return {action:el.dataset.a,rail:row&&row.getAttribute('aria-label'),grid:!!el.closest('.grid'),
   index:row?Array.prototype.indexOf.call(row.children,el):-1}
@@ -1377,6 +1415,7 @@ function openGenres(expanded){
  focusOn(expanded?options.querySelector('.on'):picker)
 }
 function back(){
+ if(closeOpinion())return;
  if(mode==='profiles'&&!user)return;
  if(mode==='tmdb'&&tmdbFrom){settings();return}
  if(mode==='settings'){profiles();focusOn($('#overlay [data-a="settings"]'));return}
@@ -1396,6 +1435,11 @@ function back(){
  if(window.tizen){modal('exit','<h1>Quitter Poloflix ?</h1><div data-row class="actions">'+btn('close','Annuler')+btn('exit','Quitter')+'</div>')}
 }
 document.addEventListener('click',e=>{
+ // Un clic à côté de la bulle la referme.
+ if(opinionPop()&&!e.target.closest('.opinionPop')){
+  const other=e.target.closest('button');closeOpinion();
+  if(!other||other.classList.contains('opinionBtn'))return
+ }
  if(e.target===overlay){back();return}
  const b=e.target.closest('button');if(!b||!b.dataset.a)return;
  const [a,k]=b.dataset.a.split('-'),i=Number(k);
@@ -1415,7 +1459,9 @@ document.addEventListener('click',e=>{
  case 'show':openSeries(by(i),b);break;
  case 'returnshows':leaveSeries();break;
  case 'serieslist':toggleSeries('list',b.dataset.a,k?by(i).serial:show);break;
- case 'serieslike':case 'serieslove':case 'seriesdislike':rateSeries(a.slice(6),a);break;
+ case 'serieslike':case 'serieslove':case 'seriesdislike':rateSeries(a.slice(6));break;
+ case 'opinion':openOpinion(b,[active.id]);break;
+ case 'seriesopinion':openOpinion(b,shownEpisodes().map(x=>x.id));break;
  case 'showepisodes':focusEpisode();break;
  case 'season':selectSeason(i,true);break;
  case 'episode':play(by(i));break;
@@ -1448,7 +1494,7 @@ document.addEventListener('click',e=>{
  case 'tmdbforget':forgetTmdbKey();break;
  case 'save':savePreferences();break;
  case 'user':if(state.users[i]){state.who=i;user=state.users[i];active=null;save();closeBox();navigate('home')}break;
- case 'like':case 'love':case 'dislike':rate([active.id],active.id,a);save();render();details(active,'[data-a="'+a+'"]');notify(opinionNote());break;
+ case 'like':case 'love':case 'dislike':rate([active.id],active.id,a);save();render();details(active,'[data-a="opinion"]');notify(opinionNote());break;
  case 'hide':{
   const place=positionOf(last);
   if(!user.hide.includes(active.id))user.hide.push(active.id);
@@ -1492,6 +1538,7 @@ document.addEventListener('keydown',e=>{
  if(k===13&&field){e.preventDefault();focusOn(mode==='tmdb'?$('[data-a="tmdbsave"]'):mode?$('#overlay .chip'):$('.grid button')||$('[data-a="resetsearch"]'));return}
  if((k<37||k>40)&&k!==9&&k!==13)return;
  document.body.classList.add('keys');
+ if(opinionKeys(el,k)){e.preventDefault();return}
  if(mode==='hidden'){
   const controls=$$('.manageHead button,.manageRows > *'),j=controls.indexOf(el);
   if(k===13)return;

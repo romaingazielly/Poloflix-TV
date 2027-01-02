@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.35
+# Poloflix TV 0.9.38
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
@@ -154,7 +154,7 @@ La fiche d’un film indique aussi son format : définition (4K, 1080p, 720p), H
 
 ## Corriger une fiche
 
-Si un film a reçu la fiche d’un autre, ou une affiche qui ne te plaît pas, descends sous le bouton de lecture et choisis « Corriger la fiche ». Une clé TMDB est nécessaire.
+Si un film a reçu la fiche d’un autre, ou une affiche qui ne te plaît pas, descends tout en bas de la fiche, sous « À propos », et choisis « Corriger la fiche ». Une clé TMDB est nécessaire.
 
 - La recherche part du titre lu dans le nom du fichier. Corrige-le au besoin, ajoute l’année, puis choisis le bon film : titre, résumé, genres, note, équipe et affiche sont remplacés.
 - « Changer l’affiche » propose jusqu’à 12 affiches de TMDB, les françaises d’abord.
@@ -240,13 +240,15 @@ Retour ou « Arrêter » ferme la proposition. Pendant les 40 dernières seconde
 
 L’accueil propose des titres que le profil n’a ni vus, ni commencés, ni aimés, ni mis dans sa liste. Le classement tient compte, par ordre d’importance, des mentions « J’adore », des mentions « J’aime », des titres vus ou commencés, puis de « Ma liste ». Les genres préférés et la note de la fiche s’y ajoutent. Un visionnage récent compte plus qu’un ancien. Un film masqué compte comme déjà vu : il n’est plus proposé et pèse comme un titre vu ailleurs, sans faire reculer les titres proches. La sélection mélange les genres et change un peu chaque jour.
 
-Sur la fiche d’un film, d’un épisode ou d’une série, trois boutons ronds donnent ton avis :
+Sur la fiche d’un film, d’un épisode ou d’une série, le bouton rond au pouce ouvre une bulle avec trois choix, comme chez Netflix. De gauche à droite :
 
+- **Pouce vers le bas, « Pas pour moi »** : le titre n’est plus conseillé (sélection, titres à la une, rayons « Parce que… ») et les titres proches reculent, moins fort qu’un « J’aime » ne les fait monter. Il reste dans les pages Films et Séries et dans la recherche ; pour le retirer du catalogue, masque-le avec l’œil.
 - **Pouce, « J’aime »** : les titres proches remontent dans la sélection.
 - **Double pouce, « J’adore »** : même effet, plus marqué. Le titre figure aussi dans « J’aime » de « Ma liste », et son rayon s’appelle « Parce que tu adores… ».
-- **Pouce vers le bas, « Pas pour moi »** : le titre n’est plus conseillé (sélection, titres à la une, rayons « Parce que… ») et les titres proches reculent, moins fort qu’un « J’aime » ne les fait monter. Il reste dans les pages Films et Séries et dans la recherche ; pour le retirer du catalogue, masque-le avec l’œil.
 
-Un titre porte un seul avis. OK sur un autre bouton le remplace, OK sur le bouton allumé le retire. Les avis sont propres au profil et restent dans la TV.
+Gauche et droite passent d’un choix à l’autre, OK valide et referme la bulle, Retour la referme sans rien changer. Le bouton de la fiche prend ensuite le dessin de l’avis donné.
+
+Un titre porte un seul avis. Pour le remplacer, rouvre la bulle et choisis-en un autre ; OK sur l’avis déjà donné le retire. Les avis sont propres au profil et restent dans la TV.
 
 La sélection compare les genres du profil à leur part habituelle. Regarder beaucoup de drames ne dit rien, il y en a partout ; regarder bien plus de films de guerre ou de westerns que la moyenne les fait monter, et un genre que le profil ne regarde presque jamais fait reculer un titre. Les réalisateurs et les premiers rôles souvent regardés ou aimés ajoutent un plus.
 

@@ -80,18 +80,18 @@ function details(f,sel){
  // Une nouveauté n'est pas sur la Freebox : ses plateformes ou la lecture grisée, ni liste, ni J'aime, ni masquage.
  // Une nouveauté présente sur la Freebox garde sa lecture, suivie de ses plateformes.
  const controls=f.remote?absentControls(f):
-  btn('play',icon('play')+playText,'btn primary')+offerButtons(f)+listbtn(f)+opinionButtons([f.id])+btn('hide',icon('hide'),'btn round','Masquer ce titre');
- const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Disponible sur',offerNames(f)&&offerNames(f)+' (source : JustWatch)'],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Image',techOf(f).video],['Son',techOf(f).audio],...scoreRows(f)].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
+  btn('play',icon('play')+playText,'btn primary')+offerButtons(f)+listbtn(f)+opinionButton([f.id])+btn('hide',icon('hide'),'btn round','Masquer ce titre');
+ const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Disponible sur',offerNames(f)&&offerNames(f)+' (source : JustWatch)'],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Image',techOf(f).video],['Son',techOf(f).audio]].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
  const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?(sagaOf(f)?'Film · Saga '+sagaOf(f).name:'Film · Nouveauté'):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
  '<div class="filmScores'+(scoresAwaited(f)?' wait':'')+'">'+scoreBadges(f)+'</div>'+
  '<p class="plot">'+esc(story.top)+'</p>'+
  '<div class="actions" data-row>'+controls+'</div>'+
- fullTools(f)+'</div></div>';
+ filmTools(f)+'</div></div>';
  const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+posterAttr(f,pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs">'+
  '<div class="specCols"><div class="specRows">'+facts()+'</div>'+
- aboutBlock(story.full)+'</div></div></div></div>';
+ aboutBlock(story.full)+'</div></div></div>'+fixRow(f)+'</div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
  openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||(f.remote?'.actions button':'[data-a="play"]'));
  const redraw=()=>{$('.filmMeta').innerHTML=tags();$('.filmScores').innerHTML=scoreBadges(f);$('.specRows').innerHTML=facts()};
@@ -147,9 +147,16 @@ function filmKeys(el,key){
   if(down||key===39)focusOn(play);
   return true
  }
- const tools=panel.querySelector('.watchTools button'),person=panel.querySelector('.team .personTile');
+ const tools=panel.querySelector('.watchTools button'),person=panel.querySelector('.team .personTile'),fix=panel.querySelector('.fixRow button');
+ // Tout en bas, sous « À propos » : la correction de la fiche.
+ if(el.closest('.fixRow')){
+  if(up)focusOn(panel.querySelector('.extra'));
+  return true
+ }
  if(el.classList.contains('extra')){
   const step=Math.round(innerHeight*.55);
+  // Un long résumé défile d'abord jusqu'au bout.
+  if(down&&fix&&fix.getBoundingClientRect().bottom<=innerHeight){focusOn(fix);return true}
   if(up&&el.getBoundingClientRect().top>=$('.filmBack').getBoundingClientRect().bottom)focusOn(person||tools||play);
   else if(up||down)panel.scrollTop+=up?-step:step;
   return true
