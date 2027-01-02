@@ -897,7 +897,8 @@ function hero(){
  if(!news.length)slide%=a.length;
  const f=heroNow=news.length?news.find(x=>x.id===heroPick)||news[0]:a[slide];
  const items=f.serial?seriesItems(f.serial):[f],sheet=f.serial?seriesSheet(items):f;
- const wide=(items.find(x=>x.backdrop)||{}).backdrop,picture=wide||(items.find(x=>x.art)||{}).art;
+ const wide=news.length?releaseBackdrop(f):(items.find(x=>x.backdrop)||{}).backdrop;
+ const picture=wide||(news.length?releaseArt(f):(items.find(x=>x.art)||{}).art);
  let actions;
  if(f.remote){
   // Une sortie absente de la Freebox : ses plateformes, sinon la mention seule.
@@ -1188,7 +1189,8 @@ function focusOn(el){if(!el)return;if(el.closest('.epBrowser'))browseEpisodes(tr
  const row=heroRail();
  if(row&&row.contains(el)){
   window.scrollTo(0,Math.max(0,Math.ceil(scrollY+row.parentNode.getBoundingClientRect().bottom-innerHeight+8)));
-  if(rec.right>innerWidth-5||rec.left<5)el.scrollIntoView({block:'nearest',inline:'center'});
+  // Ne faire défiler que le rayon. scrollIntoView peut aussi déplacer la page sur la TV.
+  if(rec.right>innerWidth-5||rec.left<5)row.scrollLeft+=(rec.left+rec.right-innerWidth)/2;
   return
  }
  const outside=rec.top<topbar.offsetHeight+6||rec.bottom>innerHeight-8;
@@ -1198,6 +1200,7 @@ function openView(kind,markup,selector){
  stopProbe();
  if(!mode)last=document.activeElement;
  mode=kind;overlay.hidden=false;
+ if(kind!=='detail'&&typeof leaveDetailTrailer==='function')leaveDetailTrailer();
  document.body.classList.add('lock');
  document.body.classList.toggle('readingFilm',kind==='detail'||kind==='saga');
  overlay.innerHTML=markup;
@@ -1211,6 +1214,7 @@ function closeBox(){
  if(mode==='video'&&window.lecteur)window.lecteur.stop();
  const fromFilm=mode==='detail';
  overlay.hidden=true;overlay.innerHTML='';document.body.classList.remove('lock','readingFilm');mode='';
+ if(fromFilm)leaveDetailTrailer();
  sagaShown=0;sagaBack=null;filmSaga=0;
  if(stale&&user&&page!=='search')refreshPage();
  if(news)announce(news);
@@ -1311,6 +1315,7 @@ function savePreferences(){
  save();closeBox();navigate('home')
 }
 function startHome(){
+ loadReleases();
  render(true);
  if(user)focusOn(heroSpot()||$('.poster')||$('.nav.active'))
 }
@@ -1327,6 +1332,7 @@ function connectionChanged(){
    if(filmSaga)returnToSaga();else closeBox()
   }
  }else{
+  loadReleases();
   previewLoads.clear();teamLoads.clear();introLoads.clear();
   if(mode==='detail')loadTeam(active);
   if(show&&mode!=='video'&&shownEpisodes().length)loadTeam(seriesSheet(shownEpisodes()))

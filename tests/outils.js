@@ -110,4 +110,12 @@ async function imageChargee(locator){
   return img.dataset.art
  })
 }
-module.exports={demarrer,video,episode,doc,etat,profil,idTV,grandCatalogue,racine,box,imageChargee};
+async function attendreImagesWeb(page,n){
+ for(let i=0;i<200;i++){
+  const count=await page.evaluate(async()=>((await PoloRecord('imagesWeb'))||[]).length);
+  if(count>=n)return;
+  await page.waitForTimeout(40)
+ }
+ throw Error('Les '+n+' images Web ne sont pas arrivées dans le cache')
+}
+module.exports={demarrer,video,episode,doc,etat,profil,idTV,grandCatalogue,racine,box,imageChargee,attendreImagesWeb};

@@ -2,7 +2,6 @@
 const localBox=true,ecriture=[],composition=[],roles=[];
 const splitNames=s=>String(s||'').split(/,\s*| et /).map(x=>x.trim()).filter(Boolean);
 function filmPic(f){return f.art||''}
-function landscape(f){return f.backdrop||''}
 // Une même personne peut réaliser et écrire : une seule vignette porte ses deux métiers.
 function addMember(members,name,role,category,photo){
  if(!name)return;
@@ -69,7 +68,7 @@ let loadFilmExtras;
 function details(f,sel){
  if(f.remote&&!internet.online)return;
  active=f;
- const r=user.resume[f.id],pic=filmPic(f),wide=landscape(f),team=credits(f);
+ const r=user.resume[f.id],pic=releaseArt(f),wide=releaseBackdrop(f),team=credits(f);
  const picture=wide||pic;
  const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" '+posterAttr(f,picture)+'></div>':'';
  const resume=r?'Reprendre à '+resumeTime(r):'';

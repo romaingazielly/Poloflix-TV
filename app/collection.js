@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.31';
+ window.POLO_VERSION='0.9.32';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -66,8 +66,8 @@
  }
  // Service 0.9.4 ou 0.9.3, ou 0.9.1 s’ils ne démarrent pas.
  let servicePort=18550;
- async function request(url,format,body){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ async function request(url,format,body,timeout=30000){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
   try{
    const r=await fetch(serviceAddress(servicePort)+'/'+url,{method:'POST',body,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
    if(!r.ok)throw Error((await r.json()).erreur);
@@ -129,15 +129,46 @@
    }
   }).catch(e=>{if(e&&e.name==='QuotaExceededError')cacheFull=true})
  }
- // Les données des images restent dans la TV. Lecture par petites séries près de l'écran.
+ // Les images du catalogue sont lues près de l'écran. Pour les nouveautés, les affiches et
+ // les fonds partagent aussi leur téléchargement et leur URL locale entre l'accueil et la fiche.
  function setupPictures(){
   const ready=new Map(),pending=new Map();
-  const downloads=new Map(),direct=new Set();
+  const downloads=new Map(),direct=new Set(),recent=new Map();
+  let batch=null,retained=0;
+  function forgetPicture(item){
+   if(item.src)URL.revokeObjectURL(item.src);
+   if(item.blob)retained-=item.blob.size;
+   item.src=item.blob=null
+  }
   let scheduled=false;
-  async function webPicture(url){
+  async function diskPicture({batch:group,name}){
+   const disk=await group.disk;
+   if(disk){
+    if(disk.unreachable||!disk.names.has(name))return;
+    try{return await disk.read(name)}catch(e){
+     if(e.name==='AbortError'||e.name==='TypeError')disk.unreachable=true;
+     else disk.names.delete(name)
+    }
+   }else if(group.saved&&group.saved.has(name)&&internet.online){
+    // La TV a pu évincer cette image après la fermeture de la session de préchargement.
+    // Relire seulement ce fichier, sans lancer un nouveau nettoyage du dossier.
+    const until=Date.now()+3000;
+    const reload=window.PoloBox(async box=>{
+     if(group!==batch||Date.now()>=until)return;
+     const files=await box.pictures([name],false);
+     if(files.names.has(name))return files.read(name)
+    },true);
+    return Promise.race([reload,delay(3000)]).catch(()=>null)
+   }
+  }
+  async function webPicture(url,item){
    const key='imageWeb:'+url;
    const copy=await record(key).catch(()=>null);
    if(copy instanceof Blob&&copy.size)return copy;
+   if(item){
+    const blob=await diskPicture(item);
+    if(blob){cachePicture(key,blob);return blob}
+   }
    if(!internet.online||direct.has(url))return null;
    try{
     const blob=await internet.get(url,true);
@@ -150,16 +181,93 @@
     return null
    }
   }
+  function picture(url){
+   const item=recent.get(url);
+   if(item&&item.blob)return Promise.resolve(item.blob);
+   if(!downloads.has(url))downloads.set(url,webPicture(url,item).then(blob=>{
+    const current=recent.get(url);
+    if(current&&blob&&blob.size<=3000000){
+     current.blob=blob;retained+=blob.size;
+     // Ne pas épingler tous les gros fonds en mémoire sur une TV peu équipée.
+     for(const other of recent.values()){
+      if(retained<=48*1024*1024)break;
+      if(other!==current&&other.blob&&!other.users)forgetPicture(other)
+     }
+    }
+    return blob
+   }).finally(()=>downloads.delete(url)));
+   return downloads.get(url)
+  }
+  // La Freebox ne reçoit que des noms d'images TMDB sans clé, ni profil. On amorce
+  // la première bannière et les jaquettes avant les autres fonds, par petits groupes.
+  window.PoloReleasePictures=(list,complete=false)=>{
+   if(!list.length||!internet.online||batch&&batch.list===list)return;
+   const urls=new Set([list[0].backdrop,...list.map(f=>f.art),...list.map(f=>f.backdrop)]);
+   for(const [url,item] of recent)if(!urls.has(url)){
+    forgetPicture(item);
+    recent.delete(url)
+   }
+   let start;
+   const current=batch={list,disk:new Promise(ok=>{start=ok})};
+   const images=[];
+   for(const url of urls){
+    const m=/^https:\/\/image\.tmdb\.org\/t\/p\/(w342|w1280)\/([\w-]{1,120}\.(?:jpg|png))$/.exec(url);
+    if(!m)continue;
+    const item=recent.get(url)||{name:'polo-v1-'+m[1]+'-'+m[2],url};
+    item.batch=current;recent.set(url,item);images.push(item)
+   }
+   if(!images.length)return;
+   let index=0,writing=Promise.resolve();
+   // Un seul envoi WebSocket à la fois. Une écriture refusée ne doit pas bloquer
+   // la lecture des autres images ni faire refaire leurs téléchargements.
+   function copy(disk,item,blob){
+    if(!blob||blob.size>3000000||disk.names.has(item.name))return;
+    writing=writing.then(async()=>{
+     if(current!==batch||busy||disk.failed||disk.unreachable)return;
+     try{await disk.write(item.name,blob);disk.names.add(item.name)}catch(e){if(e.message!=='format')disk.failed=true}
+    });
+    return writing
+   }
+   const early=[];
+   async function worker(){
+    while(index<images.length&&current===batch&&internet.online){
+     const item=images[index++];
+     const blob=await picture(item.url),disk=await current.disk;
+     if(disk)await copy(disk,item,blob);
+     else early.push(item)
+    }
+   }
+   const loaded=Promise.all([worker(),worker(),worker(),worker()]).catch(()=>{});
+   // Une box lente ou absente ne doit pas retarder indéfiniment le premier affichage.
+   const timeout=setTimeout(()=>start(null),1500);
+   // Laisser d'abord l'import se terminer et la synchronisation des profils prendre son tour.
+   delay(0).then(()=>window.PoloBox(async box=>{
+    if(current!==batch)return;
+    const disk=await box.pictures(images.map(i=>i.name),complete);
+    current.disk=Promise.resolve(disk);start(disk);
+    await loaded;
+    // Rattraper les images déjà arrivées si la connexion à la box a dépassé le délai.
+    for(const item of early)await copy(disk,item,item.blob);
+    current.saved=disk.names;current.disk=Promise.resolve(null)
+   },true)).catch(()=>{}).finally(()=>{clearTimeout(timeout);start(null);current.disk=Promise.resolve(null)})
+  };
+  window.addEventListener('poloflix-connexion',()=>{if(!internet.online)batch=null});
   function release(img){
+   if(img.recent){img.recent.users--;delete img.recent}
    if(!img.dataset.object)return;
    URL.revokeObjectURL(img.dataset.object);delete img.dataset.object
   }
   async function displayWeb(img,key){
-   if(!downloads.has(key))downloads.set(key,webPicture(key).finally(()=>downloads.delete(key)));
-   const blob=await downloads.get(key);
+   const blob=await picture(key);
    if(!img.isConnected||img.dataset.art!==key)return;
    if(blob){
     release(img);
+    const item=recent.get(key);
+    if(item&&item.blob){
+     if(!item.src)item.src=URL.createObjectURL(item.blob);
+     img.recent=item;item.users=(item.users||0)+1;
+     paint(img,item.src);return
+    }
     img.dataset.object=URL.createObjectURL(blob);
     paint(img,img.dataset.object)
    }else paint(img,internet.online&&direct.has(key)?key:'')
@@ -190,7 +298,11 @@
   document.addEventListener('error',e=>{
    const img=e.target;
    if(img.tagName!=='IMG'||!img.dataset.art||!img.isConnected)return;
-   if(img.dataset.object){
+   const item=recent.get(img.dataset.art);
+   if(item&&img.src===item.src){
+    forgetPicture(item);
+    cachePicture('imageWeb:'+item.url,null)
+   }else if(img.dataset.object){
     cachePicture('imageWeb:'+img.dataset.art,null);release(img)
    }
    if(img.dataset.fallback||img.closest('.nextStill')){
@@ -568,10 +680,11 @@
  }
  // Le service 0.9.3 joint le serveur multimédia directement, réutilise l’autorisation de la
  // Freebox et lit l’historique Netflix. Le 0.9.4 garde en plus les profils sur le disque.
- // Dans TizenBrew, il faut la référence du commit publié qui contient service094.js : tant
- // qu’elle est vide, le 0.9.3 est utilisé. Si aucun ne démarre, le service habituel prend le relais.
+ // Le cache utilise le service de la même révision que l'interface TizenBrew.
+ // Le partage des profils reste conditionné à sa propre référence.
  const profileRelease='';
- const services=[[18556,'0.9.4',profileRelease,'service094.js'],[18553,'0.9.3','44864474527dcb055c84b403c285d1e1d6e621e8','service093.js']];
+ const cacheRelease=revision&&revision[1]||profileRelease;
+ const services=[[18556,'0.9.4',cacheRelease,'service094.js'],[18553,'0.9.3','44864474527dcb055c84b403c285d1e1d6e621e8','service093.js']];
  async function connectBest(){
   if(window.PoloLocal){
    servicePort=18556;
@@ -598,14 +711,20 @@
  let turn=Promise.resolve();
  function inTurn(job){const result=turn.then(job);turn=result.catch(()=>{});return result}
  // Ouvre la Freebox avec l’autorisation gardée, sans jamais faire apparaître de demande sur le boîtier.
- window.PoloBox=job=>inTurn(async()=>{
-  if(busy||!access||!valid(autoIP())||!window.PoloLocal&&!profileRelease)return;
+ window.PoloBox=(job,pictures=false)=>inTurn(async()=>{
+  if(busy||!access||!valid(autoIP())||!window.PoloLocal&&!(pictures?cacheRelease:profileRelease))return;
   await connectBest();
   if(servicePort!==18556||busy)return;
   try{
    await json('jeton/'+encodeURIComponent(access));
    await json('reprendre/'+autoIP());
-   await job({read:()=>json('profils'),write:doc=>json('profils/ecrire',JSON.stringify(doc))})
+   return await job({read:()=>json('profils'),write:doc=>json('profils/ecrire',JSON.stringify(doc)),
+    pictures:async(names,complete)=>({
+     names:new Set((await json('nouveautes',JSON.stringify({names,complete}))).names),
+     read:name=>request('nouveautes/lire/'+name,'image',null,3000),
+     // Un type vide évite une requête CORS préalable. Le service vérifie le contenu.
+     write:(name,blob)=>json('nouveautes/ecrire/'+name,blob.slice(0,blob.size,''))
+    })})
   }finally{await json('quitter').catch(()=>{})}
  });
  async function fromDisk(){
@@ -788,7 +907,6 @@
  let silent=null,stopSilent=false,silentError='';
  async function searchNew(){
   try{
-   await delay(1500);
    if(busy||stopSilent)return;
    activity(true);
    await connectBest();
@@ -860,7 +978,7 @@
     await launch(check(last));
     const msg=await record('message');if(msg){notify(msg);await record('message','')}
     // Les profils d’abord : les reprises d’une autre TV arrivent avant le choix du film.
-    silent=window.PoloPartage.sync().then(()=>inTurn(searchNew));
+    silent=window.PoloPartage.sync().then(()=>delay(1500)).then(()=>inTurn(searchNew));
     silent.then(()=>completeSheets());
     // Le service de lecture démarre ensuite, avant la première vidéo.
     silent.then(()=>{if(window.lecteur)window.lecteur.prepare()})
