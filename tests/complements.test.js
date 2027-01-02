@@ -42,7 +42,7 @@ cas('notes de la presse sans clé : le bon film par son titre et son année, gar
  assert.deepEqual(await page.$$eval('.filmScores .scoreBy',list=>list.map(x=>[x.textContent,x.querySelectorAll('svg').length])),[['7,5',1],['87 %',1],['74',1]]);
  assert.equal(await page.evaluate(()=>document.querySelector('.filmScores').nextElementSibling.className),'plot');
  const lignes=await page.$$eval('.specRows p',list=>list.map(x=>x.textContent.trim()));
- assert.ok(lignes.includes('Rotten Tomatoes 87 %')&&lignes.includes('Metacritic 74 / 100')&&lignes.includes('Note IMDb 7,5 / 10'),lignes.join(' | '));
+ assert.ok(lignes.length&&!lignes.some(x=>/IMDb|Rotten|Metacritic/.test(x)),'les notes ne sont qu’en haut : '+lignes.join(' | '));
  assert.equal(await focus(page),'play','la sélection ne bouge pas');
  assert.equal(sansCle.length,1);
  assert.match(sansCle[0],/inlabel:\\"Le Titre\\"/);
@@ -276,7 +276,8 @@ cas('corriger la fiche : le bon film, une autre affiche, puis la fiche d’origi
  assert.match(await page.innerText('.filmMeta'),/1999/);
  assert.equal(await page.innerText('.plot'),'Le bon résumé.');
  assert.equal(await page.locator('.personTile[data-who="Jean Réal"]').count(),1);
- assert.equal(await focus(page),'fix');
+ // La fiche corrigée se montre par le haut.
+ assert.equal(await focus(page),'play');
  // La grille et un redémarrage gardent la correction.
  await page.keyboard.press('Escape');
  await page.waitForSelector('.grid .poster[aria-label="Le Bon Film"]');
@@ -309,6 +310,25 @@ cas('corriger la fiche : le bon film, une autre affiche, puis la fiche d’origi
  assert.equal(await titre(),'Le Titre');
  // TMDB n'a reçu que des titres et des numéros de film.
  assert.ok(!appelsFix.some(x=>/Ana|192\.168|\.mkv/.test(x)))
+});
+
+cas('corriger la fiche : tout en bas, sous « À propos », à la télécommande',{},async page=>{
+ await ouvrir(page);
+ assert.equal(await page.locator('.filmHead [data-a="fix"]').count(),0);
+ assert.equal(await page.evaluate(()=>document.querySelector('.filmBody').lastElementChild.className),'fixRow');
+ // Un résumé plus haut que l'écran défile en entier avant que la sélection n'arrive au bouton.
+ await page.evaluate(()=>{document.querySelector('.specRows').style.height='1800px'});
+ const visible=()=>page.evaluate(()=>{const r=document.querySelector('.fixRow button').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight});
+ let appuis=0;
+ while(await focus(page)!=='fix'&&appuis<12){await page.keyboard.press('ArrowDown');appuis++}
+ assert.ok(appuis>3&&appuis<12,'appuis : '+appuis);
+ assert.ok(await visible());
+ // Rien sous le bouton. Haut revient à « À propos », puis au reste de la fiche.
+ await page.keyboard.press('ArrowDown');assert.equal(await focus(page),'fix');
+ await page.keyboard.press('ArrowUp');
+ assert.ok(await page.evaluate(()=>document.activeElement.classList.contains('extra')));
+ for(let i=0;i<8&&await focus(page)!=='play';i++)await page.keyboard.press('ArrowUp');
+ assert.equal(await focus(page),'play')
 });
 
 cas('corriger la fiche sans clé TMDB : le panneau l’explique',{},async page=>{
