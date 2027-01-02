@@ -48,7 +48,7 @@ cas('film déjà importé sans fiche : jaquette, résumé, genres et équipe, ga
  assert.equal(await imageChargee(page.locator('.grid [data-a="open-'+idTV(inception)+'"] img[src]')),f.art);
  assert.equal(await page.locator('.chip',{hasText:'Science-fiction'}).count(),1,'le nouveau genre devient un filtre');
  await page.click('.grid [data-a="open-'+idTV(inception)+'"]');
- assert.match(await page.innerText('.specs'),/Note TMDB\s+7,8/);
+ assert.doesNotMatch(await page.innerText('.filmPanel'),/Note TMDB|7,8/,'la note de TMDB n’est pas affichée');
  assert.ok(appels.every(a=>!/1080|bluray|192\.168/i.test(a)),'seul le titre est envoyé');
  await page.keyboard.press('Escape');
  // Au lancement suivant, la fiche est là avant toute demande.

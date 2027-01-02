@@ -285,7 +285,7 @@ async function fillRelease(f){
  if(!tmdbKey())throw Error('clé absente');
  const x=await askTMDB('movie/'+Number(f.tmdb)+'?append_to_response=credits,watch/providers'),{cast=[],crew=[]}=x.credits||{};
  const person=(p,category,role)=>({name:String(p.name||''),names:[p.name,p.original_name].filter(Boolean),category,role:role||makerRoles[category],tmdb:Number(p.id),photo:tmdbImage('w185',p.profile_path)});
- f.min=Number(x.runtime)||0;
+ f.min=Number(x.runtime)||0;f.imdb=x.imdb_id||'';
  f.country=(x.production_countries||[]).map(c=>countryName(c.iso_3166_1)).filter(Boolean).join(', ');
  f.language=x.original_language?languageName(x.original_language):'';
  if(!f.story)f.story=String(x.overview||'').trim();
@@ -346,6 +346,8 @@ async function watchLinks(f){
  return links
 }
 function loadLinks(f){
+ // Le service qui ouvre les applis démarre en même temps : OK n'attend pas.
+ if(window.poloApps&&filmOffers(f).length)window.poloApps.prepare().catch(()=>{});
  if(f.links||!filmOffers(f).length)return Promise.resolve();
  if(!linkLoads.has(f.tmdb))linkLoads.set(f.tmdb,watchLinks(f).then(links=>{f.links=links}).catch(()=>{}).then(()=>{linkLoads.delete(f.tmdb)}));
  return linkLoads.get(f.tmdb)
@@ -370,7 +372,9 @@ const tvLaunch=(id,payload)=>new Promise((ok,fail)=>{
  }catch(e){fail(e)}
 });
 // Ouvre l'appli de la plateforme sur la TV : à la page du film si son identifiant est connu, sinon à son accueil.
-// Sur un ordinateur, la page du film s'ouvre dans un nouvel onglet.
+// Poloflix Local lance l'appli lui-même. Dans TizenBrew, la page n'a pas accès à la TV : le service applis01.js
+// la lance à sa place, et le site de la plateforme ne s'ouvre jamais dans Poloflix.
+// Sur un ordinateur seulement, la page du film s'ouvre dans un nouvel onglet.
 async function openOffer(f,o){
  const platform=o&&platformOf(o.key);
  if(!platform||!internet.online||opening)return;
@@ -378,9 +382,12 @@ async function openOffer(f,o){
  try{await launchOffer(f,o,platform)}finally{opening=false}
 }
 async function launchOffer(f,o,platform){
- const onTV=!!(window.tizen&&tizen.application),links=Promise.race([loadLinks(f),new Promise(ok=>setTimeout(ok,2500))]);
+ const direct=!!(window.tizen&&tizen.application),onTV=direct||!!window.poloApps,links=Promise.race([loadLinks(f),new Promise(ok=>setTimeout(ok,2500))]);
  if(onTV)notify('Ouverture de '+o.name+'…');
- const [list]=await Promise.all([onTV?installedApps():[],links]);
+ let unreachable=false;
+ const installed=direct?installedApps().then(list=>list.filter(a=>a&&a.id&&platform.app.test(a.name||'')).map(a=>a.id)):
+  onTV?window.poloApps.ask('/applis/'+platform.key).then(x=>x.ids,e=>{unreachable=!e.reason;return []}):[];
+ const [found]=await Promise.all([installed,links]);
  if(!internet.online)return;
  const code=(f.links||{})[platform.key];
  if(!onTV){
@@ -388,27 +395,30 @@ async function launchOffer(f,o,platform){
   else notify(o.name+' s’ouvre depuis la TV');
   return
  }
- const found=list.filter(a=>a&&a.id&&platform.app.test(a.name||'')).map(a=>a.id);
+ if(unreachable){notify('Le service qui ouvre '+o.name+' ne répond pas. Réessaie dans un instant.',6000);return}
  // La TV peut annoncer une ouverture qui n'a pas lieu, ou ne rien répondre. Seul compte le départ de Poloflix
  // de l'écran : sans lui, l'essai suivant prend le relais. Au retour sur Poloflix, rien n'est relancé.
  let gone=false,leave;
  const left=new Promise(ok=>{leave=ok}),watch=e=>{if(e.type==='blur'||document.hidden){gone=true;leave()}};
  document.addEventListener('visibilitychange',watch);window.addEventListener('blur',watch);
  let refused=false,silent=false;
- const attempt=async(id,payload)=>{
+ const launch=(id,how)=>!direct?window.poloApps.ask('/'+how+'/'+platform.key+'/'+id+(how==='fiche'?'/'+code:'')):tvLaunch(id,how==='fiche'&&platform.tv(code));
+ const attempt=async(id,how)=>{
   try{
    // Un refus passe aussitôt à la suite. Une réponse positive ou absente attend le départ.
-   await Promise.race([left,tvLaunch(id,payload).then(()=>left),new Promise(ok=>setTimeout(ok,launchWait))]);
+   await Promise.race([left,launch(id,how).then(()=>left),new Promise(ok=>setTimeout(ok,launchWait))]);
    if(!gone)silent=true
-  }catch(e){refused=refused||/Security/i.test(e&&e.name||'')}
+  }catch(e){refused=refused||/Security/i.test(e&&e.name||'')||!!e&&e.reason==='refus'}
   return gone||!internet.online
  };
  try{
   for(const id of new Set(found.concat(platform.apps))){
    if(!internet.online)return;
-   if(code&&platform.tv&&await attempt(id,platform.tv(code)))return;
-   if(await attempt(id))return
+   if(code&&platform.tv&&await attempt(id,'fiche'))return;
+   if(await attempt(id,'accueil'))return
   }
+  // Dernier recours : l'interface réseau de la TV, qui ne connaît que les numéros du magasin Samsung.
+  if(!direct)for(const id of platform.apps.filter(id=>/^\d+$/.test(id)))if(await attempt(id,'reseau'))return
  }finally{document.removeEventListener('visibilitychange',watch);window.removeEventListener('blur',watch)}
  notify(refused?(window.PoloLocal?'La TV':'TizenBrew')+' ne permet pas d’ouvrir '+o.name:
   silent?'La TV n’a pas ouvert '+o.name+'. Ouvre-la depuis l’accueil de la TV.':o.name+' n’est pas installée sur cette TV',6000)

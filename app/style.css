@@ -379,7 +379,6 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 #toast{font-size:1.1rem;max-width:80vw}
 .sheetsNote{margin:1.4rem 0}
 .entry .pickBtn{gap:.4rem}.entry .pickBtn svg{width:1.05em;height:1.05em}
-.epAbout .scoreLine{color:#f2f2f4;font-weight:600}.epAbout .scoreLine span{color:#b9bac4;font-weight:400}
 .epAbsent .epPlay{cursor:default}.epAbsent .epThumb{opacity:.45}.epAbsent .epName strong{color:#a9aab5}
 .epAway{color:#d7b98a}.seasonChoice.absentSeason{color:#8f909c}
 .fixBox{width:min(46rem,100%)}.fixBox.fixWide{width:min(66rem,100%)}.fixFile{overflow-wrap:anywhere}

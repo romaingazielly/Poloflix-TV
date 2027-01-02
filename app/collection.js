@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.32';
+ window.POLO_VERSION='0.9.33';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -657,6 +657,34 @@
   })().finally(()=>{startingMKV=null});
   return startingMKV
  };
+ // L’ouverture de Netflix et de Canal+ passe par un service : TizenBrew affiche Poloflix comme une page web,
+ // sans accès aux commandes de la TV. Absent sur un ordinateur, et dans Poloflix Local qui a cet accès.
+ let startingApps=null;
+ const appsReady=async()=>await health(18560)==='0.1';
+ function startApps(){
+  if(!startingApps)startingApps=(async()=>{
+   if(await appsReady())return;
+   if(!internet.online)throw Error('service');
+   let reason='';
+   recover(serviceRepo+'@c67b1d333dd810159e08d4cfc6f72a6f3bce06c7','applis01.js').then(result=>{reason=result});
+   for(let i=0;i<24&&internet.online;i++){
+    await delay(350);
+    if(await appsReady())return;
+    if(['origine','canal','module','echec'].includes(reason))break
+   }
+   throw Error('service')
+  })().finally(()=>{startingApps=null});
+  return startingApps
+ }
+ if(!window.PoloLocal&&location.origin===localOrigin)window.poloApps={prepare:startApps,ask:async path=>{
+  await startApps();
+  const c=new AbortController(),timer=setTimeout(()=>c.abort(),6000);
+  try{
+   const r=await fetch(serviceAddress(18560)+path,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:c.signal}),answer=await r.json();
+   if(!r.ok)throw Object.assign(Error('appli'),{reason:answer.erreur});
+   return answer
+  }finally{clearTimeout(timer)}
+ }};
  async function connect(){
   if(await health(18550)===serviceVersion)return;
   if(!internet.online)throw Error('serviceAbsent');

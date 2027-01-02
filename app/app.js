@@ -339,8 +339,9 @@ function seasonSpan(items){
  return !n.length?'Hors-série':n.length===1?'Saison '+n[0]:n[n.length-1]-n[0]===n.length-1?'Saisons '+n[0]+' à '+n[n.length-1]:countLabel(n.length,'saison')
 }
 function seriesIntro(items){
- const f=upNext(items),sheet=seriesSheet(items),team=credits(sheet),online=sheetOf(sheet),rating=Number(sheet.rating)||Number(online.rating);
- const name=seriesName(items[0]);
+ const f=upNext(items),sheet=seriesSheet(items),team=credits(sheet),online=sheetOf(sheet),name=seriesName(items[0]);
+ // Sans note IMDb, celle de TVmaze reste affichée. Celle de TMDB ne l'est pas.
+ const rating=!scoreList(sheet).some(x=>x.key==='imdb')&&online.ratingBy==='TVmaze'?Number(online.rating):0;
  const wide=(items.find(x=>x.backdrop)||online).backdrop,story=synopsisOf(sheet);
  const verb=user.resume[f.id]?'Reprendre':user.seen[f.id]?'Revoir':items.some(x=>user.seen[x.id])?'Continuer':'Voir';
  const has=field=>items.some(x=>user[field].includes(x.id));
@@ -354,9 +355,9 @@ function seriesIntro(items){
   btn('serieslist',icon(has('list')?'check':'plus'),'btn round',has('list')?'Retirer de ma liste':'Ajouter à ma liste')+
   opinionButtons(items.map(x=>x.id),'series')+'</div>'+
   seriesTools(f,items)+'</div>'+
-  '<div class="epAbout">'+'<p class="epPlot">'+esc(story||'Résumé indisponible en français.')+'</p>'+
+  '<div class="epAbout">'+scoreLine(sheet)+'<p class="epPlot">'+esc(story||'Résumé indisponible en français.')+'</p>'+
   facts.map(([k,v])=>'<p><span>'+k+' :</span> '+esc(v)+'</p>').join('')+
-  (rating>0?'<p class="score">★ '+esc(String(rating).replace('.',','))+' / 10</p>':'')+scoreLine(sheet)+'</div></div>'+
+  (rating>0?'<p class="score">★ '+esc(String(rating).replace('.',','))+' / 10</p>':'')+'</div></div>'+
   (cast?'<h2>'+(team[0].category==='cast'?'Avec':'Création et distribution')+'</h2><div class="team">'+cast+'</div>':'')+
   btn('showepisodes',countLabel(items.length,'épisode')+icon('down'),'epMore','Voir les épisodes')+'</div>'
 }
