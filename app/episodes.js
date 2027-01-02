@@ -175,11 +175,14 @@ async function fillPreviews(serial,fresh){
 function showIntro(){
  keepPerson(()=>{
   const fresh=document.createElement('div'),focused=document.activeElement.closest('.epIntro')&&document.activeElement.dataset.a,row=$('.epIntro .team'),left=row?row.scrollLeft:0;
+  // Les résumés arrivent parfois pendant le choix d'un avis : la bulle reste ouverte.
+  const choosing=!!$('.epIntro .opinionPop');
   fresh.innerHTML=seriesIntro(shownEpisodes());
   if(!$('.epCover')&&fresh.querySelector('.epCover'))$('.episodePage').prepend(fresh.querySelector('.epCover'));
   $('.epIntro').replaceWith(fresh.querySelector('.epIntro'));
   if(left&&$('.epIntro .team'))$('.epIntro .team').scrollLeft=left;
-  if(focused)focusOn($('.epIntro [data-a="'+focused+'"]')||$('.epResume'));
+  if(choosing)openOpinion($('.epIntro .opinionBtn'),shownEpisodes().map(x=>x.id),focused);
+  else if(focused)focusOn($('.epIntro [data-a="'+focused+'"]')||$('.epResume'));
   const note=$('.epFrench'),lost=document.activeElement===note;
   note.hidden=!needsFrenchKey();if(lost&&note.hidden)focusEpisode()
  })

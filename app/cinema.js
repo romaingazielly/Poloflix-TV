@@ -80,7 +80,7 @@ function details(f,sel){
  // Une nouveauté n'est pas sur la Freebox : ses plateformes ou la lecture grisée, ni liste, ni J'aime, ni masquage.
  // Une nouveauté présente sur la Freebox garde sa lecture, suivie de ses plateformes.
  const controls=f.remote?absentControls(f):
-  btn('play',icon('play')+playText,'btn primary')+offerButtons(f)+listbtn(f)+opinionButtons([f.id])+btn('hide',icon('hide'),'btn round','Masquer ce titre');
+  btn('play',icon('play')+playText,'btn primary')+offerButtons(f)+listbtn(f)+opinionButton([f.id])+btn('hide',icon('hide'),'btn round','Masquer ce titre');
  const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Disponible sur',offerNames(f)&&offerNames(f)+' (source : JustWatch)'],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Image',techOf(f).video],['Son',techOf(f).audio],...scoreRows(f)].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
  const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?(sagaOf(f)?'Film · Saga '+sagaOf(f).name:'Film · Nouveauté'):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
