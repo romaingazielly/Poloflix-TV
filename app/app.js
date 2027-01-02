@@ -1328,10 +1328,10 @@ function connectionChanged(){
  if(!internet.online){
   releaseTry=sagaWait=0;
   followedFor=null;
-  if(mode==='trailer'&&trailerFrom!=='detail')closeBox();
-  if(mode==='fix'||mode==='fixarts'||mode==='tmdb'&&tmdbFrom==='fix'||mode==='trailer'&&!active.remote)details(active);
+  if(mode==='trailer')closeBox();
+  if(mode==='fix'||mode==='fixarts'||mode==='tmdb'&&tmdbFrom==='fix')details(active);
   if(mode==='tmdb')back();
-  if((mode==='detail'||mode==='person'||mode==='trailer')&&active.remote){
+  if((mode==='detail'||mode==='person')&&active.remote){
    if(filmSaga)returnToSaga();else closeBox()
   }
  }else{

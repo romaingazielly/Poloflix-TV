@@ -105,13 +105,13 @@ function details(f,sel){
  // Relancer aussi les demandes interrompues quand la fiche reste ouverte.
  loadFilmExtras=()=>{
   if(!f.remote&&!f.serial&&!sagaOf(f))sagaFor(f).then(saga=>{
-   if(saga&&mode==='detail'&&active===f)addSagaButton(f)
+   if(saga&&mode==='detail'&&active===f)addFilmTool(sagaButton(f))
   });
   loadScores(f).then(changed=>{
    if(mode!=='detail'||active!==f)return;
    $('.filmScores').classList.remove('wait');if(changed)redraw()
   });
-  loadTrailer(f).then(found=>{if(found&&mode==='detail'&&active===f)planBackTrailer(f)})
+  loadTrailer(f).then(found=>{if(found&&mode==='detail'&&active===f){addFilmTool(filmTrailerButton(f));planBackTrailer(f)}})
  };
  backTrailer(f);loadFilmExtras();
  // La page du film chez ses plateformes est cherchée dès l'ouverture : OK l'ouvre sans attendre.

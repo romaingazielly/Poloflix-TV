@@ -123,13 +123,13 @@ const lecteurYoutube='<body style="background:#000"><script>const recu=[],dire=s
 const ordres=page=>page.frames().find(f=>/youtube/.test(f.url())).evaluate(()=>recu.filter(x=>x!=='addEventListener'));
 const fond=page=>page.evaluate(()=>{const f=document.querySelector('.filmBg iframe');return f?f.dataset.state||'':null});
 const telecommande=(page,code)=>page.evaluate(k=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{keyCode:k,bubbles:true,cancelable:true})),code);
-cas('bande-annonce : elle démarre seule en fond de fiche, sans bouton, et rend l’image à la fin',{cle:true,avant:async page=>{
+cas('bande-annonce : elle démarre seule en fond de fiche et rend l’image à la fin',{cle:true,avant:async page=>{
  await tmdb(appelsBande,bandes)(page);await wikidata([],false)(page);
  await page.route(/^https:\/\/www\.youtube(-nocookie)?\.com\//,r=>{youtube.push(r.request().url());return r.fulfill({contentType:'text/html',body:lecteurYoutube})})
 }},async page=>{
  await ouvrir(page);
  await page.waitForSelector('.filmBg iframe',{state:'attached'});
- assert.equal(await page.locator('.filmPanel [data-a="trailer"]').count(),0,'plus de bouton « Bande-annonce »');
+ assert.equal(await page.locator('.filmPanel [data-a="trailer"]').count(),1,'un seul bouton « Bande-annonce »');
  assert.equal(await focus(page),'play','la sélection ne bouge pas');
  // La bande-annonce française passe avant l'anglaise et le teaser. Le lecteur est sans commandes.
  const src=await page.getAttribute('.filmBg iframe','src');
@@ -180,6 +180,97 @@ cas('bande-annonce : elle démarre seule en fond de fiche, sans bouton, et rend 
  // Quitter la fiche arrête tout.
  await page.keyboard.press('Escape');
  assert.equal(await page.locator('iframe').count(),0)
+});
+// Le plein écran agrandit le lecteur du fond. « chargements » compte les ouvertures du lecteur : une seconde repartirait du début.
+const sansHabillage=async page=>{
+ const r=await page.evaluate(()=>{const f=document.querySelector('.filmBg iframe,#detailTrailer iframe,#detailTrailer video'),b=f.getBoundingClientRect();
+  return {place:[b.left,b.top,b.width,b.height],vue:[0,0,innerWidth,innerHeight],visible:getComputedStyle(f).visibility,titre:getComputedStyle(document.querySelector('#filmTitle')).visibility,lecture:getComputedStyle(document.querySelector('.filmPanel [data-a="play"],.filmPanel .actions button')).visibility}});
+ assert.deepEqual(r.place,r.vue);assert.deepEqual([r.visible,r.titre,r.lecture],['visible','hidden','hidden'])
+};
+let chargements=0;
+const avecLecteur=(liste=bandes)=>async page=>{
+ chargements=0;await tmdb([],liste)(page);await wikidata([],false)(page);
+ await page.route(/^https:\/\/www\.youtube(-nocookie)?\.com\//,r=>{chargements++;return r.fulfill({contentType:'text/html',body:lecteurYoutube})})
+};
+const etatLecteur=(page,voulu)=>page.waitForFunction(v=>{const f=document.querySelector('.filmBg iframe');return f&&f.dataset.state===v},voulu);
+cas('bande-annonce en plein écran : la vidéo déjà commencée continue, sans habillage, et la fiche revient avec Retour',{cle:true,avant:avecLecteur()},async page=>{
+ await ouvrir(page);
+ await page.waitForSelector('.filmBg.playing');await page.waitForTimeout(900);
+ const avant=await ordres(page);
+ await page.evaluate(()=>{window.lecteurAvant=document.querySelector('.filmBg iframe')});
+ // À la télécommande : Bas depuis Lecture, puis OK.
+ await page.keyboard.press('ArrowDown');
+ while(await focus(page)!=='trailer')await page.keyboard.press('ArrowRight');
+ await page.keyboard.press('Enter');
+ await sansHabillage(page);
+ assert.equal(await focus(page),'trailerplay');
+ assert.equal(await page.evaluate(()=>window.lecteurAvant===document.querySelector('.filmBg iframe')),true);
+ assert.deepEqual(await ordres(page),avant,'ni pause, ni retour au début, ni coupure du son');
+ // Les commandes s'effacent, une touche les ramène sans agir sur la fiche cachée.
+ await page.waitForSelector('#trailerView.quiet',{state:'attached'});
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await page.locator('#trailerView.quiet').count(),0);
+ assert.equal(await focus(page),'trailerplay');
+ // En pause, l'image reste à l'écran, et la reprise garde le son.
+ await page.keyboard.press('Enter');
+ await etatLecteur(page,'pause');await sansHabillage(page);
+ assert.equal(await page.locator('.filmBg.playing').count(),1);
+ assert.equal(await page.innerText('#trailerView .primary'),'Lecture');
+ await telecommande(page,415);await etatLecteur(page,'play');
+ assert.deepEqual((await ordres(page)).slice(avant.length),['pauseVideo','playVideo']);
+ // Retour : la fiche, sa sélection, et la vidéo qui continue derrière.
+ await page.keyboard.press('Escape');
+ assert.equal(await page.locator('#trailerView,html.trailerFull').count(),0);
+ assert.equal(await focus(page),'trailer');
+ assert.equal(await page.evaluate(()=>mode==='detail'&&document.querySelector('.filmBg').classList.contains('playing')),true);
+ assert.deepEqual((await ordres(page)).slice(avant.length),['pauseVideo','playVideo']);
+ assert.equal(chargements,1);
+ // Quittée en pause : l'image de la fiche revient.
+ await page.click('.filmPanel [data-a="trailer"]');await telecommande(page,19);await etatLecteur(page,'pause');
+ await page.click('#trailerView [data-a="close"]');
+ assert.equal(await page.locator('.filmBg.playing').count(),0);
+ // Rouverte, elle reprend là où elle était.
+ await page.click('.filmPanel [data-a="trailer"]');
+ await etatLecteur(page,'play');await page.waitForSelector('.filmBg.playing',{state:'attached'});
+ assert.ok(!(await ordres(page)).some(x=>/^seekTo/.test(x)));
+ // La fin ramène à la fiche. Le bouton la relance ensuite.
+ await page.frames().find(f=>/youtube/.test(f.url())).evaluate(()=>dire(0));
+ await page.waitForFunction(()=>!document.querySelector('#trailerView'));
+ assert.equal(await focus(page),'trailer');
+ assert.equal(await page.locator('#toast.show').count(),0);
+ assert.equal(chargements,1);
+ await page.click('.filmPanel [data-a="trailer"]');
+ await page.waitForSelector('.filmBg.playing',{state:'attached'});await sansHabillage(page);
+ assert.equal(chargements,2);
+ await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+ assert.equal(await page.evaluate(()=>mode),'');
+ assert.equal(await page.locator('iframe').count(),0)
+});
+cas('bande-annonce en plein écran demandée avant son départ : elle se montre dès qu’elle joue, sans second lecteur',{cle:true,avant:avecLecteur()},async page=>{
+ await ouvrir(page);
+ await page.click('.filmPanel [data-a="trailer"]');
+ const debut=Date.now();
+ await page.waitForSelector('.filmBg.playing',{state:'attached'});
+ assert.ok(Date.now()-debut<3000,'sans les quatre secondes du fond');
+ await sansHabillage(page);
+ assert.equal(chargements,1);
+ // Connexion perdue : retour à la fiche, sur une commande qui existe encore.
+ await page.evaluate(()=>{dispatchEvent(new Event('offline'))});
+ assert.equal(await page.locator('#trailerView,html.trailerFull,iframe').count(),0);
+ assert.equal(await focus(page),'play')
+});
+cas('bande-annonce en plein écran illisible : retour à la fiche avec un message',{cle:true,avant:avecLecteur()},async page=>{
+ await ouvrir(page);
+ await page.waitForSelector('.filmBg iframe',{state:'attached'});await etatLecteur(page,'play');
+ await page.click('.filmPanel [data-a="trailer"]');
+ await page.frames().find(f=>/youtube/.test(f.url())).evaluate(()=>parent.postMessage(JSON.stringify({event:'onError',info:150}),'*'));
+ await page.waitForFunction(()=>!document.querySelector('#trailerView'));
+ assert.match(await page.innerText('#toast.show'),/Bande-annonce indisponible/);
+ assert.equal(await focus(page),'trailer')
+});
+cas('sans bande-annonce chez TMDB : pas de bouton',{cle:true,avant:avecLecteur([])},async page=>{
+ await ouvrir(page);await page.waitForTimeout(1200);
+ assert.equal(await page.locator('.filmPanel [data-a="trailer"]').count(),0)
 });
 // À la une de l'accueil : le film doit avoir une image pour y figurer.
 const uneFilm=Object.assign(grandCatalogue(1,0,0).videos[0],{title:'Le Titre',year:2010});
@@ -409,6 +500,14 @@ cas('bande-annonce en fichier à la une : la même vidéo continue dans la fiche
  await page.click('.hero [data-a^="open-"]');
  await page.waitForSelector('#detailTrailer.visible video');
  assert.equal(await page.evaluate(()=>window.gardee===document.querySelector('#detailTrailer video')),true);
+ // En plein écran aussi, sans coupure, puis en repassant par la fiche.
+ await page.waitForFunction(()=>!window.gardee.muted&&window.gardee.volume===1);
+ await page.evaluate(()=>{window.coupures=[];for(const nom of ['pause','emptied','volumechange'])window.gardee.addEventListener(nom,()=>window.coupures.push(nom))});
+ await page.click('.filmPanel [data-a="trailer"]');
+ await sansHabillage(page);
+ await page.keyboard.press('Escape');
+ assert.equal(await page.evaluate(()=>mode),'detail');
+ assert.deepEqual(await page.evaluate(()=>[window.gardee===document.querySelector('#detailTrailer video'),window.coupures]),[true,[]]);
  await page.keyboard.press('Escape');
  await page.waitForSelector('#heroTrailer.visible video');
  assert.deepEqual(await page.evaluate(()=>[window.gardee===document.querySelector('#heroTrailer video'),window.demandes.length]),[true,1]);
