@@ -97,12 +97,13 @@ async function tmdbTeam(f){
   const hit=(await askTMDB('search/movie?query='+encodeURIComponent(name))).results
    .filter(x=>[x.title,x.original_title].some(t=>wanted.has(norm(t||'')))&&year&&Math.abs(Number(String(x.release_date||'').slice(0,4))-year)<=1)[0];
   if(!hit)continue;
-  const {cast=[],crew=[]}=await askTMDB('movie/'+Number(hit.id)+'/credits');
+  // L'accroche du film arrive avec son équipe, en une seule demande.
+  const x=await askTMDB('movie/'+Number(hit.id)+'?append_to_response=credits'),{cast=[],crew=[]}=x.credits||{};
   const person=(p,category,role)=>({name:String(p.name||''),names:[p.name,p.original_name].filter(Boolean),category,role:role||makerRoles[category],tmdb:Number(p.id),photo:tmdbImage('w185',p.profile_path)});
-  return crew.filter(p=>p.job==='Director').map(p=>person(p,'director'))
-   .concat(crew.filter(p=>['Screenplay','Writer','Story'].includes(p.job)).map(p=>person(p,'writer')),cast.slice(0,20).map(p=>person(p,'cast',p.character)))
+  return {tagline:String(x.tagline||'').trim(),people:crew.filter(p=>p.job==='Director').map(p=>person(p,'director'))
+   .concat(crew.filter(p=>['Screenplay','Writer','Story'].includes(p.job)).map(p=>person(p,'writer')),cast.slice(0,20).map(p=>person(p,'cast',p.character)))}
  }
- return []
+ return {people:[],tagline:''}
 }
 async function loadTeam(f){
  if(f.remote)return loadRelease(f);
@@ -121,8 +122,15 @@ async function gatherTeam(f,id){
  if(saved){teams.set(id,saved);showTeam(f)}
  if(!internet.online)return;
  const age=saved?Date.now()-saved.stamp:-1;
- if(age>=0&&age<(saved.people.length&&!saved.partial?30:1)*dayMs&&(saved.tmdb||!hasKey))return;
- const people=hasKey&&!f.serial?await tmdbTeam(f).catch(()=>[]):[];
+ if(age>=0&&age<(saved.people.length&&!saved.partial?30:1)*dayMs&&(saved.tmdb||!hasKey)){
+  // Une équipe gardée par une version précédente n'a pas l'accroche : elle seule est ajoutée.
+  if(!hasKey||f.serial||saved.tagline!==undefined)return;
+  saved.tagline=(await tmdbTeam(f)).tagline;
+  showTeam(f);
+  await window.PoloRecord(key,saved).catch(()=>{});
+  return
+ }
+ const {people,tagline}=hasKey&&!f.serial?await tmdbTeam(f).catch(()=>({people:[],tagline:undefined})):{people:[],tagline:undefined};
  const answered=people.length>0;
  let unclear=[];
  // Les noms déjà identifiés avec une photo n'ont pas besoin de Wikidata.
@@ -132,7 +140,7 @@ async function gatherTeam(f,id){
   catch(e){if(!answered)throw e}
  }
  if(!internet.online)return;
- const team={stamp:Date.now(),tmdb:hasKey,people,unclear};
+ const team={stamp:Date.now(),tmdb:hasKey,people,unclear,tagline};
  // Les noms et les fiches n'attendent pas les photos.
  teams.set(id,team);showTeam(f);
  try{await commonsPhotos(people)}catch(e){team.partial=true}
@@ -166,7 +174,7 @@ function keepPerson(redraw){
 }
 function showTeam(f){
  if(f.serial&&show===f.serial&&$('.epIntro'))showIntro();
- if(mode==='detail'&&titleKey(active)===titleKey(f))keepPerson(()=>{$('.teamBlock').innerHTML=teamBlock(active)})
+ if(mode==='detail'&&titleKey(active)===titleKey(f))keepPerson(()=>{$('.teamBlock').innerHTML=teamBlock(active);showStory(active)})
 }
 function teamBlock(f){
  const team=credits(f);

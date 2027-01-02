@@ -7,7 +7,7 @@ const releaseGenres={28:'Action',12:'Aventure',16:'Animation',35:'Comédie',80:'
  27:'Horreur',10402:'Musique',9648:'Mystère',10749:'Romance',878:'Science-fiction',10770:'Téléfilm',53:'Thriller',10752:'Guerre',37:'Western'};
 const absentLabel='Pas sur la Freebox';
 const releases=new Map(),releaseLoads=new Map();
-let releaseList=[],releaseStamp=0,releaseTry=0,releaseLoad=null,releaseError=0;
+let releaseList=[],releaseStamp=0,releaseTry=0,releaseLoad=null,releaseError=0,offersBusy=false,offersTry=0;
 // Les films du rayon tel qu'il vient d'être dessiné, dans son ordre : la une de l'accueil montre l'un d'eux.
 let releaseShown=[];
 const releaseRailName='Nouveautés';
@@ -28,7 +28,7 @@ const platforms=[
   page:/^https:\/\/www\.canalplus\.com\/((?:[\w-]+\/){1,4}h\/\d+_\d+)\/?(?:[?#]|$)/,web:id=>'https://www.canalplus.com/'+id}
 ];
 const linkLoads=new Map();
-let tvApps=null;
+let tvApps=null,opening=false;
 const platformOf=key=>platforms.find(p=>p.key===key);
 // Une liste gardée par une version précédente peut contenir une location ou un achat (« kind »), chez Canal VOD
 // ou Prime Video : ces offres sont écartées sans attendre la relecture.
@@ -93,24 +93,35 @@ async function askReleases(){
  await releaseOffers(list.slice(0,20));
  return list
 }
+// checked : TMDB a répondu pour ce film. Sans réponse, ses plateformes restent à demander : ce n'est pas « aucune plateforme ».
 function releaseOffers(list){
- return Promise.all(list.map(f=>askTMDB('movie/'+f.tmdb+'/watch/providers').then(x=>{f.offers=offersOf(x)},()=>{})))
+ return Promise.all(list.map(f=>askTMDB('movie/'+f.tmdb+'/watch/providers').then(x=>{f.offers=offersOf(x);f.checked=true},e=>{if(e.status===404)f.checked=true})))
 }
-// Lire les autres offres en arrière-plan, dans le même ordre quel que soit le profil.
-async function moreReleaseOffers(list){
- if(list.length<=20)return;
- for(let i=20;i<list.length;i+=5){
-  if(list!==releaseList||!internet.online||!tmdbKey())return;
-  await releaseOffers(list.slice(i,i+5))
- }
- if(list!==releaseList||!internet.online||!tmdbKey())return;
- window.PoloRecord('nouveautes',{stamp:releaseStamp,films:list}).catch(()=>{});
+// Lire les offres manquantes en arrière-plan, dans le même ordre quel que soit le profil. Chaque étape est gardée :
+// une lecture interrompue reprend au prochain accueil. Après un échec, pas de nouvel essai avant dix minutes.
+async function moreReleaseOffers(){
+ const list=releaseList,missing=list.filter(f=>!f.checked);
+ if(offersBusy||!missing.length||Date.now()-offersTry<6e5)return;
+ offersBusy=true;
+ try{
+  for(let i=0;i<missing.length;i+=5){
+   if(list!==releaseList||!internet.online||!tmdbKey())return;
+   const part=missing.slice(i,i+5);
+   await releaseOffers(part);
+   if(list!==releaseList)return;
+   if(part.some(f=>f.checked))window.PoloRecord('nouveautes',{stamp:releaseStamp,films:list}).catch(()=>{});
+   if(part.some(f=>!f.checked))offersTry=Date.now();
+   if(!part.some(f=>f.checked))break
+  }
+ }finally{offersBusy=false}
  refreshHome()
 }
 // Relue une fois par jour. Après un échec, pas de nouvel essai avant dix minutes.
 function loadReleases(){
  const now=Date.now(),age=now-releaseStamp;
- if(!internet.online||releaseLoad||!tmdbKey()||releaseList.length&&age>=0&&age<dayMs||now-releaseTry<6e5)return;
+ if(!internet.online||releaseLoad||!tmdbKey())return;
+ if(releaseList.length&&age>=0&&age<dayMs){moreReleaseOffers();return}
+ if(now-releaseTry<6e5)return;
  releaseTry=now;releaseError=0;
  releaseLoad=askReleases().then(list=>{
   if(!internet.online)return;
@@ -123,7 +134,7 @@ function loadReleases(){
   for(const f of releaseList)releases.set(f.tmdb,f);
   releaseStamp=Date.now();
   window.PoloRecord('nouveautes',{stamp:releaseStamp,films:releaseList}).catch(()=>{});
-  moreReleaseOffers(releaseList).catch(()=>{})
+  offersTry=0;moreReleaseOffers()
  }).catch(e=>{releaseError=e.status||-1}).then(()=>{
   releaseLoad=null;
   if(internet.online)refreshHome()
@@ -142,11 +153,21 @@ function ownedRelease(x,owned){
  }
  return null
 }
+// Les logos des plateformes, en haut à gauche de la jaquette.
+function offerBadges(f){
+ const logos=filmOffers(f).filter(o=>o.logo);
+ return logos.length?'<span class="offerBadges">'+logos.map(o=>'<img src="'+esc(o.logo)+'" alt="">').join('')+'</span>':''
+}
+// Une sortie déjà sur la Freebox garde sa jaquette, avec les logos de ses plateformes.
+function ownedCard(f){
+ const names=offerNames(f);
+ return filmCard(f,offerBadges(f),f.title+(names?' · Sur '+names:''))
+}
 function releaseCard(f){
  const names=offerNames(f),where=names?'Sur '+names:absentLabel,facts=[f.year,where].filter(Boolean).join(' · ');
  return btn('new-'+f.tmdb,'<img loading="lazy" src="'+esc(f.art)+'" alt="">'+
   '<span class="caption posterInfo" style="--hue:'+f.tmdb%360+'"><small>'+esc(facts)+'</small><b>'+esc(f.title)+'</b></span>'+
-  '<span class="offerBadges">'+f.offers.filter(o=>o.logo).map(o=>'<img src="'+esc(o.logo)+'" alt="">').join('')+'</span>','poster releasePoster',f.title+' · '+where)
+  offerBadges(f),'poster releasePoster',f.title+' · '+where)
 }
 // Les choix du profil sont appliqués à la liste commune, jamais envoyés à TMDB.
 function cinemaGenre(name){
@@ -235,7 +256,7 @@ function releasesRail(){
  if(items.length&&!ranked.films.length)return noReleases(action);
  const note=ranked.personal?'Sorties cinéma pour '+user.name:'Sorties populaires en France';
  releaseShown=ranked.films;
- return rail(releaseRailName,ranked.films,f=>f.remote?releaseCard(f):poster(f),
+ return rail(releaseRailName,ranked.films,f=>f.remote?releaseCard(f):ownedCard(f),
   note+(refused?' · Clé refusée':''),action)
 }
 function languageName(code){
@@ -254,9 +275,9 @@ async function fillRelease(f){
  f.country=(x.production_countries||[]).map(c=>countryName(c.iso_3166_1)).filter(Boolean).join(', ');
  f.language=x.original_language?languageName(x.original_language):'';
  if(!f.story)f.story=String(x.overview||'').trim();
- if(x['watch/providers'])f.offers=offersOf(x['watch/providers']);
+ if(x['watch/providers']){f.offers=offersOf(x['watch/providers']);f.checked=true}
  loadLinks(f);
- teams.set(titleKey(f),{stamp:Date.now(),tmdb:true,unclear:[],people:crew.filter(p=>p.job==='Director').map(p=>person(p,'director'))
+ teams.set(titleKey(f),{stamp:Date.now(),tmdb:true,unclear:[],tagline:String(x.tagline||'').trim(),people:crew.filter(p=>p.job==='Director').map(p=>person(p,'director'))
   .concat(crew.filter(p=>['Screenplay','Writer','Story'].includes(p.job)).map(p=>person(p,'writer')),cast.slice(0,20).map(p=>person(p,'cast',p.character)))
   .filter(p=>p.name)});
  showTeam(f)
@@ -315,11 +336,17 @@ function loadLinks(f){
  if(!linkLoads.has(f.tmdb))linkLoads.set(f.tmdb,watchLinks(f).then(links=>{f.links=links}).catch(()=>{}).then(()=>{linkLoads.delete(f.tmdb)}));
  return linkLoads.get(f.tmdb)
 }
-// Les applis installées sur la TV, lues une fois.
-function installedApps(){
- if(!tvApps)tvApps=new Promise(ok=>{try{tizen.application.getAppsInfo(list=>ok(Array.from(list||[])),()=>ok([]))}catch(e){ok([])}});
+// Les applis installées sur la TV, lues une fois. Une TV qui ne répond pas ne doit pas bloquer l'ouverture.
+async function installedApps(){
+ if(!tvApps){
+  const list=await new Promise(ok=>{setTimeout(()=>ok([]),2000);try{tizen.application.getAppsInfo(list=>ok(Array.from(list||[])),()=>ok([]))}catch(e){ok([])}});
+  if(!list.length)return list;
+  tvApps=list
+ }
  return tvApps
 }
+// Le temps laissé à une appli pour prendre l'écran.
+const launchWait=4000;
 // Avec « payload », l'appli reçoit la page à ouvrir, comme depuis une vignette de l'accueil Samsung.
 const tvLaunch=(id,payload)=>new Promise((ok,fail)=>{
  try{
@@ -332,7 +359,11 @@ const tvLaunch=(id,payload)=>new Promise((ok,fail)=>{
 // Sur un ordinateur, la page du film s'ouvre dans un nouvel onglet.
 async function openOffer(f,o){
  const platform=o&&platformOf(o.key);
- if(!platform||!internet.online)return;
+ if(!platform||!internet.online||opening)return;
+ opening=true;
+ try{await launchOffer(f,o,platform)}finally{opening=false}
+}
+async function launchOffer(f,o,platform){
  const onTV=!!(window.tizen&&tizen.application),links=Promise.race([loadLinks(f),new Promise(ok=>setTimeout(ok,2500))]);
  if(onTV)notify('Ouverture de '+o.name+'…');
  const [list]=await Promise.all([onTV?installedApps():[],links]);
@@ -344,12 +375,27 @@ async function openOffer(f,o){
   return
  }
  const found=list.filter(a=>a&&a.id&&platform.app.test(a.name||'')).map(a=>a.id);
- let refused=false;
- for(const id of new Set(found.concat(platform.apps))){
-  if(!internet.online)return;
-  if(code&&platform.tv)try{await tvLaunch(id,platform.tv(code));return}catch(e){}
-  if(!internet.online)return;
-  try{await tvLaunch(id);return}catch(e){refused=refused||/Security/i.test(e&&e.name||'')}
- }
- if(internet.online)notify(refused?(window.PoloLocal?'La TV':'TizenBrew')+' ne permet pas d’ouvrir '+o.name:o.name+' n’est pas installée sur cette TV',4500)
+ // La TV peut annoncer une ouverture qui n'a pas lieu, ou ne rien répondre. Seul compte le départ de Poloflix
+ // de l'écran : sans lui, l'essai suivant prend le relais. Au retour sur Poloflix, rien n'est relancé.
+ let gone=false,leave;
+ const left=new Promise(ok=>{leave=ok}),watch=e=>{if(e.type==='blur'||document.hidden){gone=true;leave()}};
+ document.addEventListener('visibilitychange',watch);window.addEventListener('blur',watch);
+ let refused=false,silent=false;
+ const attempt=async(id,payload)=>{
+  try{
+   // Un refus passe aussitôt à la suite. Une réponse positive ou absente attend le départ.
+   await Promise.race([left,tvLaunch(id,payload).then(()=>left),new Promise(ok=>setTimeout(ok,launchWait))]);
+   if(!gone)silent=true
+  }catch(e){refused=refused||/Security/i.test(e&&e.name||'')}
+  return gone||!internet.online
+ };
+ try{
+  for(const id of new Set(found.concat(platform.apps))){
+   if(!internet.online)return;
+   if(code&&platform.tv&&await attempt(id,platform.tv(code)))return;
+   if(await attempt(id))return
+  }
+ }finally{document.removeEventListener('visibilitychange',watch);window.removeEventListener('blur',watch)}
+ notify(refused?(window.PoloLocal?'La TV':'TizenBrew')+' ne permet pas d’ouvrir '+o.name:
+  silent?'La TV n’a pas ouvert '+o.name+'. Ouvre-la depuis l’accueil de la TV.':o.name+' n’est pas installée sur cette TV',6000)
 }

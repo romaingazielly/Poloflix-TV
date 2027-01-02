@@ -207,7 +207,7 @@ function refreshPage(){
  render();
  if(!key)return;
  const same=$$('[data-a="'+key+'"]');
- focusOn(same.find(x=>title&&x.closest('.rail')&&x.closest('.rail').parentNode.querySelector('h2').textContent===title)||same[0]||onHero&&$('.hero button')||$('.nav.active'))
+ focusOn(same.find(x=>title&&x.closest('.rail')&&x.closest('.rail').parentNode.querySelector('h2').textContent===title)||same[0]||onHero&&heroSpot()||$('.nav.active'))
 }
 let show='',libraryTab=0,searchType=0;
 // Un titre par série dans les rayons, une ligne par fichier dans la saison.
@@ -874,10 +874,10 @@ document.addEventListener('mouseover',e=>{
  const card=e.target.closest('.rail .poster');
  if(card)followCard(card)
 });
-function poster(f){
- if(f.serial)return seriesCard(f);
+function poster(f){return f.serial?seriesCard(f):filmCard(f)}
+function filmCard(f,badges='',label=f.title){
  const tick=user.list.includes(f.id)?'<span class="tick">'+icon('check')+'</span>':'';
- return btn('open-'+f.id,(f.art?artwork(f):posterInfo(f))+tick+progressBar(user.resume[f.id]),'poster filmPoster',f.title)
+ return btn('open-'+f.id,(f.art?artwork(f):posterInfo(f))+badges+tick+progressBar(user.resume[f.id]),'poster filmPoster',label)
 }
 function rail(title,arr,card=poster,note='',action=''){
  arr=uniqueShows(arr);
@@ -900,14 +900,14 @@ function hero(){
  const wide=(items.find(x=>x.backdrop)||{}).backdrop,picture=wide||(items.find(x=>x.art)||{}).art;
  let actions;
  if(f.remote){
-  // Une sortie absente de la Freebox : ses plateformes, puis sa fiche.
-  const offers=offerButtons(f,'heroffer');
-  actions=offers+btn('new-'+f.tmdb,icon('info')+'Voir la fiche',offers?'btn':'btn primary')+(offers?'':'<span class="absentNote">'+absentLabel+'</span>')
+  // Une sortie absente de la Freebox : ses plateformes, sinon la mention seule.
+  actions=offerButtons(f,'heroffer')||'<span class="absentNote">'+absentLabel+'</span>'
  }else{
   const target=f.serial?upNext(items):f,resume=user.resume[target.id];
   const label=(resume?'Reprendre':user.seen[target.id]?'Revoir':'Lecture')+(f.serial?' · S'+target.sn+' E'+target.en:'');
   const start=available[target.id]?btn('start-'+target.id,icon('play')+label,'btn primary'):'';
-  const open=btn((f.serial?'show-':'open-')+f.id,icon('info')+(f.serial?'Voir la série':'Voir la fiche'),start?'btn':'btn primary');
+  // Un film du rayon ouvre sa fiche depuis sa carte, juste dessous. Un titre conseillé n'a que ce bouton.
+  const open=news.length?'':btn((f.serial?'show-':'open-')+f.id,icon('info')+(f.serial?'Voir la série':'Voir la fiche'),start?'btn':'btn primary');
   const listed=items.some(x=>user.list.includes(x.id));
   actions=start+open+(f.serial?btn('serieslist-'+f.id,icon(listed?'check':'plus')+'Ma liste','btn',listed?'Retirer de ma liste':'Ajouter à ma liste'):listbtn(f))
  }
@@ -923,6 +923,8 @@ function heroCard(f){
  const row=heroRail();
  return row&&f?row.querySelector('[data-a="'+(f.remote?'new-'+f.tmdb:'open-'+f.id)+'"]'):null
 }
+// Où poser la sélection à la une : sa première commande, sinon la carte du film affiché.
+const heroSpot=()=>$('.hero button')||heroCard(heroNow);
 // Une carte du rayon reçoit la sélection (ou la souris) : ses données remplacent celles de la une après un
 // court instant, pour ne rien charger pendant un défilement rapide. La bande-annonce suit (complements.js).
 function followCard(card){
@@ -937,7 +939,7 @@ function followCard(card){
   // À la souris, la sélection peut être restée sur une commande de la une.
   const inside=!!document.activeElement.closest('.hero');
   heroPick=f.id;$('.hero').outerHTML=hero();
-  if(inside)focusOn($('.hero button'));
+  if(inside)focusOn(heroSpot());
   if(typeof followHero==='function')followHero()
  },180)
 }
@@ -1310,7 +1312,7 @@ function savePreferences(){
 }
 function startHome(){
  render(true);
- if(user)focusOn($('.hero button')||$('.poster')||$('.nav.active'))
+ if(user)focusOn(heroSpot()||$('.poster')||$('.nav.active'))
 }
 // Une coupure ne doit pas refermer une fiche locale, le clavier de recherche
 // ou le lecteur. Si la sélection disparaît, la télécommande reste utilisable.
@@ -1395,7 +1397,7 @@ function navigate(a){
  showSource=null;season=null;page=a;show='';slide=0;heroPick=0;query='';genre='';searchType=0;libraryTab=0;
  render(true);
  if(page==='search'){const field=$('#query');focusOn(field);prepareSearch(field)}
- else if(page==='home')focusOn($('.hero button')||$('.poster')||$('.nav.active'));
+ else if(page==='home')focusOn(heroSpot()||$('.poster')||$('.nav.active'));
  else focusOn(page==='series'&&$('.poster')||$('.chip')||$('.poster')||$('.page button'))
 }
 function openGenres(expanded){
@@ -1601,6 +1603,8 @@ document.addEventListener('keydown',e=>{
    return
   }
  }
+ // Sans commande à la une, le menu mène à la carte du film affiché.
+ if(!mode&&el.closest('header')&&k===40&&$('.hero')&&!$('.hero button')&&heroCard(heroNow)){e.preventDefault();focusOn(heroCard(heroNow));return}
  if(!mode&&show&&el.closest('header')&&k===40){e.preventDefault();focusOn($('.goBack'));return}
  if(!mode&&page==='search'){
   if(field&&k===40){e.preventDefault();focusOn($('.searchFilters .on'));return}
@@ -1626,7 +1630,7 @@ document.addEventListener('keydown',e=>{
  const root=mode?overlay:document;
  const all=Array.from(root.querySelectorAll('button:not(:disabled),input')).filter(x=>x.offsetWidth&&(!x.closest('.pager')||k===9));
  if(k===9&&mode){e.preventDefault();focusOn(all[(all.indexOf(el)+(e.shiftKey?all.length-1:1))%all.length]);return}
- if(!all.includes(el)){e.preventDefault();focusOn(mode?all[0]:$('.hero button')||all[0]);return}
+ if(!all.includes(el)){e.preventDefault();focusOn(mode?all[0]:heroSpot()||all[0]);return}
  if(k===13||k===9)return;
  e.preventDefault();
  const horiz=k===37||k===39,dir=(k===37||k===38)?-1:1;

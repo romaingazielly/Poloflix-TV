@@ -122,11 +122,13 @@ cas('avec une clé TMDB : photos et biographie de TMDB, Wikidata pour le reste',
  await page.route('https://api.themoviedb.org/**',r=>{
   const url=r.request().url();
   return r.fulfill({headers:ouvert,json:url.includes('search')?{results:[{id:1,title:'Le Titre',release_date:'1980-01-01'},{id:2,title:'Le Titre',release_date:'2010-05-01'}]}:
-   url.includes('movie/2/credits')?{cast:[{id:11,name:'Anne Un',character:'Zoé',profile_path:'/anne.jpg'}],crew:[{id:12,name:'Jean Réal',job:'Director'}]}:
+   url.includes('movie/2?append_to_response=credits')?{tagline:'Une accroche courte.',credits:{cast:[{id:11,name:'Anne Un',character:'Zoé',profile_path:'/anne.jpg'}],crew:[{id:12,name:'Jean Réal',job:'Director'}]}}:
    url.includes('person/11')?{biography:'Biographie de TMDB.',birthday:'1975-09-30',profile_path:'/anne.jpg'}:{}})
  })
 }},async page=>{
  await ouvrir(page);await tuile(page,'Anne Un').locator('img').waitFor();
  assert.equal(await imageChargee(tuile(page,'Anne Un').locator('img[src]')),'https://image.tmdb.org/t/p/w185/anne.jpg');
+ // L'accroche arrive avec l'équipe et prend la place du début du résumé.
+ assert.equal(await page.innerText('.filmPanel .plot'),'Une accroche courte.');
  await tuile(page,'Anne Un').click();await bio(page,'^Biographie de TMDB\\.$')
 });

@@ -244,12 +244,14 @@ const tv=(...noms)=>async page=>{
  await page.addInitScript(noms=>{
   const applis=noms.map(name=>({id:'tv.'+name.toLowerCase().replace(/\W/g,''),name})),ici=applis.map(a=>a.id);
   window.lancements=[];
+  // L'appli ouverte prend l'écran : Poloflix est caché, puis revient. « muette » : la TV dit oui sans rien ouvrir.
+  const partir=()=>{for(const cache of [true,false]){Object.defineProperty(document,'hidden',{configurable:true,value:cache});document.dispatchEvent(new Event('visibilitychange'))}};
   window.tizen={ApplicationControl:function(operation,uri,mime,category,data){Object.assign(this,{operation,data})},
    ApplicationControlData:function(key,value){Object.assign(this,{key,value})},
    application:{
     getAppsInfo:ok=>setTimeout(()=>ok([{id:'tv.reglages',name:'Réglages'},...applis])),
-    launch(id,ok,echec){if(ici.includes(id)){lancements.push({id});ok()}else echec({name:'NotFoundError'})},
-    launchAppControl(c,id,ok,echec){if(ici.includes(id)){lancements.push({id,operation:c.operation,cle:c.data[0].key,valeur:c.data[0].value[0]});ok()}else echec({name:'NotFoundError'})}
+    launch(id,ok,echec){if(ici.includes(id)){lancements.push({id});ok();if(!window.toutMuet)partir()}else echec({name:'NotFoundError'})},
+    launchAppControl(c,id,ok,echec){if(ici.includes(id)){lancements.push({id,operation:c.operation,cle:c.data[0].key,valeur:c.data[0].value[0]});ok();if(!window.muette&&!window.toutMuet)partir()}else echec({name:'NotFoundError'})}
    }}
  },noms)
 };
@@ -288,6 +290,24 @@ cas('sur la TV : OK ouvre l’appli de la plateforme, à la page du film quand e
  assert.deepEqual((await lancements(page))[1],{id:'tv.canal'});
  assert.equal(savoir.length,1);
  assert.equal(await page.evaluate(()=>mode),'detail')
+});
+cas('sur la TV : une ouverture annoncée mais sans effet passe à l’essai suivant, puis le dit',{avant:async page=>{
+ await tmdb([],sorties,plateformes)(page);await tv('Netflix')(page);await justwatch([],101)(page);
+ await page.addInitScript(()=>{window.muette=true})
+}},async page=>{
+ await attendreRayon(page);
+ await page.focus('.rail [data-a="new-101"]');
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.personTile[data-who="Jeanne Réal"]');
+ // La page du film ne s'ouvre pas : l'appli est lancée à son accueil. Un second OK entre-temps ne lance rien de plus.
+ await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>window.lancements.length===2,null,{timeout:9000});
+ assert.deepEqual((await lancements(page)).map(l=>[l.id,l.operation]),[['tv.netflix',relance],['tv.netflix',undefined]]);
+ // Rien ne s'ouvre et la liste des applis ne répond pas : un message, au lieu d'un silence.
+ await page.waitForFunction(()=>!opening);
+ await page.evaluate(()=>{window.toutMuet=true;tvApps=null;tizen.application.getAppsInfo=()=>{};platformOf('netflix').apps.splice(0,9,'tv.netflix')});
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>/n’a pas ouvert Netflix/.test(document.querySelector('#toast').textContent),null,{timeout:15000})
 });
 cas('sur la TV : la touche Lecture d’une carte ouvre la première plateforme, à l’accueil si JustWatch ne connaît pas le film',{avant:async page=>{
  await tmdb([],sorties,plateformes)(page);await tv('Netflix')(page);await justwatch([],0)(page)
@@ -415,7 +435,7 @@ cas('priorité absolue aux genres cochés, même contre les goûts déduits, la 
  const ids=await cartes(page);
  assert.deepEqual(ids.slice(0,10),favoris.slice(0,10).map(f=>'new-'+f.id));
  assert.ok(ids.slice(10).every(id=>id.startsWith('new-4')));
- await page.focus('.hero button');
+ await page.focus('#top .active');
  await page.keyboard.press('ArrowDown');
  assert.equal(await focus(page),'new-300');
  await page.keyboard.press('ArrowDown');
@@ -587,8 +607,8 @@ cas('à la une : le film du rayon « Nouveautés », puis celui que la télécom
 }},async page=>{
  await page.waitForSelector('.rail [data-a="new-501"]');
  await page.focus('.hero button');
- // Le premier film du rayon, avec ses plateformes et sa fiche. Plus de points : le rayon sert de sommaire.
- const premier={titre:'Premier Film',boutons:['heroffer-0','heroffer-1','new-501'],ici:true};
+ // Le premier film du rayon, avec ses plateformes, sans « Voir la fiche » : sa carte est juste dessous. Plus de points : le rayon sert de sommaire.
+ const premier={titre:'Premier Film',boutons:['heroffer-0','heroffer-1'],ici:true};
  assert.deepEqual(await une(page),premier);
  assert.equal(await page.locator('.hero .dot').count(),0);
  assert.match(await page.innerText('.hero .meta'),/7,3 \/ 10/);
@@ -602,13 +622,13 @@ cas('à la une : le film du rayon « Nouveautés », puis celui que la télécom
  // La carte suivante : ses données remplacent celles de la une.
  await page.keyboard.press('ArrowRight');
  await titreUne(page,'Second Film');
- assert.deepEqual((await une(page)).boutons,['new-502']);
+ assert.deepEqual((await une(page)).boutons,[]);
  assert.equal(await page.innerText('.hero .absentNote'),'Pas sur la Freebox');
  assert.match(await page.innerText('.hero .copy p'),/Résumé de Second Film/);
  // Un film du rayon présent sur la Freebox garde sa lecture et sa liste.
  await page.keyboard.press('ArrowRight');
  await titreUne(page,'Already Here');
- assert.deepEqual((await une(page)).boutons,['start-','open-','list-'].map(a=>a+idTV(local)));
+ assert.deepEqual((await une(page)).boutons,['start-','list-'].map(a=>a+idTV(local)));
  // Un passage rapide ne charge rien : seule la carte où la sélection s'arrête compte.
  await page.evaluate(()=>{
   window.vus=[];
@@ -619,19 +639,25 @@ cas('à la une : le film du rayon « Nouveautés », puis celui que la télécom
  assert.equal(await surCarte(page),'new-501');
  assert.equal((await page.evaluate(()=>vus)).includes('Second Film'),false);
  // Vers le haut : les commandes de la une, qui ne change pas. Vers le bas : retour à la même carte.
+ await page.keyboard.press('ArrowUp');
+ assert.deepEqual(await une(page),premier);
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await surCarte(page),'new-501');
+ // Un film sans commande à la une : vers le haut, le menu. Vers le bas, retour à sa carte, sans changer la une.
  await page.keyboard.press('ArrowRight');
  await titreUne(page,'Second Film');
+ const second={titre:'Second Film',boutons:[],ici:false};
  await page.keyboard.press('ArrowUp');
- const second={titre:'Second Film',boutons:['new-502'],ici:true};
- assert.deepEqual(await une(page),second);
+ assert.equal(await page.evaluate(()=>!!document.activeElement.closest('header')),true);
  await page.keyboard.press('ArrowDown');
  assert.equal(await surCarte(page),'new-502');
- // « Voir la fiche » de la une ouvre la fiche du film affiché. Retour ramène à la une, inchangée.
- await page.keyboard.press('ArrowUp');
+ assert.deepEqual(await une(page),second);
+ // OK sur la carte ouvre la fiche du film affiché. Retour ramène à la carte, la une inchangée.
  await page.keyboard.press('Enter');
  await page.waitForSelector('.filmPanel');
  assert.equal(await page.innerText('#filmTitle'),'Second Film');
  await page.keyboard.press('Escape');
+ assert.equal(await surCarte(page),'new-502');
  assert.deepEqual(await une(page),second);
  // Un redessin de l'accueil garde le film choisi. Revenir à l'accueil repart du premier film du rayon.
  await page.evaluate(()=>refreshPage());
@@ -643,6 +669,31 @@ cas('à la une : le film du rayon « Nouveautés », puis celui que la télécom
  await page.waitForFunction(()=>window.onglets.length===1);
  assert.deepEqual(await page.evaluate(()=>window.onglets),[['https://www.netflix.com/title/81234567','_blank']]);
  assert.equal(await page.evaluate(()=>mode),'')
+});
+cas('logos : un film du rayon déjà sur la Freebox montre aussi ses plateformes',{avant:tmdb([],unes,plateformes,102)},async page=>{
+ const carte=rayon(page).locator('[data-a="open-'+idTV(local)+'"]');
+ await carte.locator('.offerBadges img').first().waitFor();
+ assert.equal(await carte.locator('.offerBadges img').count(),2);
+ assert.match(await carte.getAttribute('aria-label'),/Sur Netflix, Canal\+/);
+ // Les autres rayons gardent la jaquette simple.
+ assert.equal(await page.locator('.rail:not([aria-label="Nouveautés"]) .offerBadges').count(),0)
+});
+const pannes={actives:true,demandes:[]};
+cas('logos : une disponibilité sans réponse est redemandée à l’accueil suivant, pas le lendemain',{avant:async page=>{
+ await tmdb([],unes)(page);
+ await page.route(/\/movie\/\d+\/watch\/providers/,r=>{
+  const id=Number(r.request().url().match(/movie\/(\d+)/)[1]);pannes.demandes.push(id);
+  if(pannes.actives&&id===502)return r.fulfill({status:503,headers:ouvert,json:{}});
+  return r.fulfill({headers:ouvert,json:id===502?plateformes:{results:{}}})
+ })
+}},async page=>{
+ await page.waitForSelector('.rail [data-a="new-502"]');
+ await page.waitForFunction(()=>!offersBusy&&offersTry>0);
+ assert.equal(await page.locator('[data-a="new-502"] .offerBadges').count(),0);
+ pannes.actives=false;pannes.demandes.length=0;
+ await page.reload();
+ await page.waitForSelector('.rail [data-a="new-502"] .offerBadges img');
+ assert.deepEqual(pannes.demandes,[502],'seul le film sans réponse est redemandé')
 });
 // Faux lecteur YouTube : il annonce son état à la page, comme le vrai.
 const lecteurYoutube='<body style="background:#000"><script>const dire=s=>parent.postMessage(JSON.stringify({event:"infoDelivery",info:{playerState:s}}),"*");'+
@@ -658,7 +709,7 @@ cas('à la une : la bande-annonce du film sélectionné se lance quand elle est 
  await page.route(/^https:\/\/www\.youtube(-nocookie)?\.com\//,r=>r.fulfill({contentType:'text/html',body:lecteurYoutube}))
 }},async page=>{
  await page.waitForSelector('.rail [data-a="new-501"]');
- await page.focus('.hero button');
+ await page.focus('#top .active');
  // Le lecteur du film affiché se charge caché : l'image reste. Prête, la vidéo la remplace.
  await page.waitForSelector('#heroTrailer iframe',{state:'attached'});
  assert.equal(await cadre(page),'V501xxxxxxx');
