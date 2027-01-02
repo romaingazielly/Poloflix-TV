@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.34';
+ window.POLO_VERSION='0.9.35';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -420,7 +420,7 @@
   window.PoloRecord=record;
   window.POLOFLIX_MEDIA=doc.videos.map(toMedia);
   // Téléchargés ensemble, exécutés dans cet ordre.
-  await Promise.all(['app','episodes','reperes','netflix','personnes','nouveautes','preferences-cinema','sagas','cinema','lecteur','fiches','complements','suivi','partage'].map(name=>new Promise((ok,fail)=>{
+  await Promise.all(['app','episodes','reperes','netflix','personnes','nouveautes','preferences','sagas','cinema','lecteur','fiches','complements','suivi','partage'].map(name=>new Promise((ok,fail)=>{
     const script=document.createElement('script');script.async=false;script.onload=ok;script.onerror=()=>fail(Error('chargement'));
     script.src=name+'.js';document.body.appendChild(script)
   })));
@@ -794,7 +794,11 @@
   let netflix=null;
   if(servicePort!==18550)try{
    const list=(await json('historique')).fichiers;
-   if(Array.isArray(list))netflix=list.filter(f=>f&&typeof f.nom==='string'&&typeof f.texte==='string')
+   if(Array.isArray(list)){
+    // Sans date du disque (service 0.9.3) : le jour où la TV a importé ce contenu.
+    const before=await record('netflix')||[],dated=f=>(before.find(x=>x.nom===f.nom&&x.texte===f.texte)||{}).date||Date.now();
+    netflix=list.filter(f=>f&&typeof f.nom==='string'&&typeof f.texte==='string').map(f=>({nom:f.nom,texte:f.texte,date:f.date>0?f.date:dated(f)}))
+   }
   }catch(e){}
   const warning=await storeImages(doc,'image/');
   return {doc,warning,netflix}

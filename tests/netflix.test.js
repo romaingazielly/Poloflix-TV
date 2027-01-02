@@ -33,7 +33,7 @@ cas('rapproche films et séries, écarte les homonymes',{avant:poser([{nom:'Netf
  assert.deepEqual(b.ids.sort(),[amelie,mission,...copies,serie[0]].map(idTV).sort());
  assert.deepEqual([b.total,b.matched,b.unclear],[7,4,1]);
  assert.equal(await page.evaluate(()=>[...netflixHistory().seen.values()].find(x=>x.f.serial).value),1.5);
- await page.evaluate(()=>prefs());
+ await page.evaluate(()=>prefs('netflix'));
  assert.match(await page.textContent('.netflixNote'),/7 titres\. 4 dans ta collection, 0 avec une fiche, 1 ambigu, 2 sans information/);
  const vus=await page.evaluate(()=>JSON.parse(localStorage.getItem('poloflix.08.tv')).users.map(u=>Object.keys(u.seen).map(Number).sort()));
  assert.deepEqual(vus[0],[amelie,mission,...copies].map(idTV).sort(),'films marqués vus');
@@ -96,8 +96,8 @@ cas('oriente la sélection, sans reproposer ces films',{avant:poser([{nom:'Ana.c
 });
 cas('fichier sans profil reconnu : signalé, jamais attribué',{avant:poser([{nom:'Anatole.csv',texte:csv}])},async page=>{
  assert.equal((await bilan(page)).total,0);
- await page.evaluate(()=>prefs());
- assert.match(await page.textContent('.netflixNote'),/Anatole\.csv/)
+ await page.evaluate(()=>prefs('netflix'));
+ assert.match(await page.textContent('#prefNote'),/Anatole\.csv/)
 });
 async function importer(page,ports){
  await page.route(/^http:\/\/127\.0\.0\.1:1855[03]\//,r=>{
@@ -112,9 +112,39 @@ async function importer(page,ports){
  await page.waitForFunction(()=>window.POLOFLIX_MEDIA&&document.querySelector('#toast')&&document.querySelector('#toast').textContent);
  return page.textContent('#toast')
 }
-cas('import depuis la Freebox avec l’historique',{},async page=>{
- const t=await importer(page,{18553:{version:'0.9.3',historique:{fichiers:[{nom:'Ana.csv',texte:csv}]}}});
- assert.match(t,/Netflix : 1 fichier/);assert.equal((await bilan(page)).matched,4)
+const temoin=async page=>{
+ await page.evaluate(()=>prefs('netflix'));
+ const r=await page.evaluate(()=>({coche:document.querySelector('.netflixCheck').getAttribute('aria-checked'),texte:document.querySelector('.netflixCheck small').textContent,
+  onglet:document.querySelector('.prefTab:last-child small').textContent,marque:!!document.querySelector('.prefTab:last-child .checkMark.on'),note:document.querySelector('.netflixNote').textContent}));
+ await page.keyboard.press('Escape');return r
+};
+cas('import depuis la Freebox avec l’historique : la case du profil se coche, avec la date du fichier sur le disque',{},async page=>{
+ const avant=await temoin(page);
+ assert.deepEqual([avant.coche,avant.texte,avant.marque],['false','Non importées',false]);assert.match(avant.note,/Ana\.csv/);
+ const t=await importer(page,{18553:{version:'0.9.3',historique:{fichiers:[{nom:'Ana.csv',date:Date.UTC(2026,11,24,12),texte:csv}]}}});
+ assert.match(t,/Netflix : 1 fichier/);assert.equal((await bilan(page)).matched,4);
+ const apres=await temoin(page);
+ assert.deepEqual([apres.coche,apres.texte,apres.onglet,apres.marque],['true','Importées le 24 décembre 2026','Importées le 24 décembre 2026',true]);
+ // Un témoin : ni OK, ni clic, ni flèche ne le changent.
+ await page.evaluate(()=>prefs('netflix'));
+ await page.keyboard.press('ArrowRight');
+ assert.equal(await page.evaluate(()=>document.activeElement.textContent.startsWith('Préférences Netflix')),true);
+ await page.keyboard.press('Enter');await page.click('.netflixCheck',{force:true});
+ assert.equal(await page.getAttribute('.netflixCheck','aria-checked'),'true');
+ await page.evaluate(()=>{user=state.users[1];prefs('netflix')});
+ assert.equal(await page.getAttribute('.netflixCheck','aria-checked'),'false','propre à chaque profil')
+});
+cas('ancien service sans date : le jour de l’import, gardé tant que le fichier ne change pas',{avant:poser([{nom:'Ana.csv',texte:csv,date:Date.UTC(2026,0,1,12)}])},async page=>{
+ assert.equal((await temoin(page)).texte,'Importées le 1er janvier 2026');
+ await importer(page,{18553:{version:'0.9.3',historique:{fichiers:[{nom:'Ana.csv',texte:csv}]}}});
+ assert.equal((await temoin(page)).texte,'Importées le 1er janvier 2026');
+ await page.unroute(/^http:\/\/127\.0\.0\.1:1855[03]\//);
+ await importer(page,{18553:{version:'0.9.3',historique:{fichiers:[{nom:'Ana.csv',texte:csv+'\n"Film 7","12/30/26"'}]}}});
+ assert.equal(await page.evaluate(()=>new Date(netflixDate()).toDateString()===new Date().toDateString()),true)
+});
+cas('historique importé par une version sans date : coché, et la marche à suivre pour la noter',{avant:poser([{nom:'Ana.csv',texte:csv}])},async page=>{
+ const r=await temoin(page);assert.deepEqual([r.coche,r.texte],['true','Importées, date inconnue']);
+ await page.evaluate(()=>prefs('netflix'));assert.match(await page.innerText('#prefNote'),/Importer depuis la Freebox/)
 });
 cas('service Netflix indisponible : le catalogue s’importe et l’ancien historique reste',{avant:poser([{nom:'Ana.csv',texte:csv}])},async page=>{
  const t=await importer(page,{18550:{version:'0.9.1'}});

@@ -221,7 +221,8 @@ async function history(){
  if(!dir)return {fichiers:[]};
  const files=(await list(root+dir.name)).filter(x=>plain(x)&&x.type==='file'&&/\.(csv|json)$/i.test(x.name)).slice(0,12);
  const out=[];
- for(const f of files)out.push({nom:f.name,texte:(await api('dl/'+encoded(root+dir.name+'/'+f.name),null,3000000)).toString('utf8')});
+ // La date de dépôt dans la Freebox, en secondes dans sa réponse, s'affiche dans les préférences du profil.
+ for(const f of files)out.push({nom:f.name,date:f.modification>0?f.modification*1000:0,texte:(await api('dl/'+encoded(root+dir.name+'/'+f.name),null,3000000)).toString('utf8')});
  return {fichiers:out};
 }
 // Données des profils. Deux fichiers écrits à tour de rôle : une coupure pendant

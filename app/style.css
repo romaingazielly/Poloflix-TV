@@ -289,7 +289,6 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 .settingsTitle{display:flex;align-items:center;margin-bottom:1.3rem;padding-right:2rem}
 .settingsTitle .avatar{flex:none}
 .settingsTitle h1{min-width:0;overflow-wrap:anywhere;margin:0 0 0 .65rem}
-.tastePanel .muted{margin-top:.7rem;font-size:.94rem}
 @media(max-width:760px){
  .chooseUsers{grid-template-columns:repeat(2,1fr);gap:3vh 7vw}
  .chooseUser{width:32vw}
@@ -300,47 +299,21 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 }
 @media(max-height:520px){.box.profilePicker{justify-content:flex-start}.pickerVersion{position:static;margin-top:1rem}}
 @media(prefers-reduced-motion:reduce){.chooseUser .avatar{transition:none}}
-.box.tastePanel{width:63vw;max-width:65rem;display:flex;flex-direction:column;max-height:88vh;padding:2rem 2.45rem}
-.tastePanel .settingsTitle{margin-bottom:1.15rem}
-.languageRow{display:flex;flex:none}
 .languageBtn,.languageOpt{display:flex;justify-content:space-between;text-align:left;background:#292a33;border-radius:.68rem}
 .languageBtn{width:49%;min-width:0;padding:.83rem 1rem;white-space:normal;overflow-wrap:anywhere}
 .box.settingsPanel{width:min(90vw,44rem);padding:2.4rem}
 .settingRows{margin:1.3rem 0}.settingRows .languageBtn{width:100%}
 .credits{font-size:.76rem;line-height:1.5;color:#8d8f9b}
-.languageBtn+.languageBtn{margin-left:2%}
 .languageBtn small{display:block;color:#c5c6cf;margin-bottom:.12rem;font-size:.85rem}
 .languageBtn strong{font-size:1.12rem}
 .languageBtn svg{color:#ff7378}
-.tastePanel .muted{font-size:.84rem;margin:.75rem 0 1.2rem}
-.tastePanel h2{font-size:1.2rem}
-.tastePanel .chips{margin:.5rem -.45rem 0;padding:.48rem;overflow-y:auto;min-height:0}
-.tastePanel .actions{flex:none;margin-top:1rem}
-.tastePanel .chip svg{display:none}
-.tastePanel .chip.on svg{display:inline-block;width:1em;height:1em;color:#ae1026}
-.tastePanel .chip.on{background:#ffdfdf;color:#331317}
-.tastePanel .chip:focus,.languageBtn:focus,.languageOpt:focus{background:white;color:#101014}
+.languageBtn:focus,.languageOpt:focus{background:white;color:#101014}
 .languageBtn:focus small{color:#42434b}
 .languagePanel h1{font-size:1.7rem}
 .languageList{overflow-y:auto;max-height:58vh;margin:1.25rem -.5rem 0;padding:.5rem}
 .languageOpt{padding:.75rem 1.1rem;width:100%;margin-bottom:.55rem}
 .languageOpt.selected:not(:focus){background:#51262e;color:#ffb5b8}
 .languageOpt svg{color:#ff4956}
-@media(max-width:900px){.box.tastePanel{width:94vw;padding:1.5rem}}
-.prefChecks{display:flex;flex-wrap:wrap;align-items:center;margin:-.35rem 0 .75rem -.6rem}
-.prefCheck{justify-content:flex-start;border-radius:.5rem;padding:.5rem .6rem;font-size:.92rem;font-weight:600;white-space:normal;text-align:left;line-height:1.3}
-.prefCheck:nth-child(odd){width:calc(51% - .3rem);flex-shrink:0}
-.prefCheck:nth-child(even){flex:1}
-@media(max-width:680px){
- .prefChecks{display:block}.prefCheck:nth-child(odd),.prefCheck:nth-child(even){width:100%}
- .languageRow .languageBtn{padding:.65rem .5rem;gap:.3rem}
- .languageBtn strong{font-size:.95rem}.languageBtn small{font-size:.77rem}
-}
-.prefCheck span{display:flex;flex:none;width:1.26rem;height:1.26rem;align-items:center;justify-content:center;border:2px solid #acadb6;border-radius:.32rem;margin-right:.18rem}
-.prefCheck svg{visibility:hidden;width:1rem;height:1rem;color:#fff}
-.prefCheck[aria-checked=true] span{background:#e72332;border-color:#e72332}
-.prefCheck[aria-checked=true] svg{visibility:visible}
-.prefCheck:focus{background:#fff;color:#16161a}
 
 /* Listes accessibles à la télécommande. */
 .managePanel{position:fixed;top:0;left:0;width:100%;height:100%;padding:5vh 8vw;background:radial-gradient(ellipse at 86% 0%,#30191e,transparent 50%),#0b0c10;display:flex;flex-direction:column}
@@ -409,38 +382,49 @@ body.keys .profilePicker .chooseUser:focus,.profilePicker .chooseUser:hover,.pro
 .bilanCols span{font-size:.78rem;color:#b9bac4;margin-top:.35rem;white-space:nowrap}.bilanCols .later span{color:#70717c}
 .bilanFacts p{margin:.35rem 0;font-size:.95rem}.bilanFacts span{color:#b9bac4;margin-right:.4rem}.bilanFacts small{color:#c1c2cc;margin-left:.4rem}
 @media(max-width:900px){.bilanGrid{grid-template-columns:1fr}.bilanTime{grid-column:auto}.bilanTiles{flex-wrap:wrap}.bilanTile{flex:1 0 40%}}
-/* Préférences cinéma : menu et choix visibles ensemble à la télécommande. */
-.tastePanel .settingsTitle h1,.cinemaName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tastePanel .cinemaSetup{margin-left:auto;font-size:.92rem;height:2.5rem;padding:0 1rem}
-.box.cinemaPanel{width:78vw;max-width:70rem;padding:1.75rem 2rem}
-.cinemaPanel .settingsTitle{margin-bottom:1.35rem}
-.cinemaPanel h1{flex-shrink:0;font-size:1.65rem}
-.cinemaName{margin-left:1rem;color:#c5c6cf;font-size:1.05rem}
-.cinemaBody,.cinemaTab,.cinemaChoice{display:flex}
-.cinemaMenu{width:32%;padding-right:1.35rem;border-right:1px solid #ffffff20}
-.cinemaTab,.cinemaChoice{align-items:center;text-align:left;justify-content:flex-start;border-radius:.55rem;line-height:1.25;font-weight:600}
-.cinemaTab{width:100%;padding:.68rem .86rem;justify-content:space-between}
-.cinemaTab+.cinemaTab{margin-top:.34rem}
-.cinemaTab span{min-width:0}
-.cinemaTab small,.cinemaChoice small{display:block;color:#b9bbc7;font-weight:400;font-size:.84rem;margin-top:.21rem}
-.cinemaTab small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cinemaTab svg,.cinemaChoice svg{flex:none;width:1em;height:1em}
-.cinemaTab[aria-current=true]{background:#373842}
-.cinemaChoices{width:68%;min-width:0;padding-left:1.6rem}
-.cinemaChoices h2{font-size:1.3rem}
-#cinemaHint{color:#c3c4ce;line-height:1.35;font-size:.93rem;margin:.5rem 0 1rem}
-.cinemaOptions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:.4rem;overflow:auto;max-height:20.2rem;margin:-.45rem;padding:.45rem}
-.cinemaOptions.discovery{grid-template-columns:1fr}
-.cinemaChoice{white-space:normal;overflow-wrap:anywhere;min-height:2.4rem;padding:.5rem .65rem;background:#292a33;font-size:.9rem}
-.cinemaChoice svg{visibility:hidden;margin-right:.2rem}
-.cinemaChoice[aria-pressed=true]{background:#552731;color:#ffdfdf}
-.cinemaChoice[aria-pressed=true] svg{visibility:visible;color:#ff9097}
-.cinemaChoice[aria-pressed=true]:not(:focus) small{color:#edced4}
-.discovery .cinemaChoice{padding:.86rem 1rem;font-size:1rem}
-.cinemaChoice:focus,.cinemaTab:focus{background:white;color:#101014}
-.cinemaChoice:focus[aria-pressed=true] svg{color:#c51729}
-.cinemaChoice:focus small,.cinemaTab:focus small{color:#43454f}
-.cinemaPanel .actions{margin-top:1.4rem}
-@media(min-width:1200px) and (min-height:700px){.cinemaBody{min-height:25rem}.cinemaTab{padding:1.04rem .86rem}}
-@media(max-width:1000px){.box.cinemaPanel{width:94vw;padding:1.2rem}.cinemaOptions{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:680px){.cinemaOptions{grid-template-columns:1fr}.cinemaMenu{width:43%;padding-right:.65rem}.cinemaChoices{width:57%;padding-left:.8rem}.cinemaTab{white-space:normal;padding:.6rem}.cinemaTab svg,.cinemaName{display:none}.cinemaPanel .actions{flex-wrap:wrap}}
+/* Préférences du profil : onglets et choix visibles ensemble à la télécommande. */
+.prefName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.box.prefPanel{width:78vw;max-width:70rem;max-height:94vh;padding:1.6rem 2rem;display:flex;flex-direction:column;overflow:hidden}
+.prefPanel .settingsTitle{flex:none;margin-bottom:1.1rem}
+.prefPanel h1{flex-shrink:0;font-size:1.65rem}
+.prefName{margin-left:1rem;color:#c5c6cf;font-size:1.05rem}
+.prefBody,.prefTab,.prefChoice,.netflixCheck{display:flex}
+.prefBody{flex:0 1 auto;min-height:0}
+.prefMenu{width:32%;flex:none;overflow:auto;margin:-.35rem;padding:.35rem;padding-right:1.35rem;border-right:1px solid #ffffff20}
+.prefTab,.prefChoice{align-items:center;text-align:left;justify-content:flex-start;border-radius:.55rem;line-height:1.25;font-weight:600}
+.prefTab{width:100%;padding:.44rem .86rem;justify-content:space-between}
+.prefTab+.prefTab{margin-top:.2rem}
+.prefTab span{min-width:0}
+.prefTab small,.prefChoice small{display:block;color:#b9bbc7;font-weight:400;font-size:.84rem;margin-top:.12rem}
+.prefTab small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prefTab svg,.prefChoice svg{flex:none;width:1em;height:1em}
+.prefTab[aria-current=true]{background:#373842}
+.prefPane{width:68%;min-width:0;padding-left:1.6rem;display:flex;flex-direction:column}
+.prefPane h2{font-size:1.3rem}
+#prefHint{color:#c3c4ce;line-height:1.35;font-size:.93rem;margin:.5rem 0 1rem}
+.prefOptions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:.4rem;overflow:auto;min-height:0;margin:-.45rem;padding:.45rem}
+.prefOptions.wide{grid-template-columns:1fr}
+.prefChoice{white-space:normal;overflow-wrap:anywhere;min-height:2.4rem;padding:.5rem .65rem;background:#292a33;font-size:.9rem}
+.prefChoice svg{visibility:hidden;margin-right:.2rem}
+.prefChoice[aria-pressed=true]{background:#552731;color:#ffdfdf}
+.prefChoice[aria-pressed=true] svg{visibility:visible;color:#ff9097}
+.prefChoice[aria-pressed=true]:not(:focus) small{color:#edced4}
+.wide .prefChoice{padding:.86rem 1rem;font-size:1rem}
+.prefChoice:focus,.prefTab:focus{background:white;color:#101014}
+.prefChoice:focus[aria-pressed=true] svg{color:#c51729}
+.prefChoice:focus small,.prefTab:focus small{color:#43454f}
+.prefPanel .actions{flex:none;margin-top:1.1rem}
+.prefChoice.plain svg{visibility:visible}
+.prefPane h2,#prefHint,#prefNote{flex:none}
+.originNote,.netflixNote{color:#c3c4ce;font-size:.84rem;line-height:1.4;margin:1rem 0 0}
+.netflixNote{font-size:.93rem}
+/* La case Netflix est un témoin : elle ne se sélectionne pas. */
+.checkMark{display:flex;flex:none;width:1.26rem;height:1.26rem;align-items:center;justify-content:center;border:2px solid #acadb6;border-radius:.32rem}
+.checkMark svg,.prefTab .checkMark svg{visibility:hidden;width:1rem;height:1rem;color:#fff}
+.checkMark.on{background:#e72332;border-color:#e72332}
+.checkMark.on svg,.prefTab .checkMark.on svg{visibility:visible}
+.netflixCheck{align-items:center;font-weight:600;font-size:1.05rem}
+.netflixCheck .checkMark{margin-right:.8rem}
+.netflixCheck small{display:block;color:#b9bbc7;font-weight:400;font-size:.93rem;margin-top:.15rem}
+@media(max-width:1000px){.box.prefPanel{width:94vw;padding:1.2rem}.prefOptions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.prefOptions{grid-template-columns:1fr}.prefMenu{width:43%;padding-right:.65rem}.prefPane{width:57%;padding-left:.8rem}.prefTab{white-space:normal;padding:.6rem}.prefTab>svg,.prefName{display:none}.prefPanel .actions{flex-wrap:wrap}}

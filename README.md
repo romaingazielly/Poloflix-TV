@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.34
+# Poloflix TV 0.9.35
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
@@ -93,16 +93,16 @@ La bannière du haut de l’accueil montre un film de ce rayon, placé juste des
 
 **Bandes-annonces.** Si tu ouvres la fiche du film en cours de présentation, la vidéo continue au même endroit. **Retour** la remet dans la bannière. La TV peut garder jusqu’à deux lecteurs en mémoire pour éviter de les rouvrir quand tu reviens sur une nouveauté. Ces deux lecteurs ne concernent que YouTube et Vimeo, qui ne donnent pas de fichier à enregistrer. Une bande-annonce d’AlloCiné est un fichier : rien ne reste ouvert, et elle est relue sur la Freebox (voir « Bandes-annonces gardées sur la Freebox »).
 
-Ouvre ton profil en haut à droite, puis **Préférences de [ton prénom]**. Sous **Mes genres préférés**, coche les genres que tu aimes, même s’ils sont absents de la Freebox : ils guident les nouveautés comme les autres recommandations de ton profil. Le bouton **Nouveautés cinéma** ouvre ensuite quatre réglages propres aux nouveautés.
+Ouvre ton profil en haut à droite, puis **Préférences de [ton prénom]**. Tous les réglages du profil sont dans ce panneau, un onglet par réglage. Les flèches **Haut** et **Bas** changent d’onglet, **Droite** entre dans les choix, **Gauche** revient aux onglets. Les quatre premiers onglets guident les nouveautés :
 
+- **Genres préférés** — Coche les genres que tu aimes, même s’ils sont absents de la Freebox. Ils guident aussi les autres recommandations du profil.
 - **Découvertes** — Par défaut, « Mes genres d’abord » place les films qui ont au moins un de tes genres préférés en tête et complète la sélection avec d’autres films. « Mes genres uniquement » limite le rayon à ces genres. « Plus de découvertes » réserve jusqu’à cinq places en fin de rayon à d’autres genres. Sans genre choisi, la TV s’appuie sur tes autres préférences et ton historique.
-- **Genres à exclure** — Un seul genre exclu suffit à écarter un film, même s’il fait aussi partie de tes genres préférés.
+- **Genres à éviter** — Un poids, pas une interdiction. Un film de ces genres recule dans les nouveautés et dans les recommandations du profil, d’autant plus que le genre compte parmi les siens. S’il te correspond par ailleurs (genre préféré, personne aimée, langue, popularité), il peut encore s’afficher. Il reste toujours dans les pages Films et Séries et dans la recherche. Un genre est soit préféré, soit à éviter : le dernier choix l’emporte.
 - **Langues originales** — Les langues choisies sont prioritaires dans chaque groupe. Ce choix ne change ni l’audio ni les sous-titres.
-- **Note minimale** — Si tu fixes un seuil sur 10, la TV écarte aussi les films sans note.
 
 La TV tient compte de tes avis, des titres vus ou commencés, de ta liste et de tes personnalités préférées quand l’équipe du film est connue. Sans préférence ni historique correspondant, elle conserve l’ordre de popularité.
 
-**Enregistrer** applique les choix au profil actif. **Retour** annule les modifications du panneau. Si tous les films sont écartés, **Modifier mes critères** permet de rouvrir le panneau depuis l’accueil. **Réinitialiser les filtres** remet ces quatre réglages à zéro sans toucher à tes genres préférés.
+**Enregistrer** applique les choix de tous les onglets au profil actif. **Retour** les annule tous. Si « Mes genres uniquement » ne laisse aucun film, **Modifier mes critères** rouvre le panneau depuis l’accueil. **Réinitialiser les filtres** remet à zéro les genres à éviter, les découvertes et les langues originales, sans toucher aux autres onglets.
 
 Sans clé, le rayon propose les films de l’année en cours et de l’année précédente présents sur la Freebox. Appuie sur **Haut** depuis une affiche puis sur **OK** pour activer les sorties cinéma. Si la collection ne contient aucun film récent, **Activer les sorties cinéma** reste accessible après « Ma liste ». Une seule clé suffit pour tous les profils.
 
@@ -230,7 +230,7 @@ Quand le début du générique de fin est connu, la proposition de l’épisode 
 
 Un film ou un épisode est considéré comme vu à partir de 95 % de sa durée. Il quitte alors « Reprendre la lecture ». Les titres quittés au générique avec une version précédente sont corrigés au lancement.
 
-À la fin d’un épisode, la TV propose le suivant et le lance par défaut après 10 secondes. Pour décider à chaque fois, ouvre « Qui regarde ? », choisis les préférences de ton profil, décoche « Lecture automatique de l’épisode suivant » et sélectionne « Enregistrer ». La TV te proposera toujours la suite et attendra ton **OK**.
+À la fin d’un épisode, la TV propose le suivant et le lance par défaut après 10 secondes. Pour décider à chaque fois, ouvre « Qui regarde ? », choisis les préférences de ton profil puis l’onglet « Affichage et lecture », décoche « Lecture automatique de l’épisode suivant » et sélectionne « Enregistrer ». La TV te proposera toujours la suite et attendra ton **OK**.
 
 Retour ou « Arrêter » ferme la proposition. Pendant les 40 dernières secondes, OK passe directement à la suite si la barre du lecteur est masquée. Après trois enchaînements sans utiliser la télécommande, la TV attend une confirmation. Un épisode hors-série n’enchaîne pas sur la saison 1.
 
@@ -261,7 +261,9 @@ Depuis une fiche, ouvre un acteur ou un réalisateur puis choisis « J’aime »
 3. Sur le disque de la Freebox, crée un dossier `Netflix` dans le dossier Poloflix, à côté du catalogue, et places-y les fichiers.
 4. Sur la TV, choisis « Ma Freebox » puis « Importer depuis la Freebox ».
 
-Les films retrouvés dans le catalogue sont marqués comme vus, ainsi que les épisodes dont le fichier donne le numéro. Un film ajouté plus tard à la Freebox l’est au lancement suivant. L’historique oriente les recommandations : ensemble, ses titres pèsent au plus dix « J’aime », et un titre vu il y a des années compte pour 15 % d’un titre récent. Deux œuvres du même nom sont ignorées. Les préférences du profil donnent le bilan.
+Les films retrouvés dans le catalogue sont marqués comme vus, ainsi que les épisodes dont le fichier donne le numéro. Un film ajouté plus tard à la Freebox l’est au lancement suivant. L’historique oriente les recommandations : ensemble, ses titres pèsent au plus dix « J’aime », et un titre vu il y a des années compte pour 15 % d’un titre récent. Deux œuvres du même nom sont ignorées. 
+
+Dans les préférences de chaque profil, la case **Préférences Netflix** est cochée si son historique a été importé, avec la date à côté. Elle ne se coche pas à la main. La date est celle du fichier sur le disque de la Freebox ; avec le service 0.9.3, qui ne la donne pas, c’est le jour de l’import sur la TV. Un historique importé avant l’arrivée de cette case affiche « date inconnue » jusqu’au prochain import. L’onglet donne aussi le bilan des titres reconnus.
 
 Le fichier de Netflix ne contient que des titres et des dates. Pour qu’un titre absent de la Freebox compte, un fichier `fiches.json` placé dans le même dossier doit en donner les genres, la réalisation, la distribution, le pays et la langue. Ces titres n’apparaissent jamais dans le catalogue. Pour oublier un historique, supprime le fichier du disque et relance l’import. Ne place jamais ces fichiers dans ce dépôt public.
 
@@ -269,15 +271,15 @@ L’import utilise le service 0.9.3. S’il ne démarre pas, le catalogue est im
 
 ## Films masqués et films vus
 
-Masquer un film depuis sa fiche (l’œil) revient à dire que tu l’as déjà vu : il disparaît du catalogue du profil et ne compte plus comme un refus dans les recommandations. Dans « Ma liste » ou dans les préférences du profil, ouvre « Films masqués ». Choisis un titre avec les flèches et appuie sur OK pour le réafficher. « Tout réafficher » annule les masquages manuels du profil pour les titres présents dans le catalogue. Le masquage conserve désormais la liste et les mentions « J’aime ». Les anciennes versions ont pu les effacer.
+Masquer un film depuis sa fiche (l’œil) revient à dire que tu l’as déjà vu : il disparaît du catalogue du profil et ne compte plus comme un refus dans les recommandations. Dans « Ma liste » ou dans l’onglet « Affichage et lecture » des préférences du profil, ouvre « Films masqués ». Choisis un titre avec les flèches et appuie sur OK pour le réafficher. « Tout réafficher » annule les masquages manuels du profil pour les titres présents dans le catalogue. Le masquage conserve désormais la liste et les mentions « J’aime ». Les anciennes versions ont pu les effacer.
 
-Dans les préférences, coche « Masquer les films vus » puis sélectionne « Enregistrer ». Cette option est désactivée par défaut. Elle masque les films terminés, y compris dans la recherche et la liste personnelle. Elle laisse visibles les épisodes et les films à reprendre. Réafficher un titre masqué manuellement conserve ce filtre. Décoche la case pour revoir tous les films terminés.
+Dans le même onglet, coche « Masquer les films vus » puis sélectionne « Enregistrer ». Cette option est désactivée par défaut. Elle masque les films terminés, y compris dans la recherche et la liste personnelle. Elle laisse visibles les épisodes et les films à reprendre. Réafficher un titre masqué manuellement conserve ce filtre. Décoche la case pour revoir tous les films terminés.
 
 Les crédits des fiches et des extraits de Wikipédia sont dans « Réglages PoloFlix ».
 
 ## Langues et genres par profil
 
-Dans « Qui regarde ? », ouvre les préférences du profil actif. Sélectionne les langues audio et de sous-titres, les genres puis « Enregistrer ». Les réglages initiaux sont « Automatique » pour le son et « Désactivés » pour les sous-titres. Le choix « Version originale » dépend de la langue indiquée dans la fiche. Si la langue souhaitée est absente ou non identifiée, la TV conserve son audio ou laisse les sous-titres désactivés.
+Dans « Qui regarde ? », ouvre les préférences du profil actif. Choisis les langues dans les onglets « Audio par défaut » et « Sous-titres par défaut », les genres dans « Genres préférés », puis « Enregistrer ». Les réglages initiaux sont « Automatique » pour le son et « Désactivés » pour les sous-titres. Le choix « Version originale » dépend de la langue indiquée dans la fiche. Si la langue souhaitée est absente ou non identifiée, la TV conserve son audio ou laisse les sous-titres désactivés.
 
 « Sous-titres par défaut » sur « Désactivés » veut dire « seulement quand il en faut ». Si le son lu n’est pas dans ta langue, la TV active d’elle-même les sous-titres de cette langue quand le fichier en contient : une piste complète de préférence, sinon une piste « forcée ». Ta langue est celle d’« Audio par défaut », le français en « Automatique ». C’est le cas d’un film sans doublage, ou d’une piste doublée que la TV refuse de lire. Le son lu fait foi ; si sa langue n’est pas indiquée dans le fichier, celle de la fiche la remplace. Changer de piste audio dans le menu ajoute ou retire ces sous-titres. En « Version originale », rien n’est ajouté : choisis alors une langue dans « Sous-titres par défaut ». Un choix fait dans le menu, « Désactivés » compris, garde toujours la main pour cette vidéo ou cette série.
 
@@ -287,7 +289,7 @@ Dans une série, le choix manuel du son ou des sous-titres vaut aussi pour les �
 
 Quand le son est dans ta langue, la TV active d’elle-même la piste « forcée » dans la langue du son quand le fichier en contient une : elle ne traduit que les passages en langue étrangère. Une piste est tenue pour forcée quand le fichier le signale ou que son nom le dit (« Forced », « Forcé », « Forcés »). Elle n’est jamais prise pour une piste complète.
 
-Après un retour en arrière, les sous-titres s’affichent jusqu’à l’endroit d’où tu es parti, puis s’effacent : pratique pour une réplique mal comprise. La TV prend la piste dans la langue du son, sinon celle de tes préférences, sinon le français. Rien ne change si des sous-titres complets sont déjà affichés. Pour t’en passer, décoche « Sous-titres quelques secondes après un retour en arrière » dans les préférences du profil.
+Après un retour en arrière, les sous-titres s’affichent jusqu’à l’endroit d’où tu es parti, puis s’effacent : pratique pour une réplique mal comprise. La TV prend la piste dans la langue du son, sinon celle de tes préférences, sinon le français. Rien ne change si des sous-titres complets sont déjà affichés. Pour t’en passer, décoche « Sous-titres après un retour en arrière » dans l’onglet « Affichage et lecture » des préférences du profil.
 
 Au bas de la colonne « Sous-titres » du menu, « Taille, fond, décalage » ouvre le réglage des sous-titres. **Haut** et **Bas** choisissent la ligne, **Gauche** et **Droite** changent la valeur, **Retour** revient au menu. Le résultat se voit aussitôt sur l’image, avec un exemple si aucune réplique n’est à l’écran.
 
