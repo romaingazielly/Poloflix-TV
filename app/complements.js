@@ -194,8 +194,10 @@ function loadTrailer(f,waited){
 }
 const trailerButton=(action='trailer')=>btn(action,icon('play')+'Bande-annonce','watchAction');
 const fixButton=f=>!f.serial&&!f.remote&&f.file&&internet.online?btn('fix',icon('tune')+'Corriger la fiche','watchAction'):'';
+// Sur la fiche d'un film : la vidéo du fond, en plein écran. Le bouton attend qu'une bande-annonce soit trouvée.
+const filmTrailerButton=f=>trailerOf(f)||internet.online&&(fileEntry(f)||{}).t?trailerButton():'';
 const withTools=(row,extra)=>!extra?row:row?row.replace(/<\/div>$/,extra+'</div>'):'<div class="watchTools" data-row>'+extra+'</div>';
-// Sous les commandes de la fiche, après « Depuis le début » et la saga. La bande-annonce passe en fond.
+// Sous les commandes de la fiche, après « Depuis le début », la bande-annonce et la saga.
 const fullTools=f=>withTools(filmTools(f),fixButton(f));
 // Sur la page d'une série : avec « Depuis le début », s'il y a lieu.
 function seriesTools(f,items){
@@ -330,8 +332,9 @@ const trailerVolume=(frame,v)=>isFile(frame)?frame.volume=v/100:tellFrame(frame,
 const silentPage=()=>!!navigator.userActivation&&!navigator.userActivation.hasBeenActive;
 const trailerMute=(frame,on)=>isFile(frame)?frame.muted=on||silentPage():tellFrame(frame,frame.dataset.site==='Vimeo'?{method:'setMuted',value:on}:{event:'command',func:on?'mute':'unMute',args:[]});
 // Le son est coupé avant une pause : la reprise se fait cachée et en silence, comme le premier départ.
+// En plein écran, la pause garde l'image à l'écran : le son n'y est pas coupé.
 function orderBackPlayer(frame,play){
- if(!play)trailerMute(frame,true);
+ if(!play&&!fullView)trailerMute(frame,true);
  if(isFile(frame)){
   if(!play)frame.pause();
   else{const started=frame.play();if(started)started.catch(()=>{})}
@@ -350,7 +353,8 @@ function revealBackPlayer(frame){
  if(frame.layer)frame.layer.classList.add('visible');
  trailerVolume(frame,0);trailerMute(frame,false);frame.spot.reveal(true);
  clearInterval(frame.fade);
- frame.fade=setInterval(()=>{trailerVolume(frame,++step*20);if(step>=5)clearInterval(frame.fade)},140)
+ frame.fade=setInterval(()=>{trailerVolume(frame,++step*20);if(step>=5)clearInterval(frame.fade)},140);
+ showFullBar()
 }
 // Un lecteur sans commandes dans « holder », sur une place de « place » pixels de large à droite.
 // spot.shown() : l'emplacement est-il à l'écran ? spot.reveal(oui) : montrer la vidéo ou l'image. spot.ended() : fin.
@@ -400,7 +404,8 @@ function dropBackPlayer(frame){
   if(e&&e.t){window.poloTrailers.stop(e.t.key);trailerFiles.delete(key)}
   frame.pause();frame.removeAttribute('src');frame.load()
  }
- if(frame.layer)frame.layer.remove();else frame.remove()
+ if(frame.layer)frame.layer.remove();else frame.remove();
+ showFullBar()
 }
 // Pause quand l'emplacement quitte l'écran, reprise à son retour.
 function placeBackPlayer(frame,shown){
@@ -446,7 +451,7 @@ function playerState(frame,state){
   frame.dataset.state='buffer';clearTimeout(frame.show);
   // Ne pas alterner image et vidéo sur chaque petite interruption de débit.
   frame.stall=setTimeout(()=>{
-   if(frame.isConnected&&frame.dataset.state==='buffer'){trailerMute(frame,true);hideBackPlayer(frame)}
+   if(frame.isConnected&&frame.dataset.state==='buffer'&&!fullView){trailerMute(frame,true);hideBackPlayer(frame)}
   },1500);
   return
  }
@@ -458,9 +463,10 @@ function playerState(frame,state){
   if(!frame.spot.shown()){frame.dataset.away='1';orderBackPlayer(frame,false)}
   else if(!already&&!frame.visible){
    clearTimeout(frame.show);
-   frame.show=setTimeout(()=>{if(frame.isConnected&&frame.dataset.state==='play'&&frame.spot.shown())revealBackPlayer(frame)},isFile(frame)?fileReveal:backTrailerReveal)
+   frame.show=setTimeout(()=>{if(frame.isConnected&&frame.dataset.state==='play'&&frame.spot.shown())revealBackPlayer(frame)},fullView?0:isFile(frame)?fileReveal:backTrailerReveal)
   }
- }else if(state==='pause'){frame.dataset.state='pause';hideBackPlayer(frame)}
+ }else if(state==='pause'){frame.dataset.state='pause';if(!fullView)hideBackPlayer(frame)}
+ showFullBar()
 }
 
 // Déplacer une iframe dans le DOM relance la page YouTube/Vimeo, même sans réécrire
@@ -529,9 +535,10 @@ window.addEventListener('resize',alignTrailer);
 
 // Sur une fiche : à la place de l'image du haut, tant que le haut de la fiche est à l'écran.
 let backTrailerWait=0;
-const headShown=()=>{const panel=$('.filmPanel');return !!panel&&panel.scrollTop<panel.clientHeight*.25};
+const headShown=()=>{const panel=$('.filmPanel');return !!fullView||!!panel&&panel.scrollTop<panel.clientHeight*.25};
 function stopBackTrailer(done,finished){
  clearTimeout(backTrailerWait);backTrailerWait=0;
+ if(fullView){closeFullTrailer();if(done&&!finished)notify('Bande-annonce indisponible pour le moment')}
  const frame=backFrame();
  if(!frame)return;
  const bg=$('.filmBg');
@@ -541,6 +548,7 @@ function stopBackTrailer(done,finished){
 }
 function playDetailTrailer(f,t,frame){
  const head=$('.filmHead');
+ addFilmTool(filmTrailerButton(f));
  let bg=$('.filmBg');
  if(!bg){head.insertAdjacentHTML('afterbegin','<div class="filmBg"></div>');bg=$('.filmBg')}
  if(bg.dataset.done)return;
@@ -548,16 +556,18 @@ function playDetailTrailer(f,t,frame){
  if(releaseId(f)||t.site==='fichier')layerPlayer(f,t,spot,true,frame);
  else backPlayer(bg,t,f,head.clientWidth*.81,head.clientHeight,spot)
 }
-function planBackTrailer(f){
+function planBackTrailer(f,delay=backTrailerDelay){
  clearTimeout(backTrailerWait);
  const here=()=>mode==='detail'&&active===f&&headShown()&&!backFrame();
  backTrailerWait=setTimeout(async()=>{
   backTrailerWait=0;
   if(here())await loadFile(f);
   const t=backSource(f),head=$('.filmHead');
+  // Ni fichier ni vidéo en ligne : ne pas rester sur un écran noir.
+  if(!t&&fullView&&!backFrame()&&!backTrailerWait){stopBackTrailer(true);return}
   if(!t||mode!=='detail'||active!==f||!head||!headShown()||backFrame())return;
   playDetailTrailer(f,t)
- },backTrailerDelay)
+ },delay)
 }
 // Appelée à l'ouverture d'une fiche.
 function backTrailer(f){
@@ -594,6 +604,7 @@ function playHeroTrailer(f,t,frame){
 }
 // Quitter la fiche : remettre le lecteur à la une uniquement si le film et la version correspondent.
 function leaveDetailTrailer(){
+ closeFullTrailer();
  clearTimeout(backTrailerWait);backTrailerWait=0;
  // Un film commence : la vidéo à la une rend le décodeur de la TV, qui n'en a souvent qu'un.
  if(mode==='video'&&isFile(heroFrame()))stopHeroTrailer();
@@ -635,12 +646,73 @@ function followHero(){
  playHeroTrailer(f,t)
 }
 setInterval(followHero,400);
-let trailerFrom='',trailerSite='';
+
+// ——— Bande-annonce en plein écran, depuis la fiche ———
+// Le lecteur du fond s'agrandit sur place (cinema.css) : ni déplacé ni rechargé, il continue là où il en est.
+// La fiche reste ouverte dessous, et Retour y ramène sans interrompre la vidéo. S'il n'y a pas de lecteur
+// (vidéo finie, arrêtée ou pas encore partie), il démarre ici.
+let fullView=null,fullBarWait=0;
+function openFullTrailer(f){
+ if(fullView||mode!=='detail'||!internet.online)return;
+ fullView=document.createElement('div');fullView.id='trailerView';
+ fullView.setAttribute('role','dialog');fullView.setAttribute('aria-modal','true');fullView.setAttribute('aria-label','Bande-annonce de '+f.title);
+ fullView.innerHTML='<div class="trailerBar" data-row>'+btn('close',icon('prev')+'Retour')+btn('trailerplay','Pause','btn primary')+'<span role="status"></span></div>';
+ fullView.addEventListener('pointermove',showFullBar);
+ document.body.append(fullView);
+ fullView.querySelector('.primary').focus({preventScroll:true});
+ document.documentElement.classList.add('trailerFull');
+ const frame=backFrame(),bg=$('.filmBg');
+ if(bg)delete bg.dataset.done;
+ if(!frame)planBackTrailer(f,0);
+ else if(frame.dataset.state==='pause'){frame.dataset.away='';orderBackPlayer(frame,true)}
+ // Encore cachée derrière l'image : la montrer tout de suite, sans revenir au début.
+ else if(frame.dataset.state==='play'&&!frame.visible){clearTimeout(frame.show);revealBackPlayer(frame)}
+ showFullBar()
+}
+function closeFullTrailer(){
+ if(!fullView)return;
+ clearTimeout(fullBarWait);fullView.remove();fullView=null;
+ document.documentElement.classList.remove('trailerFull');
+ const frame=backFrame();
+ // Quittée en pause : sur la fiche, l'image revient.
+ if(frame&&frame.dataset.state==='pause'){trailerMute(frame,true);hideBackPlayer(frame)}
+ if(mode==='detail')focusOn($('.filmPanel [data-a="trailer"]')||$('.filmPanel .actions button'))
+}
+function toggleFullTrailer(play){
+ const frame=backFrame(),state=frame&&frame.dataset.state;
+ if(state)orderBackPlayer(frame,play===undefined?state==='pause':play)
+}
+// Les commandes s'effacent après trois secondes de lecture. Une touche ou la souris les ramène.
+function showFullBar(){
+ if(!fullView)return;
+ const frame=backFrame(),button=fullView.querySelector('.primary'),paused=!!frame&&frame.dataset.state==='pause',ready=!!frame&&!!frame.visible;
+ button.textContent=paused?'Lecture':'Pause';
+ fullView.querySelector('[role="status"]').textContent=ready?'':'Chargement…';
+ fullView.classList.remove('quiet');
+ clearTimeout(fullBarWait);
+ if(ready&&!paused)fullBarWait=setTimeout(()=>{fullView.classList.add('quiet');button.focus({preventScroll:true})},3000)
+}
+function fullTrailerKeys(e){
+ const k=e.keyCode;
+ // Retour suit son chemin habituel (back). OK actionne le bouton choisi.
+ if([10009,27,8].includes(k))return;
+ e.stopImmediatePropagation();
+ if(k!==13)e.preventDefault();
+ if(k===413){closeFullTrailer();return}
+ if([415,19,10252].includes(k))toggleFullTrailer(k===10252?undefined:k===415);
+ if(k===37||k===39)fullView.querySelector(k===37?'[data-a="close"]':'.primary').focus({preventScroll:true});
+ document.body.classList.add('keys');
+ showFullBar()
+}
+backs.detail=()=>{if(!fullView)return false;closeFullTrailer();return true};
+
+// ——— Bande-annonce d'une série, depuis sa page ———
+let trailerSite='';
 function openTrailer(f){
  const t=f&&trailerOf(f);
  if(!t||!internet.online)return;
  const name=f.serial?seriesName(f):f.title,src=trailerSrc(t,f);
- trailerFrom=mode;trailerSite=t.site;
+ trailerSite=t.site;
  openView('trailer','<div class="trailerBox" role="dialog" aria-modal="true" aria-label="Bande-annonce de '+esc(name)+'"><iframe src="'+esc(src)+'" title="Bande-annonce de '+esc(name)+'" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>'+
   '<div class="trailerBar" data-row>'+btn('close',icon('prev')+'Retour')+btn('trailerplay','Pause','btn primary')+'<span>'+esc(t.name||'Bande-annonce')+' · '+esc(t.site)+'</span></div></div>','[data-a="trailerplay"]');
  const frame=$('.trailerBox iframe');
@@ -666,6 +738,7 @@ window.addEventListener('message',e=>{
 });
 // Touches Lecture, Pause et Stop de la télécommande.
 document.addEventListener('keydown',e=>{
+ if(fullView){fullTrailerKeys(e);return}
  if(mode==='trailer'&&[415,19,10252,413].includes(e.keyCode)){
   e.preventDefault();e.stopImmediatePropagation();
   if(e.keyCode===413)back();else toggleTrailer(e.keyCode===10252?undefined:e.keyCode===415)
@@ -681,12 +754,9 @@ document.addEventListener('keydown',e=>{
  }
  if(mode==='fix'&&e.keyCode===13&&e.target.id==='fixQuery'){e.preventDefault();e.stopImmediatePropagation();fixSearch()}
 },true);
-actions.trailer=i=>openTrailer(i&&by(i)||active);
-actions.trailerplay=()=>toggleTrailer();
-backs.trailer=()=>{
- if(trailerFrom!=='detail')return false;
- details(active,'[data-a="trailer"]');return true
-};
+// Le bouton d'une série porte le numéro de son titre, celui d'une fiche ouvre la vidéo du fond.
+actions.trailer=i=>{if(i)openTrailer(by(i));else openFullTrailer(active)};
+actions.trailerplay=()=>{if(fullView)toggleFullTrailer();else toggleTrailer()};
 
 // ——— Corriger la fiche d'un film ———
 let fixQuery='',fixHits=[],fixArts=[],fixBusy=false;

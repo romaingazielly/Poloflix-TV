@@ -177,15 +177,13 @@ function sagaButton(f){
  return saga?btn('filmsaga',icon('stack')+'Saga '+esc(saga.name),'watchAction'):''
 }
 // Sous les commandes de la fiche, avec « Depuis le début » : la flèche bas y mène quel que soit le nombre de boutons.
-function filmTools(f){
- const tools=watchTools(f),saga=sagaButton(f);
- return !saga?tools:tools?tools.replace(/<\/div>$/,saga+'</div>'):'<div class="watchTools" data-row>'+saga+'</div>'
-}
-function addSagaButton(f){
- const row=$('.filmPanel .watchTools'),saga=sagaButton(f);
- if(!saga||$('.filmPanel [data-a="filmsaga"]'))return;
- if(row)row.insertAdjacentHTML('beforeend',saga);
- else $('.filmPanel .actions').insertAdjacentHTML('afterend','<div class="watchTools" data-row>'+saga+'</div>')
+const filmTools=f=>withTools(watchTools(f),filmTrailerButton(f)+sagaButton(f));
+// La bande-annonce et la saga peuvent être trouvées après l'ouverture de la fiche.
+function addFilmTool(button){
+ const row=$('.filmPanel .watchTools'),name=(button.match(/data-a="(\w+)/)||[])[1];
+ if(!name||$('.filmPanel [data-a="'+name+'"]'))return;
+ if(row)row.insertAdjacentHTML('beforeend',button);
+ else $('.filmPanel .actions').insertAdjacentHTML('afterend',withTools('',button))
 }
 // Sur une fiche, la saga du film est demandée sans attendre son tour.
 async function sagaFor(f){
