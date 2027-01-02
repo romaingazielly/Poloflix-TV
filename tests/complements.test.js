@@ -319,3 +319,80 @@ cas('corriger la fiche sans clé TMDB : le panneau l’explique',{},async page=>
  await page.keyboard.press('Escape');
  assert.equal(await focus(page),'fix')
 });
+
+// Les bandes-annonces en fichier. Chromium ne lit pas le H.264 : la vidéo est enregistrée dans la page, en WebM.
+const fichiers=(reponse={nom:'v1'},liste=bandes)=>async page=>{
+ await tmdb([],liste)(page);
+ await page.route('https://query.wikidata.org/**',r=>{
+  const query=new URL(r.request().url()).searchParams.get('query');
+  return r.fulfill({headers:ouvert,json:{results:{bindings:/P1265/.test(query)&&/"(55|77)"/.test(query)?[{a:v('4321')}]:[]}}})
+ });
+ await page.route(/^https:\/\/www\.youtube(-nocookie)?\.com\//,r=>r.fulfill({contentType:'text/html',body:lecteurYoutube}));
+ await page.addInitScript(reponse=>{
+  const pret=(async()=>{
+   const c=document.createElement('canvas');c.width=320;c.height=180;
+   const x=c.getContext('2d'),e=new MediaRecorder(c.captureStream(25),{mimeType:'video/webm'}),t=[];
+   e.ondataavailable=d=>t.push(d.data);e.start(100);
+   const fin=new Promise(ok=>e.onstop=ok),b=setInterval(()=>{x.fillStyle='hsl('+Date.now()%360+',80%,50%)';x.fillRect(0,0,320,180)},40);
+   await new Promise(ok=>setTimeout(ok,1500));clearInterval(b);e.stop();await fin;
+   return URL.createObjectURL(new Blob(t,{type:'video/webm'}))
+  })();
+  window.demandes=[];window.arrets=[];let adresse='';
+  window.poloTrailers={prepare:()=>Promise.resolve(),url:()=>reponse.illisible?'data:video/mp4;base64,AAAA':adresse,stop:nom=>{window.arrets.push(nom);return Promise.resolve()},
+   film:async(id,versions)=>{window.demandes.push([id,versions.join()]);adresse=await pret;if(reponse.erreur)throw Object.assign(Error('service'),{reason:reponse.erreur==='service'?undefined:reponse.erreur});return {nom:reponse.nom}}}
+ },reponse)
+};
+const bouclee=page=>page.evaluate(()=>{const v=document.querySelector('.trailerLayer video');v.loop=true;window.gardee=v});
+cas('bande-annonce en fichier : elle passe avant YouTube, et rien ne reste ouvert en quittant la fiche',{cle:true,avant:fichiers()},async page=>{
+ await ouvrir(page);
+ await page.waitForSelector('#detailTrailer.visible video');await bouclee(page);
+ assert.equal(await page.locator('iframe').count(),0,'YouTube n’est pas appelé');
+ assert.deepEqual(await page.evaluate(()=>window.demandes),[['4321','vf,vost,vo']]);
+ assert.equal(await focus(page),'play');
+ assert.equal(await page.locator('.filmBg.playing').count(),1);
+ // Le son arrive en fondu après l'image.
+ await page.waitForFunction(()=>!window.gardee.muted&&window.gardee.volume===1);
+ await telecommande(page,19);
+ await page.waitForFunction(()=>window.gardee.paused&&window.gardee.muted&&!document.querySelector('.filmBg.playing'));
+ await telecommande(page,415);
+ await page.waitForSelector('.filmBg.playing');
+ // Quitter la fiche vide la vidéo : la TV retrouve son décodeur.
+ await page.keyboard.press('Escape');
+ assert.deepEqual(await page.evaluate(()=>[document.querySelectorAll('video,iframe').length,window.gardee.paused,window.gardee.getAttribute('src'),window.arrets]),[0,true,null,['v1']]);
+ // Rouverte, elle est redemandée au service, qui la lit sur la Freebox.
+ await page.click('.grid [data-a="open-'+idTV(film)+'"]');
+ await page.waitForSelector('#detailTrailer.visible video');
+ assert.equal(await page.evaluate(()=>window.demandes.length),2)
+});
+cas('bande-annonce en fichier : jouée même quand TMDB n’en propose pas, et l’image revient à la fin',{cle:true,avant:fichiers({nom:'v1'},[])},async page=>{
+ await ouvrir(page);
+ await page.waitForSelector('#detailTrailer.visible video');
+ await page.waitForFunction(()=>!document.querySelector('video'));
+ assert.equal(await page.locator('.filmBg.playing').count(),0);
+ await page.waitForTimeout(1200);
+ assert.equal(await page.locator('video,iframe').count(),0,'elle ne repart pas')
+});
+for(const [nom,reponse] of [['absente d’AlloCiné',{erreur:'absente'}],['service injoignable',{erreur:'service'}],['fichier illisible par la TV',{nom:'v1',illisible:true}]])
+ cas('bande-annonce en fichier, '+nom+' : YouTube prend le relais',{cle:true,avant:fichiers(reponse)},async page=>{
+  await ouvrir(page);
+  await page.waitForSelector('.filmBg iframe',{state:'attached'});
+  assert.match(await page.getAttribute('.filmBg iframe','src'),/embed\/CCCCCCCCCCC/);
+  await page.waitForSelector('.filmBg.playing');
+  assert.equal(await page.locator('video').count(),0);
+  assert.equal(await page.evaluate(()=>window.demandes.length),1)
+ });
+cas('bande-annonce en fichier à la une : la même vidéo continue dans la fiche, et s’arrête quand le film commence',{cle:true,images:true,videos:[uneFilm],avant:fichiers()},async page=>{
+ await page.waitForSelector('#heroTrailer.visible video');await bouclee(page);
+ await page.waitForSelector('.hero .cover.playing');
+ await page.evaluate(()=>refreshPage());
+ assert.equal(await page.evaluate(()=>window.gardee===document.querySelector('#heroTrailer video')),true);
+ await page.click('.hero [data-a^="open-"]');
+ await page.waitForSelector('#detailTrailer.visible video');
+ assert.equal(await page.evaluate(()=>window.gardee===document.querySelector('#detailTrailer video')),true);
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('#heroTrailer.visible video');
+ assert.deepEqual(await page.evaluate(()=>[window.gardee===document.querySelector('#heroTrailer video'),window.demandes.length]),[true,1]);
+ // Un film commence depuis l'accueil : plus aucune autre vidéo.
+ await page.evaluate(()=>openView('video','<button>x</button>','button'));
+ assert.deepEqual(await page.evaluate(()=>[document.querySelectorAll('.trailerLayer').length,window.gardee.getAttribute('src')]),[0,null])
+});

@@ -3,7 +3,8 @@
 // Les notes viennent de Wikidata, qui reçoit l'identifiant TMDB ou IMDb du titre, sinon son titre. Cinemeta complète
 // celle d'IMDb, que Wikidata n'a presque jamais pour un film récent. Il ne reçoit que l'identifiant IMDb.
 // La bande-annonce et la correction demandent la clé TMDB. Sur une fiche et à la une, la bande-annonce
-// se charge seule et remplace l'image après quelques secondes : YouTube ou Vimeo ne reçoit que l'identifiant de la vidéo.
+// se charge seule et remplace l'image : un fichier d'AlloCiné gardé sur la Freebox (bandes01.js), sinon YouTube ou
+// Vimeo après quelques secondes. Ces sites ne reçoivent que l'identifiant du film ou de la vidéo.
 const extraKey=f=>f.remote?'t:'+f.tmdb:f.serial?'s:'+f.serial:sagaKey(f);
 function keptFacts(name){
  const box={facts:{},loads:new Map()};
@@ -55,6 +56,12 @@ async function pressScores(f){
  const match=rows.filter(r=>wanted.has(norm(r.l||''))&&Math.abs(yearOf(r.d)-year)<=1),ids=new Set(match.map(r=>r.t));
  return ids.size===1?readScores(match):{}
 }
+// Le numéro TMDB d'un film. À la première ouverture d'un titre de la Freebox, il arrive avec la recherche de sa saga.
+async function movieId(f){
+ if(f.remote)return f.tmdb;
+ const key=sagaKey(f);
+ return (fixOf(f)||{}).tmdb||(sagaFilms.get(key)||{}).m||key&&tmdbKey()&&(await lookupSaga(f)).m||0
+}
 // La note IMDb par Cinemeta. Inutile quand la fiche l'a déjà, impossible sans l'identifiant IMDb du titre.
 async function publicScore(f){
  if(ownScore(f)!==undefined)return {};
@@ -62,8 +69,7 @@ async function publicScore(f){
  if(f.remote){await loadRelease(f);if(f.imdb===undefined)throw Error('fiche incomplète');imdb=f.imdb}
  else if(f.serial){await Promise.resolve(loadPreviews(f.serial)).catch(()=>{});imdb=sheetOf(f).imdb}
  else{
-  // À la première ouverture, le numéro TMDB du film arrive avec la recherche de sa saga, déjà en cours.
-  const key=sagaKey(f),id=(fixOf(f)||{}).tmdb||(sagaFilms.get(key)||{}).m||key&&tmdbKey()&&(await lookupSaga(f)).m;
+  const id=await movieId(f);
   if(id&&tmdbKey())imdb=(await askTMDB('movie/'+Number(id)+'/external_ids')).imdb_id
  }
  const value=(await cinemeta(f.serial?'series':'movie',imdb)).rating;
@@ -208,8 +214,9 @@ function refreshWatchTools(){
  };
  if(mode==='detail'){
   replace($('.filmPanel'),fullTools(active),'.actions');
-  if(!trailerOf(active))stopBackTrailer();
-  else if(!backFrame())planBackTrailer(active);
+  const frame=backFrame();
+  if(!internet.online||frame&&!backSource(active,frame))stopBackTrailer();
+  else if(!frame)planBackTrailer(active);
   if(internet.online)loadFilmExtras()
  }
  if(show&&$('.epIntro')){
@@ -220,6 +227,7 @@ function refreshWatchTools(){
 }
 // Suggestions limitées, sous-titres selon le profil. En fond : sans commandes, et sans le son au départ.
 function trailerSrc(t,f,back){
+ if(t.site==='fichier')return t.url;
  const web=/^https?:/.test(location.protocol),subs=trailerCaptions(t,f);
  return t.site==='Vimeo'?'https://player.vimeo.com/video/'+t.key+'?autoplay=1&dnt=1&title=0&byline=0&portrait=0'+(subs?'&texttrack='+subs:'')+(back?'&controls=0&muted=1':''):
   'https://www.youtube-nocookie.com/embed/'+t.key+'?autoplay=1&rel=0&iv_load_policy=3&playsinline=1&enablejsapi=1&hl=fr'+(subs?'&cc_lang_pref='+subs+'&cc_load_policy=1':'')+(back?'&controls=0&disablekb=1&fs=0&mute=1':'')+(web?'&origin='+encodeURIComponent(location.origin):'')
@@ -228,17 +236,107 @@ const trailerSites=/^https:\/\/(www\.youtube-nocookie\.com|www\.youtube\.com|pla
 const trailerOrder=(site,play)=>site==='Vimeo'?{method:play?'play':'pause'}:{event:'command',func:play?'playVideo':'pauseVideo',args:[]};
 const tellFrame=(frame,message)=>{try{if(frame&&frame.contentWindow)frame.contentWindow.postMessage(JSON.stringify(message),'*')}catch(e){}};
 
+// ——— Bande-annonce en fichier ———
+// Le service bandes01.js prend la vidéo chez AlloCiné une seule fois, puis la relit sur le disque de la Freebox.
+// Une balise vidéo la joue : rien à garder ouvert pour éviter un nouveau téléchargement, contrairement à YouTube.
+// Wikidata fait le lien entre le numéro TMDB du film et celui d'AlloCiné.
+const allocineFacts=keptFacts('allocine'),trailerFiles=new Map();
+const isFile=frame=>!!frame&&frame.dataset.site==='fichier';
+let filesDown=0;
+async function allocineId(f){
+ const key=extraKey(f);
+ if(!allocineFacts.fresh(key,x=>!!x.id,90,3)){
+  const id=Number(await movieId(f));
+  // Film pas encore reconnu par TMDB : rien à retenir, il le sera peut-être plus tard.
+  if(!id)return '';
+  const row=(await sparql('?a WHERE{?t wdt:P4947 "'+id+'"; wdt:P1265 ?a}'))[0];
+  allocineFacts.keep(key,{id:row&&/^\d{1,12}$/.test(row.a||'')?row.a:''})
+ }
+ return allocineFacts.facts[key].id
+}
+// Mêmes préférences que pour YouTube : la VF, ou la version originale, sous-titrée si le profil veut des sous-titres français.
+const fileVersions=f=>(trailerVoice(f)||'fr')==='fr'?['vf','vost','vo']:trailerSubs()==='fr'?['vost','vo','vf']:['vo','vost','vf'];
+const fileEntry=f=>f.serial?null:trailerFiles.get(trailerKey(f));
+// Le fichier est-il encore à chercher ? Une absence vaut dix minutes, une panne du service cinq pour tous les films.
+function fileAwaited(f){
+ if(!window.poloTrailers||f.serial||!internet.online||Date.now()<filesDown||!trailerKey(f))return false;
+ const e=fileEntry(f);
+ return !e||!e.done||!e.t&&Date.now()-e.stamp>600000
+}
+function missingFile(key){trailerFiles.set(key,{t:null,done:true,stamp:Date.now(),load:Promise.resolve()})}
+// Se termine quand le fichier est prêt à lire, ou quand il faut se contenter de YouTube.
+function loadFile(f){
+ if(!fileAwaited(f))return Promise.resolve();
+ const key=trailerKey(f),old=trailerFiles.get(key);
+ if(old&&!old.done)return old.load;
+ const entry={t:null,done:false,stamp:Date.now()};
+ const ask=allocineId(f).then(id=>id?window.poloTrailers.film(id,fileVersions(f)):null).then(found=>{
+  if(!found)return;
+  // Réponse trop tardive : YouTube joue déjà.
+  if(entry.done)window.poloTrailers.stop(found.nom);
+  else entry.t={site:'fichier',key:found.nom,url:window.poloTrailers.url(found.nom)}
+ }).catch(e=>{
+  if(!e||e.message!=='service')return;
+  if(!e.reason)filesDown=Date.now()+300000;
+  // Un autre film a pris la place dans le service : celui-ci n'est pas absent, il sera redemandé.
+  else if(e.reason==='remplacee'&&trailerFiles.get(key)===entry)trailerFiles.delete(key)
+ });
+ entry.load=Promise.race([ask,new Promise(ok=>setTimeout(ok,12000))]).then(()=>{entry.done=true;entry.stamp=Date.now()});
+ trailerFiles.set(key,entry);
+ return entry.load
+}
+// Ce que le fond doit jouer maintenant. Rien tant que le fichier est attendu.
+function backSource(f,frame){
+ // Un lecteur YouTube déjà ouvert garde sa vidéo : le fichier n'est pas recherché pendant qu'il joue.
+ if(frame&&!isFile(frame))return trailerOf(f);
+ if(fileAwaited(f))return null;
+ const e=fileEntry(f);
+ return internet.online&&e&&e.t||trailerOf(f)
+}
+// Un fichier prêt mais jamais joué est redemandé au prochain passage : le service ne garde que le film à l'écran.
+function forgetFiles(){
+ const used=[heroFrame(),backFrame()].filter(isFile).map(x=>x.dataset.file);
+ for(const [key,e] of trailerFiles)if(e.t&&!used.includes(key))trailerFiles.delete(key)
+}
+function filePlayer(t,f){
+ const video=document.createElement('video'),key=trailerKey(f);
+ const live=run=>()=>{if(video.dataset.file)run()};
+ const fail=()=>{
+  // Illisible ou trop lent : YouTube prend la place, sans redemander ce fichier tout de suite.
+  dropBackPlayer(video);missingFile(key);
+  if(mode==='detail'&&active===f)planBackTrailer(f)
+ };
+ video.dataset.file=key;video.muted=true;video.autoplay=true;video.preload='auto';video.setAttribute('playsinline','');
+ for(const [name,state] of [['playing','play'],['pause','pause'],['waiting','buffer'],['ended','end']])video.addEventListener(name,live(()=>playerState(video,state)));
+ video.addEventListener('error',live(fail));
+ video.addEventListener('loadedmetadata',live(()=>{if(video.videoWidth)video.refit();else fail()}));
+ video.ask=setInterval(()=>{
+  if(video.dataset.state||!video.dataset.file){clearInterval(video.ask);return}
+  if(++video.tries>24)fail()
+ },500);
+ video.tries=0;
+ return video
+}
+
 // ——— Bande-annonce en fond : fiche d'un titre et titre à la une ———
 // Le lecteur se charge presque aussitôt, caché et sans le son : YouTube garde ses commandes à l'écran
 // pendant les quatre premières secondes de chaque lecture, et un retour au début les ramènerait.
 // La vidéo remplace ensuite l'image par un fondu, le son arrivant avec elle. Elle se met en pause
 // quand son emplacement quitte l'écran. En pause ou à la fin, l'image revient.
-const backTrailerDelay=500,backTrailerReveal=4200;
-const trailerVolume=(frame,v)=>tellFrame(frame,frame.dataset.site==='Vimeo'?{method:'setVolume',value:v/100}:{event:'command',func:'setVolume',args:[v]});
-const trailerMute=(frame,on)=>tellFrame(frame,frame.dataset.site==='Vimeo'?{method:'setMuted',value:on}:{event:'command',func:on?'mute':'unMute',args:[]});
+// Un fichier n'a ni commandes ni publicité : il se montre dès qu'il joue.
+const backTrailerDelay=500,backTrailerReveal=4200,fileReveal=300;
+const trailerVolume=(frame,v)=>isFile(frame)?frame.volume=v/100:tellFrame(frame,frame.dataset.site==='Vimeo'?{method:'setVolume',value:v/100}:{event:'command',func:'setVolume',args:[v]});
+// Avant tout appui sur une touche, le navigateur arrêterait une vidéo qui prend le son : elle reste muette.
+const silentPage=()=>!!navigator.userActivation&&!navigator.userActivation.hasBeenActive;
+const trailerMute=(frame,on)=>isFile(frame)?frame.muted=on||silentPage():tellFrame(frame,frame.dataset.site==='Vimeo'?{method:'setMuted',value:on}:{event:'command',func:on?'mute':'unMute',args:[]});
 // Le son est coupé avant une pause : la reprise se fait cachée et en silence, comme le premier départ.
 function orderBackPlayer(frame,play){
  if(!play)trailerMute(frame,true);
+ if(isFile(frame)){
+  if(!play)frame.pause();
+  else{const started=frame.play();if(started)started.catch(()=>{})}
+  return
+ }
  if(play&&frame.finished){
   frame.finished=false;
   tellFrame(frame,frame.dataset.site==='Vimeo'?{method:'setCurrentTime',value:0}:{event:'command',func:'seekTo',args:[0,true]})
@@ -259,10 +357,19 @@ function revealBackPlayer(frame){
 function sizeBackPlayer(frame,place,room){
  // La vidéo couvre la place sans se déformer, assez agrandie pour que les bandes noires
  // d'un film en 2,39:1 sortent du cadre, en haut comme en bas.
- const height=Math.ceil(Math.max(place*9/16,room*1.36)),width=Math.ceil(height*16/9);
+ // Un fichier déjà au format large n'a pas de bandes : il remplit la place sans être agrandi davantage.
+ const ratio=isFile(frame)&&frame.videoWidth?frame.videoWidth/frame.videoHeight:16/9;
+ const height=Math.ceil(Math.max(place/ratio,room*(ratio>1.9?1:1.36))),width=Math.ceil(height*ratio);
+ frame.refit=()=>sizeBackPlayer(frame,place,room);
  frame.style.cssText='width:'+width+'px;height:'+height+'px;margin-top:'+(-height/2)+'px;right:'+Math.round((place-width)/2)+'px'
 }
 function backPlayer(holder,t,f,place,room,spot){
+ if(t.site==='fichier'){
+  const video=filePlayer(t,f);
+  video.dataset.site=t.site;video.title='Bande-annonce';video.tabIndex=-1;video.spot=spot;
+  sizeBackPlayer(video,place,room);holder.append(video);video.src=t.url;
+  return video
+ }
  const frame=document.createElement('iframe');
  frame.src=trailerSrc(t,f,true);frame.title='Bande-annonce';frame.tabIndex=-1;
  frame.allow='autoplay; encrypted-media';frame.referrerPolicy='strict-origin-when-cross-origin';
@@ -286,6 +393,13 @@ function hideBackPlayer(frame){
 }
 function dropBackPlayer(frame){
  clearInterval(frame.ask);hideBackPlayer(frame);
+ if(isFile(frame)){
+  // Une vidéo retirée de la page continuerait à jouer : vider sa source rend aussi le décodeur de la TV.
+  const key=frame.dataset.file,e=trailerFiles.get(key);
+  delete frame.dataset.file;
+  if(e&&e.t){window.poloTrailers.stop(e.t.key);trailerFiles.delete(key)}
+  frame.pause();frame.removeAttribute('src');frame.load()
+ }
  if(frame.layer)frame.layer.remove();else frame.remove()
 }
 // Pause quand l'emplacement quitte l'écran, reprise à son retour.
@@ -293,7 +407,7 @@ function placeBackPlayer(frame,shown){
  if((frame.dataset.away==='1')===shown){frame.dataset.away=shown?'':'1';orderBackPlayer(frame,shown)}
  if(!shown)hideBackPlayer(frame)
 }
-const backFrame=()=>$('.filmBg iframe,#detailTrailer iframe'),heroFrame=()=>$('#heroTrailer iframe');
+const backFrame=()=>$('.filmBg iframe,#detailTrailer iframe,#detailTrailer video'),heroFrame=()=>$('#heroTrailer iframe,#heroTrailer video');
 // Certains lecteurs prennent la sélection en démarrant ou en affichant une erreur,
 // même avec tabindex=-1. Rendre la télécommande à la même carte sans faire défiler.
 let trailerFocus=null;
@@ -317,9 +431,17 @@ window.addEventListener('message',e=>{
  if(typeof data==='string')try{data=JSON.parse(data)}catch(err){return}
  if(!data)return;
  const state=data.event==='onStateChange'?data.info:data.info&&data.info.playerState;
- if(data.event==='onError'||data.event==='error'){frame.spot.ended();return}
- if(state===0||data.event==='ended'||data.event==='finish'){frame.spot.ended(true);return}
- if(state===3||data.event==='bufferstart'){
+ if(data.event==='onError'||data.event==='error')playerState(frame,'error');
+ else if(state===0||data.event==='ended'||data.event==='finish')playerState(frame,'end');
+ else if(state===3||data.event==='bufferstart')playerState(frame,'buffer');
+ else if(state===1||data.event==='play'||data.event==='playing'||data.event==='bufferend'&&frame.dataset.state==='buffer')playerState(frame,'play');
+ else if(state===2||data.event==='pause')playerState(frame,'pause')
+});
+// Les changements d'état, annoncés par YouTube, Vimeo ou la balise vidéo.
+function playerState(frame,state){
+ if(state==='error'){frame.spot.ended();return}
+ if(state==='end'){frame.spot.ended(true);return}
+ if(state==='buffer'){
   if(frame.dataset.state==='buffer')return;
   frame.dataset.state='buffer';clearTimeout(frame.show);
   // Ne pas alterner image et vidéo sur chaque petite interruption de débit.
@@ -328,7 +450,7 @@ window.addEventListener('message',e=>{
   },1500);
   return
  }
- if(state===1||data.event==='play'||data.event==='playing'||data.event==='bufferend'&&frame.dataset.state==='buffer'){
+ if(state==='play'){
   clearTimeout(frame.stall);
   const already=frame.dataset.state==='play';
   frame.dataset.state='play';
@@ -336,10 +458,10 @@ window.addEventListener('message',e=>{
   if(!frame.spot.shown()){frame.dataset.away='1';orderBackPlayer(frame,false)}
   else if(!already&&!frame.visible){
    clearTimeout(frame.show);
-   frame.show=setTimeout(()=>{if(frame.isConnected&&frame.dataset.state==='play'&&frame.spot.shown())revealBackPlayer(frame)},backTrailerReveal)
+   frame.show=setTimeout(()=>{if(frame.isConnected&&frame.dataset.state==='play'&&frame.spot.shown())revealBackPlayer(frame)},isFile(frame)?fileReveal:backTrailerReveal)
   }
- }else if(state===2||data.event==='pause'){frame.dataset.state='pause';hideBackPlayer(frame)}
-});
+ }else if(state==='pause'){frame.dataset.state='pause';hideBackPlayer(frame)}
+}
 
 // Déplacer une iframe dans le DOM relance la page YouTube/Vimeo, même sans réécrire
 // son adresse. Seul le calque change de place. Un second lecteur, en pause, permet
@@ -350,11 +472,13 @@ function releaseId(f){
  return source.remote&&releases.has(source.tmdb)?source.tmdb:0
 }
 function matchesPlayer(frame,f,t){
+ if(isFile(frame))return !!t&&frame.src===t.url;
  return !!(frame&&frame.release&&t&&frame.release===releaseId(f)&&frame.src===trailerSrc(t,f,true))
 }
 function retirePlayer(frame,finished=false){
  if(!frame)return;
- if(!frame.release||!internet.online||!tmdbKey()||!releases.has(frame.release)||!finished&&!['play','pause'].includes(frame.dataset.state)){
+ // Un fichier n'est jamais gardé ouvert : il revient du disque en un instant.
+ if(isFile(frame)||!frame.release||!internet.online||!tmdbKey()||!releases.has(frame.release)||!finished&&!['play','pause'].includes(frame.dataset.state)){
   dropBackPlayer(frame);return
  }
  frame.finished=finished;
@@ -421,14 +545,16 @@ function playDetailTrailer(f,t,frame){
  if(!bg){head.insertAdjacentHTML('afterbegin','<div class="filmBg"></div>');bg=$('.filmBg')}
  if(bg.dataset.done)return;
  const spot={shown:headShown,reveal:on=>bg.classList.toggle('playing',on),ended:finished=>stopBackTrailer(true,finished)};
- if(releaseId(f))layerPlayer(f,t,spot,true,frame);
+ if(releaseId(f)||t.site==='fichier')layerPlayer(f,t,spot,true,frame);
  else backPlayer(bg,t,f,head.clientWidth*.81,head.clientHeight,spot)
 }
 function planBackTrailer(f){
  clearTimeout(backTrailerWait);
- backTrailerWait=setTimeout(()=>{
+ const here=()=>mode==='detail'&&active===f&&headShown()&&!backFrame();
+ backTrailerWait=setTimeout(async()=>{
   backTrailerWait=0;
-  const t=trailerOf(f),head=$('.filmHead');
+  if(here())await loadFile(f);
+  const t=backSource(f),head=$('.filmHead');
   if(!t||mode!=='detail'||active!==f||!head||!headShown()||backFrame())return;
   playDetailTrailer(f,t)
  },backTrailerDelay)
@@ -436,9 +562,9 @@ function planBackTrailer(f){
 // Appelée à l'ouverture d'une fiche.
 function backTrailer(f){
  const panel=$('.filmPanel');
- const frame=heroFrame()||backFrame(),t=trailerOf(f);
+ const frame=heroFrame()||backFrame(),t=backSource(f,frame);
  if(matchesPlayer(frame,f,t))playDetailTrailer(f,t,frame);
- else{retirePlayer(frame);planBackTrailer(f)}
+ else{retirePlayer(frame);forgetFiles();planBackTrailer(f)}
  panel.addEventListener('scroll',()=>{
   const frame=backFrame(),shown=headShown();
   if(frame){alignTrailer();placeBackPlayer(frame,shown)}
@@ -469,9 +595,11 @@ function playHeroTrailer(f,t,frame){
 // Quitter la fiche : remettre le lecteur à la une uniquement si le film et la version correspondent.
 function leaveDetailTrailer(){
  clearTimeout(backTrailerWait);backTrailerWait=0;
+ // Un film commence : la vidéo à la une rend le décodeur de la TV, qui n'en a souvent qu'un.
+ if(mode==='video'&&isFile(heroFrame()))stopHeroTrailer();
  const frame=backFrame();
  if(!frame)return;
- const f=heroTitle(),t=f&&trailerOf(f);
+ const f=heroTitle(),t=f&&backSource(f,frame);
  if(matchesPlayer(frame,f,t)){
   heroTrailer.id=f.id;heroTrailer.done=0;
   playHeroTrailer(f,t,frame)
@@ -483,14 +611,15 @@ function followHero(){
   if(mode==='video'||!internet.online||!tmdbKey()||!releases.has(parkedPlayers[i].release))dropBackPlayer(parkedPlayers.splice(i,1)[0]);
  const f=heroTitle(),id=f?f.id:0,now=Date.now();
  if(id!==heroTrailer.id){
-  retirePlayer(heroFrame());
+  retirePlayer(heroFrame());forgetFiles();
+  if(f&&window.poloTrailers&&now>=filesDown)window.poloTrailers.prepare().catch(()=>{});
   if(id&&id!==heroTrailer.done)heroTrailer.done=0;
   heroTrailer.id=id;heroTrailer.since=now;
   if(f)loadTrailer(f);
   return
  }
  if(!f)return;
- const frame=heroFrame(),t=trailerOf(f);
+ const frame=heroFrame(),t=backSource(f,frame);
  if(frame){
   if(!t||frame.src!==trailerSrc(t,f,true)){stopHeroTrailer();return}
   placeBackPlayer(frame,heroShown());
@@ -501,6 +630,7 @@ function followHero(){
  }
  if(!heroShown()){heroTrailer.since=now;return}
  const hero=$('.hero');
+ if(fileAwaited(f)){if(heroTrailer.done!==id&&now-heroTrailer.since>=backTrailerDelay)loadFile(f);return}
  if(!t||!hero||heroTrailer.done===id||now-heroTrailer.since<backTrailerDelay)return;
  playHeroTrailer(f,t)
 }

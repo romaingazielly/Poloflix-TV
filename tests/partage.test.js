@@ -38,10 +38,10 @@ test('service : crée le dossier dédié, écrit à tour de rôle et relit',asyn
 test('service : l’historique Netflix arrive avec la date de chaque fichier sur le disque',async()=>{
  const C='/Disque/Poloflix/catalogue.json',N='/Disque/Poloflix/Netflix/';
  fbx.fichiers[C]=JSON.stringify(doc([video('Un')]));fbx.fichiers[N+'Ana.csv']='Title,Date';fbx.fichiers[N+'fiches.json']='{}';
- fbx.dossiers.add('/Disque/Poloflix/Netflix');fbx.dates[N+'Ana.csv']=1798822056;
+ fbx.dossiers.add('/Disque/Poloflix/Netflix');fbx.dates[N+'Ana.csv']=1798822056;fbx.dates[N+'fiches.json']=1798822296;
  try{
   await appel('catalogue');
-  assert.deepEqual(await appel('historique'),{fichiers:[{nom:'Ana.csv',date:1798822056000,texte:'Title,Date'},{nom:'fiches.json',date:0,texte:'{}'}]})
+  assert.deepEqual(await appel('historique'),{fichiers:[{nom:'Ana.csv',date:1798822056000,texte:'Title,Date'},{nom:'fiches.json',date:1798822296000,texte:'{}'}]})
  }finally{fbx.fichiers[C]='intact';delete fbx.fichiers[N+'Ana.csv'];delete fbx.fichiers[N+'fiches.json'];fbx.dossiers.delete('/Disque/Poloflix/Netflix')}
 });
 test('service : refuse d’écraser une version inconnue ou un contenu invalide',async()=>{

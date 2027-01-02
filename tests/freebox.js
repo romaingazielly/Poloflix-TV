@@ -15,7 +15,7 @@ async function fausseFreebox(avant=()=>false){
  const enfants=dossier=>{
   const prefixe=dossier==='/'?'/':dossier+'/',direct=k=>k.startsWith(prefixe)&&!k.slice(prefixe.length).includes('/');
   return [...[...f.dossiers].filter(direct).map(k=>['dir',k]),...Object.keys(f.fichiers).filter(direct).map(k=>['file',k])]
-   .map(([type,k])=>({type,name:k.slice(prefixe.length),path:b64(k),modification:f.dates[k]}))
+   .map(([type,k])=>({type,name:k.slice(prefixe.length),path:b64(k),...(type==='file'?{size:f.fichiers[k].length,modification:f.dates[k]||Math.floor(Date.now()/1000)}:{})}))
  };
  const serveur=http.createServer((req,res)=>{
   if(avant(req,res))return;

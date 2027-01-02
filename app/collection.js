@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- window.POLO_VERSION='0.9.33';
+ window.POLO_VERSION='0.9.35';
  const revision=location.pathname.match(/\/module\/gh%2Fromaingazielly%2FPoloflix-TV%40([a-f0-9]{40})\/app\/run\.html$/i);
  function rememberVersion(){
   if(!revision)return;
@@ -657,34 +657,44 @@
   })().finally(()=>{startingMKV=null});
   return startingMKV
  };
- // L’ouverture de Netflix et de Canal+ passe par un service : TizenBrew affiche Poloflix comme une page web,
- // sans accès aux commandes de la TV. Absent sur un ordinateur, et dans Poloflix Local qui a cet accès.
- let startingApps=null;
- const appsReady=async()=>await health(18560)==='0.1';
- function startApps(){
-  if(!startingApps)startingApps=(async()=>{
-   if(await appsReady())return;
-   if(!internet.online)throw Error('service');
-   let reason='';
-   recover(serviceRepo+'@c67b1d333dd810159e08d4cfc6f72a6f3bce06c7','applis01.js').then(result=>{reason=result});
-   for(let i=0;i<24&&internet.online;i++){
-    await delay(350);
-    if(await appsReady())return;
-    if(['origine','canal','module','echec'].includes(reason))break
-   }
-   throw Error('service')
-  })().finally(()=>{startingApps=null});
-  return startingApps
+ // Deux petits services réservés à TizenBrew, chacun à une référence fixe : ouvrir Netflix et Canal+, que la page ne peut
+ // pas lancer elle-même, et garder les bandes-annonces sur la Freebox. Absents sur un ordinateur et dans Poloflix Local.
+ function helper(port,release,fileName){
+  let starting=null;
+  const ready=async()=>await health(port)==='0.1';
+  function prepare(){
+   if(!starting)starting=(async()=>{
+    if(await ready())return;
+    if(!internet.online)throw Error('service');
+    let reason='';
+    recover(serviceRepo+'@'+release,fileName).then(result=>{reason=result});
+    for(let i=0;i<24&&internet.online;i++){
+     await delay(350);
+     if(await ready())return;
+     if(['origine','canal','module','echec'].includes(reason))break
+    }
+    throw Error('service')
+   })().finally(()=>{starting=null});
+   return starting
+  }
+  async function ask(path,body=null,wait=6000){
+   await prepare();
+   const c=new AbortController(),timer=setTimeout(()=>c.abort(),wait);
+   try{
+    const r=await fetch(serviceAddress(port)+path,{method:'POST',body,credentials:'omit',cache:'no-store',redirect:'error',signal:c.signal}),answer=await r.json();
+    if(!r.ok)throw Object.assign(Error('service'),{reason:answer.erreur});
+    return answer
+   }finally{clearTimeout(timer)}
+  }
+  return {prepare,ask}
  }
- if(!window.PoloLocal&&location.origin===localOrigin)window.poloApps={prepare:startApps,ask:async path=>{
-  await startApps();
-  const c=new AbortController(),timer=setTimeout(()=>c.abort(),6000);
-  try{
-   const r=await fetch(serviceAddress(18560)+path,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:c.signal}),answer=await r.json();
-   if(!r.ok)throw Object.assign(Error('appli'),{reason:answer.erreur});
-   return answer
-  }finally{clearTimeout(timer)}
- }};
+ if(!window.PoloLocal&&location.origin===localOrigin){
+  window.poloApps=helper(18560,'c67b1d333dd810159e08d4cfc6f72a6f3bce06c7','applis01.js');
+  const trailers=helper(18562,'4ca809f233472a33a584245b0ecf30bd17fe51fd','bandes01.js');
+  // L’autorisation de la Freebox reste entre la page et le service, dans la TV.
+  window.poloTrailers={prepare:trailers.prepare,url:name=>serviceAddress(18562)+'/lire/'+name,stop:name=>trailers.ask('/arreter/'+name).catch(()=>{}),
+   film:(allocine,versions)=>trailers.ask('/film',JSON.stringify({allocine,versions,jeton:access,ip:autoIP()}),20000)}
+ }
  async function connect(){
   if(await health(18550)===serviceVersion)return;
   if(!internet.online)throw Error('serviceAbsent');
