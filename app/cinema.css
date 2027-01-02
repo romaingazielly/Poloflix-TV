@@ -30,7 +30,7 @@ body.readingFilm #detailTrailer~#overlay,#detailTrailer~#overlay .filmPanel{back
 .filmBg.playing:after{background:linear-gradient(90deg,#101115 0%,#101115 19%,#101115da 33%,#1011154a 65%,#1011150a),linear-gradient(0deg,#101115,transparent 16%)}
 .filmWords{width:55%;text-shadow:0 2px 6px #0005}.filmType{font-size:.77rem;letter-spacing:.18em;text-transform:uppercase;font-weight:bold;color:#ff7378;margin-bottom:.65em}
 .filmWords h1,.personInfo h1{font-size:clamp(2rem,4vw,4.2rem);line-height:1.02;letter-spacing:-.043em;font-weight:750;margin:0 0 .4em;overflow-wrap:anywhere;text-wrap:balance}
-.filmMeta{display:flex;flex-wrap:wrap;gap:.45rem 0;font-size:.95rem;font-weight:500;align-items:center;color:#f2f2f4}.filmMeta span+span:before{content:'·';color:#a7a5a9;margin:0 .63rem}.filmMeta .score{color:#ffd075;font-weight:700}
+.filmMeta{display:flex;flex-wrap:wrap;gap:.45rem 0;font-size:.95rem;font-weight:500;align-items:center;color:#f2f2f4}.filmMeta span+span:before{content:'·';color:#a7a5a9;margin:0 .63rem}
 .maker{color:#c6c7ce;margin-top:.7rem;font-size:.94rem}.maker b{color:white;margin-left:.28em}
 .plot{margin-top:1.1rem;color:#f4f4f6;line-height:1.52;font-size:1.02rem;max-width:34rem;text-wrap:pretty;overflow-wrap:anywhere}
 .filmPanel .actions,.sagaPanel .actions{margin-top:1.35rem;gap:.68rem}
@@ -82,7 +82,7 @@ body.keys .filmPanel .primary.absent:focus{outline-color:#ffffff8c}
 .work.absent img,.work.absent .workBlank{opacity:.38;filter:grayscale(.7)}.work.absent strong{color:#b9bac3;font-weight:600}
 
 .filmMeta .tech{border:1px solid #ffffff80;border-radius:.3rem;padding:.02rem .4rem;font-size:.78rem;font-weight:700;letter-spacing:.03em;margin-left:.5rem;color:#e9e9ee}.filmMeta span+.tech:before{content:none}.filmMeta span:not(.tech)+.tech{margin-left:.95rem}
-.filmMeta .scoreBy{font-weight:700}.filmMeta .scoreBy small{font-size:.78em;font-weight:600;color:#c6c7ce;margin-right:.12em}
+.filmScores,.scoreLine{display:flex;flex-wrap:wrap;align-items:center}.filmScores{min-height:1.6rem;margin-top:1.05rem}.filmScores:empty:not(.wait){display:none}.scoreLine:not(:empty){margin-bottom:.75rem}.scoreBy{display:inline-flex;align-items:center;margin-right:1.45rem;color:#f4f4f6;font-size:1.08rem;font-weight:700;white-space:nowrap}.scoreBy svg{display:block;flex:none;height:1.6rem;margin-right:.5rem}
 .trailerBox{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;background:#000}
 .trailerBox iframe{flex:1;min-height:0;width:100%;border:0;background:#000}
 .trailerBar{display:flex;align-items:center;gap:.8rem;padding:.7rem 4vw;background:#0b0c10}

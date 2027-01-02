@@ -75,16 +75,16 @@ function details(f,sel){
  const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
  const story=storyOf(f);
  const directors=team.filter(x=>x.category==='director'||x.category==='creator');
- const tags=()=>scoreBadges(f)+[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('')+techBadges(f);
- const rating=Number(f.rating)>0?'<span class="score">★ '+esc(String(f.rating).replace('.',','))+' / 10</span>':'';
+ const tags=()=>[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('')+techBadges(f);
  const label=directors.length&&directors[0].category==='creator'?'Création':'Réalisation';
  // Une nouveauté n'est pas sur la Freebox : ses plateformes ou la lecture grisée, ni liste, ni J'aime, ni masquage.
  // Une nouveauté présente sur la Freebox garde sa lecture, suivie de ses plateformes.
  const controls=f.remote?absentControls(f):
   btn('play',icon('play')+playText,'btn primary')+offerButtons(f)+listbtn(f)+opinionButtons([f.id])+btn('hide',icon('hide'),'btn round','Masquer ce titre');
- const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Disponible sur',offerNames(f)&&offerNames(f)+' (source : JustWatch)'],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Image',techOf(f).video],['Son',techOf(f).audio],...scoreRows(f),['Note '+(f.remote?'TMDB':f.ratingBy||'IMDb'),Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
- const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?(sagaOf(f)?'Film · Saga '+sagaOf(f).name:'Film · Nouveauté'):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
+ const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Disponible sur',offerNames(f)&&offerNames(f)+' (source : JustWatch)'],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Image',techOf(f).video],['Son',techOf(f).audio],...scoreRows(f)].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
+ const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?(sagaOf(f)?'Film · Saga '+sagaOf(f).name:'Film · Nouveauté'):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
+ '<div class="filmScores'+(scoresAwaited(f)?' wait':'')+'">'+scoreBadges(f)+'</div>'+
  '<p class="plot">'+esc(story.top)+'</p>'+
  '<div class="actions" data-row>'+controls+'</div>'+
  fullTools(f)+'</div></div>';
@@ -94,19 +94,23 @@ function details(f,sel){
  aboutBlock(story.full)+'</div></div></div></div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
  openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||(f.remote?'.actions button':'[data-a="play"]'));
+ const redraw=()=>{$('.filmMeta').innerHTML=tags();$('.filmScores').innerHTML=scoreBadges(f);$('.specRows').innerHTML=facts()};
  const loading=loadTeam(f);
  // La durée et le pays d'une nouveauté arrivent avec son équipe.
  if(f.remote)loading.then(()=>{
   if(mode!=='detail'||active!==f)return;
-  $('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts();showOffers(f)
+  redraw();showOffers(f)
  });
- probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
+ probeTime(f,()=>{$('.filmMeta').innerHTML=tags()});
  // Relancer aussi les demandes interrompues quand la fiche reste ouverte.
  loadFilmExtras=()=>{
   if(!f.remote&&!f.serial&&!sagaOf(f))sagaFor(f).then(saga=>{
    if(saga&&mode==='detail'&&active===f)addSagaButton(f)
   });
-  loadScores(f).then(changed=>{if(changed&&mode==='detail'&&active===f){$('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts()}});
+  loadScores(f).then(changed=>{
+   if(mode!=='detail'||active!==f)return;
+   $('.filmScores').classList.remove('wait');if(changed)redraw()
+  });
   loadTrailer(f).then(found=>{if(found&&mode==='detail'&&active===f)planBackTrailer(f)})
  };
  backTrailer(f);loadFilmExtras();
@@ -115,7 +119,7 @@ function details(f,sel){
  // La lecture démarre plus vite si le fichier est déjà ouvert.
  if(available[f.id]){
   const format=window.lecteur.prepare(f);
-  if(format)format.then(m=>{if(m&&mode==='detail'&&active===f){$('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts()}}).catch(()=>{})
+  if(format)format.then(m=>{if(m&&mode==='detail'&&active===f)redraw()}).catch(()=>{})
  }
 }
 // Le bouton Retour reste accessible même au bas d’une longue fiche.

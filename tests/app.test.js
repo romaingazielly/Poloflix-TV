@@ -21,7 +21,7 @@ const cas=(nom,options,fn)=>test(nom,async()=>{
 
 test('le code reste lisible par les anciennes TV (ES2018)',()=>{
  const acorn=require('acorn');
- const fichiers=['service.js','service091.js','service093.js','service094.js','mkv098.js','mkv099.js',...fs.readdirSync(path.join(racine,'app')).filter(f=>f.endsWith('.js')).map(f=>'app/'+f)];
+ const fichiers=['service.js','service091.js','service093.js','service094.js','mkv098.js','mkv099.js','applis01.js',...fs.readdirSync(path.join(racine,'app')).filter(f=>f.endsWith('.js')).map(f=>'app/'+f)];
  for(const f of fichiers)assert.doesNotThrow(()=>acorn.parse(fs.readFileSync(path.join(racine,f),'utf8'),{ecmaVersion:2018}),f)
 });
 test('le numéro de version est le même partout',()=>{

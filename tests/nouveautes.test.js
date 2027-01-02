@@ -75,8 +75,9 @@ cas('fiche d’une nouveauté : lecture grisée, équipe et durée',{avant:tmdb(
  assert.match(await page.innerText('.filmType'),/nouveauté/i);
  assert.match(await page.innerText('.plot'),/Résumé de Film Nouveau/);
  await page.waitForSelector('.personTile[data-who="Jeanne Réal"]');
- assert.match(await page.innerText('.filmMeta'),/7,3 \/ 10[\s\S]*2h12[\s\S]*Science-fiction/);
- assert.match(await page.innerText('.specs'),/Pays\s+France[\s\S]*Note TMDB\s+7,3 \/ 10/);
+ assert.match(await page.innerText('.filmMeta'),/2h12[\s\S]*Science-fiction/);
+ assert.match(await page.innerText('.specs'),/Pays\s+France/);
+ assert.doesNotMatch(await page.innerText('.filmPanel'),/Note TMDB|7,3/);
  // OK sur le bouton grisé : un message, aucune lecture.
  await page.keyboard.press('Enter');
  assert.match(await page.textContent('#toast'),/n’est pas sur la Freebox/);
@@ -325,6 +326,50 @@ cas('sur la TV : la touche Lecture d’une carte ouvre la première plateforme, 
  await page.waitForFunction(()=>/Canal\+ n’est pas installée/.test(document.querySelector('#toast').textContent));
  assert.equal((await lancements(page)).length,1);
  assert.equal(await page.evaluate(()=>mode),'detail')
+});
+// Dans TizenBrew, la page n'a pas d'accès « tizen » : le service applis01.js ouvre l'appli à sa place.
+// « ouvre » : l'appli prend l'écran. « panne » : le service est injoignable. Sinon, la raison d'un échec.
+const parService=reponses=>async page=>{
+ await tmdb([],sorties,plateformes)(page);await justwatch([],101)(page);
+ await page.addInitScript(reponses=>{
+  window.demandes=[];window.onglets=[];window.reponses=reponses;window.open=(...a)=>{window.onglets.push(a[0]);return null};
+  window.poloApps={prepare:async()=>{window.pret=true},ask:async path=>{
+   window.demandes.push(path);
+   const suite=window.reponses[path]||window.reponses.sinon||'absente';
+   if(Array.isArray(suite))return {ids:suite};
+   if(suite==='panne')throw Error('service');
+   if(suite!=='ouvre')throw Object.assign(Error('appli'),{reason:suite});
+   for(const cache of [true,false]){Object.defineProperty(document,'hidden',{configurable:true,value:cache});document.dispatchEvent(new Event('visibilitychange'))}
+   return {ok:true}
+  }}
+ },reponses)
+};
+const voirSur=async(page,n)=>{
+ await attendreRayon(page);await page.focus('.rail [data-a="new-101"]');await page.keyboard.press('Enter');
+ await page.waitForSelector('.personTile[data-who="Jeanne Réal"]');await page.click('[data-a="offer-'+n+'"]')
+};
+const demandes=(page,n)=>page.waitForFunction(n=>window.demandes.length===n&&!opening,n).then(()=>page.evaluate(()=>window.demandes));
+const aucunSite=async page=>assert.deepEqual(await page.evaluate(()=>window.onglets),[]);
+cas('dans TizenBrew : l’appli de la TV s’ouvre par le service, jamais le site de la plateforme',{avant:parService({
+ '/applis/netflix':['3201907018807'],'/fiche/netflix/3201907018807/81234567':'ouvre','/applis/canal':['3201606009910'],'/accueil/canal/3201606009910':'ouvre'})},async page=>{
+ await voirSur(page,0);await demandes(page,2);
+ assert.equal(await page.evaluate(()=>window.pret),true,'le service démarre dès l’ouverture de la fiche');
+ await page.click('[data-a="offer-1"]');
+ assert.deepEqual(await demandes(page,4),['/applis/netflix','/fiche/netflix/3201907018807/81234567','/applis/canal','/accueil/canal/3201606009910']);
+ await aucunSite(page)
+});
+cas('dans TizenBrew : l’interface réseau de la TV en dernier recours',{avant:parService({'/applis/canal':[],'/reseau/canal/3201606009910':'ouvre'})},async page=>{
+ await voirSur(page,1);
+ assert.deepEqual(await demandes(page,4),['/applis/canal','/accueil/canal/guMmq95nKK.CanalPlusLauncher','/accueil/canal/3201606009910','/reseau/canal/3201606009910']);
+ await aucunSite(page)
+});
+cas('dans TizenBrew : un échec se dit, sans ouvrir de site',{avant:parService({'/applis/netflix':'panne','/applis/canal':[]})},async page=>{
+ const message=texte=>page.waitForFunction(t=>document.querySelector('#toast').textContent.includes(t)&&!opening,texte);
+ await voirSur(page,0);await message('ne répond pas');
+ await page.click('[data-a="offer-1"]');await message('Canal+ n’est pas installée');
+ await page.evaluate(()=>{window.reponses.sinon='refus'});
+ await page.click('[data-a="offer-1"]');await message('ne permet pas d’ouvrir Canal+');
+ await aucunSite(page)
 });
 // Sur un ordinateur, la page du film chez la plateforme s'ouvre dans un nouvel onglet.
 const onglets=page=>page.addInitScript(()=>{window.onglets=[];window.open=(...a)=>{window.onglets.push(a.slice(0,2));return null}});

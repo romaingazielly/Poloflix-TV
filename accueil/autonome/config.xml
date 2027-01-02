@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://github.com/romaingazielly/Poloflix-TV/local" version="0.9.32" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://github.com/romaingazielly/Poloflix-TV/local" version="0.9.33" viewmodes="maximized">
     <tizen:application id="PoloLocal1.Poloflix" package="PoloLocal1" required_version="5.0"/>
     <content src="run.html"/>
     <feature name="http://tizen.org/feature/screen.size.all"/>

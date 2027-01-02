@@ -363,7 +363,7 @@ cas('fiches hors ligne : notes et repères conservés, aucune vidéo ou correcti
  offline:true,cle:true,avant:complements,profil:{list:[idTV(ep)]}
 },async(p,web)=>{
  await p.click('[data-a="films"]');await p.click('.grid [data-a="open-'+idTV(a)+'"]');
- assert.match(await p.innerText('.filmMeta'),/Metacritic\s*78/);
+ assert.equal(await p.locator('.filmScores [aria-label="Metacritic : 78 / 100"]').count(),1);
  assert.equal(await p.locator('[data-a="fix"],[data-a="trailer"]').count(),0);
  await p.keyboard.press('Escape');
  await p.click('[data-a="series"]');await p.click('.grid .serie');

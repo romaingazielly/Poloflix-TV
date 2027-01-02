@@ -1,6 +1,7 @@
 'use strict';
 // Compléments d'une fiche : notes IMDb, Rotten Tomatoes et Metacritic, bande-annonce, correction de la fiche.
-// Les notes viennent de Wikidata, qui reçoit l'identifiant TMDB ou IMDb du titre, sinon son titre.
+// Les notes viennent de Wikidata, qui reçoit l'identifiant TMDB ou IMDb du titre, sinon son titre. Cinemeta complète
+// celle d'IMDb, que Wikidata n'a presque jamais pour un film récent. Il ne reçoit que l'identifiant IMDb.
 // La bande-annonce et la correction demandent la clé TMDB. Sur une fiche et à la une, la bande-annonce
 // se charge seule et remplace l'image après quelques secondes : YouTube ou Vimeo ne reçoit que l'identifiant de la vidéo.
 const extraKey=f=>f.remote?'t:'+f.tmdb:f.serial?'s:'+f.serial:sagaKey(f);
@@ -32,7 +33,7 @@ function readScores(rows){
  }
  return out
 }
-async function askScores(f){
+async function pressScores(f){
  let known='';
  if(f.remote)known=f.tmdb?'?t wdt:P4947 "'+Number(f.tmdb)+'".':'';
  else if(f.serial){
@@ -54,25 +55,65 @@ async function askScores(f){
  const match=rows.filter(r=>wanted.has(norm(r.l||''))&&Math.abs(yearOf(r.d)-year)<=1),ids=new Set(match.map(r=>r.t));
  return ids.size===1?readScores(match):{}
 }
+// La note IMDb par Cinemeta. Inutile quand la fiche l'a déjà, impossible sans l'identifiant IMDb du titre.
+async function publicScore(f){
+ if(ownScore(f)!==undefined)return {};
+ let imdb='';
+ if(f.remote){await loadRelease(f);if(f.imdb===undefined)throw Error('fiche incomplète');imdb=f.imdb}
+ else if(f.serial){await Promise.resolve(loadPreviews(f.serial)).catch(()=>{});imdb=sheetOf(f).imdb}
+ else{
+  // À la première ouverture, le numéro TMDB du film arrive avec la recherche de sa saga, déjà en cours.
+  const key=sagaKey(f),id=(fixOf(f)||{}).tmdb||(sagaFilms.get(key)||{}).m||key&&tmdbKey()&&(await lookupSaga(f)).m;
+  if(id&&tmdbKey())imdb=(await askTMDB('movie/'+Number(id)+'/external_ids')).imdb_id
+ }
+ const value=(await cinemeta(f.serial?'series':'movie',imdb)).rating;
+ return value>0&&value<=10?{imdb:String(value).replace('.',',')}:{}
+}
+// Une source muette n'efface pas l'autre : ses notes sont redemandées plus tard.
+async function askScores(f){
+ let failed=0;
+ const mute=()=>{failed++;return {}},[press,open]=await Promise.all([pressScores(f).catch(mute),publicScore(f).catch(mute)]);
+ if(failed===2)throw Error('notes indisponibles');
+ return Object.assign({v:2},press,open,failed?{partial:true}:{})
+}
+// Une sortie récente change de note : une semaine. Une réponse incomplète attend dix minutes, et celles
+// des versions sans Cinemeta (sans « v ») sont relues.
+function scoresFresh(f,key){
+ const old=scores.facts[key];
+ if(!old||old.v!==2)return false;
+ return old.partial?Date.now()-old.stamp<600000:scores.fresh(key,hasScore,f.remote?7:45,f.remote?1:7)
+}
 const hasScore=x=>!!x&&(x.imdb!==undefined||x.rt!==undefined||x.mc!==undefined);
+// La fiche garde la place des notes attendues : ses boutons ne bougent pas à leur arrivée.
+const scoresAwaited=f=>{const key=extraKey(f);return !!key&&internet.online&&!scoresFresh(f,key)};
 // Résout à vrai quand les notes viennent d'arriver : la fiche se redessine.
 function loadScores(f){
  const key=extraKey(f);
- if(!key||!internet.online||scores.fresh(key,hasScore,45,7))return Promise.resolve(false);
+ if(!key||!internet.online||scoresFresh(f,key))return Promise.resolve(false);
  if(!scores.loads.has(key))scores.loads.set(key,askScores(f).then(found=>{scores.keep(key,found);return true},()=>false).then(done=>{scores.loads.delete(key);return done}));
  return scores.loads.get(key)
 }
+// La note IMDb de la fiche passe avant celle trouvée en ligne. Celle de TMDB ou de TVmaze n'en tient pas lieu.
+const ownScore=f=>!f.remote&&Number(f.rating)>0&&(f.ratingBy||'IMDb')==='IMDb'?String(f.rating).replace('.',','):undefined;
 function scoreList(f){
- const s=scores.facts[extraKey(f)]||{},own=!f.remote&&!f.serial&&Number(f.rating)>0&&(f.ratingBy||'IMDb')==='IMDb';
- return [s.imdb!==undefined&&!own?['IMDb',s.imdb+' / 10']:null,s.rt!==undefined?['Rotten Tomatoes',s.rt+' %']:null,s.mc!==undefined?['Metacritic',s.mc+' / 100']:null].filter(Boolean)
+ const s=scores.facts[extraKey(f)]||{},own=ownScore(f),imdb=own===undefined?s.imdb:own;
+ return [{key:'imdb',by:'IMDb',value:imdb,of:' / 10'},{key:s.rt<60?'rotten':'rt',by:'Rotten Tomatoes',value:s.rt,of:' %'},{key:'mc',by:'Metacritic',value:s.mc,of:' / 100'}].filter(x=>x.value!==undefined)
 }
-const scoreBadges=f=>scoreList(f).map(([by,v])=>'<span class="scoreBy"><small>'+by+'</small> '+esc(v.replace(/ \/ 100?$/,''))+'</span>').join('');
-const scoreRows=f=>scoreList(f).map(([by,v])=>[by==='IMDb'?'Note IMDb':by,v]);
-// Sur la page d'une série : une ligne sous sa note.
+// Les logos des trois sites, dessinés dans la page : rien à télécharger. Rotten Tomatoes a deux logos, la tomate
+// à partir de 60 % et la tache verte en dessous.
+const scoreLogo=(box,width,drawing)=>'<svg viewBox="0 0 '+box+'" style="width:'+width+'rem" aria-hidden="true">'+drawing+'</svg>';
+const scoreLogos={
+ imdb:scoreLogo('575 290',3.1,'<path fill="#f6c700" d="M575 24.91C573.44 12.15 563.97 1.98 551.91 0C499.05 0 76.18 0 23.32 0C10.11 2.17 0 14.16 0 28.61C0 51.84 0 237.64 0 260.86C0 276.86 12.37 289.83 27.64 289.83C79.63 289.83 495.6 289.83 547.59 289.83C561.65 289.83 573.26 278.82 575 264.57C575 216.64 575 48.87 575 24.91Z"/><path d="M69.35 58.24L114.98 58.24L114.98 233.89L69.35 233.89L69.35 58.24ZM201.2 139.15C197.28 112.38 195.1 97.5 194.67 94.53C192.76 80.2 190.94 67.73 189.2 57.09C185.25 57.09 165.54 57.09 130.04 57.09L130.04 232.74L170.01 232.74L170.15 116.76L186.97 232.74L215.44 232.74L231.39 114.18L231.54 232.74L271.38 232.74L271.38 57.09L211.77 57.09L201.2 139.15ZM346.71 93.63C347.21 95.87 347.47 100.95 347.47 108.89C347.47 115.7 347.47 170.18 347.47 176.99C347.47 188.68 346.71 195.84 345.2 198.48C343.68 201.12 339.64 202.43 333.09 202.43C333.09 190.9 333.09 98.66 333.09 87.13C338.06 87.13 341.45 87.66 343.25 88.7C345.05 89.75 346.21 91.39 346.71 93.63ZM367.32 230.95C372.75 229.76 377.31 227.66 381.01 224.67C384.7 221.67 387.29 217.52 388.77 212.21C390.26 206.91 391.14 196.38 391.14 180.63C391.14 174.47 391.14 125.12 391.14 118.95C391.14 102.33 390.49 91.19 389.48 85.53C388.46 79.86 385.93 74.71 381.88 70.09C377.82 65.47 371.9 62.15 364.12 60.13C356.33 58.11 343.63 57.09 321.54 57.09C319.27 57.09 307.93 57.09 287.5 57.09L287.5 232.74L342.78 232.74C355.52 232.34 363.7 231.75 367.32 230.95ZM464.76 204.7C463.92 206.93 460.24 208.06 457.46 208.06C454.74 208.06 452.93 206.98 452.01 204.81C451.09 202.65 450.64 197.72 450.64 190C450.64 185.36 450.64 148.22 450.64 143.58C450.64 135.58 451.04 130.59 451.85 128.6C452.65 126.63 454.41 125.63 457.13 125.63C459.91 125.63 463.64 126.76 464.6 129.03C465.55 131.3 466.03 136.15 466.03 143.58C466.03 146.58 466.03 161.58 466.03 188.59C465.74 197.84 465.32 203.21 464.76 204.7ZM406.68 231.21L447.76 231.21C449.47 224.5 450.41 220.77 450.6 220.02C454.32 224.52 458.41 227.9 462.9 230.14C467.37 232.39 474.06 233.51 479.24 233.51C486.45 233.51 492.67 231.62 497.92 227.83C503.16 224.05 506.5 219.57 507.92 214.42C509.34 209.26 510.05 201.42 510.05 190.88C510.05 185.95 510.05 146.53 510.05 141.6C510.05 131 509.81 124.08 509.34 120.83C508.87 117.58 507.47 114.27 505.14 110.88C502.81 107.49 499.42 104.86 494.98 102.98C490.54 101.1 485.3 100.16 479.26 100.16C474.01 100.16 467.29 101.21 462.81 103.28C458.34 105.35 454.28 108.49 450.64 112.7C450.64 108.89 450.64 89.85 450.64 55.56L406.68 55.56L406.68 231.21Z"/>'),
+ rt:scoreLogo('139 142',1.56,'<path fill="#f93208" d="m20.154 40.829c-28.149 27.622-13.657 61.011-5.734 71.931 35.254 41.954 92.792 25.339 111.89-5.9071 4.7608-8.2027 22.554-53.467-23.976-78.009z"/><path fill="#f93208" d="m39.613 39.265 4.7778-8.8607 28.406-5.0384 11.119 9.2082z"/><path fill="#02902e" d="m39.436 8.5696 8.9682-5.2826 6.7569 15.479c3.7925-6.3226 13.79-16.316 24.939-4.6684-4.7281 1.2636-7.5161 3.8553-7.7397 8.4768 15.145-4.1697 31.343 3.2127 33.539 9.0911-10.951-4.314-27.695 10.377-41.771 2.334 0.009 15.045-12.617 16.636-19.902 17.076 2.077-4.996 5.591-9.994 1.474-14.987-7.618 8.171-13.874 10.668-33.17 4.668 4.876-1.679 14.843-11.39 24.448-11.425-6.775-2.467-12.29-2.087-17.814-1.475 2.917-3.961 12.149-15.197 28.625-8.476z"/>'),
+ rotten:scoreLogo('145 140',1.62,'<path fill="#0fc755" d="M47.4 35.342c-13.607-7.935-12.32-25.203 2.097-31.88 26.124-6.531 29.117 13.78 22.652 30.412-6.542 24.11 18.095 23.662 19.925 10.067 3.605-18.412 19.394-26.695 31.67-16.359 12.598 12.135 7.074 36.581-17.827 34.187-16.03-1.545-19.552 19.585.839 21.183 32.228 1.915 42.49 22.167 31.04 35.865-15.993 15.15-37.691-4.439-45.512-19.505-6.8-9.307-17.321.11-13.423 6.502 12.983 19.465 2.923 31.229-10.906 30.62-13.37-.85-20.96-9.06-13.214-29.15 3.897-12.481-8.595-15.386-16.57-5.45-11.707 19.61-28.865 13.68-33.976 4.19-3.243-7.621-2.921-25.846 24.119-23.696 16.688 4.137 11.776-12.561-.63-13.633-9.245-.443-30.501-7.304-22.86-24.54 7.34-11.056 24.958-11.768 33.348 6.293 3.037 4.232 8.361 11.042 18.037 5.033 3.51-5.197 1.21-13.9-8.809-20.135z"/>'),
+ mc:scoreLogo('88 88',1.6,'<circle fill="#001b36" stroke="#fc0" stroke-width="4.6" cx="44" cy="44" r="41.6"/><path transform="translate(-10 -961) matrix(1.2756629 -1.3487733 1.3685717 1.2634987 -267.04706 1066.0743)" fill="#fff" d="m126.73438,92.087002 5.05859,0 0,2.832031 c 1.80989-2.200501 3.96483-3.30076 6.46484-3.300781 1.32811,2.1e-5 2.48045,.273458 3.45703,.820312 .97655,.546895 1.77733,1.373717 2.40235,2.480469 .91144-1.106752 1.89451-1.933574 2.94922-2.480469 1.05466-0.546854 2.18096-0.820291 3.3789-0.820312 1.52341,2.1e-5 2.81247,.309265 3.86719,.927734 1.05466,.618509 1.84242,1.526711 2.36328,2.724609 .37757,.885434 .56637,2.317724 .56641,4.296875 l 0,13.26172-5.48828,0 0-11.85547 c-3e-5-2.057277-0.18883-3.385401-0.56641-3.984375-0.50784-0.781233-1.28909-1.171858-2.34375-1.171875-0.76825,1.7e-5-1.49091,.234392-2.16797,.703125-0.6771,.468766-1.16538,1.155614-1.46484,2.060547-0.2995,.904961-0.44924,2.333998-0.44922,4.287108 l 0,9.96094-5.48828,0 0-11.36719 c-2e-5-2.018214-0.0977-3.320296-0.29297-3.906248-0.19533-0.585922-0.49806-1.02212-0.9082-1.308594-0.41017-0.286442-0.96681-0.429671-1.66993-0.429688-0.84636,1.7e-5-1.60808,.227882-2.28515,.683594-0.6771,.455745-1.16212,1.113297-1.45508,1.972656-0.29298,.859389-0.43946,2.28517-0.43945,4.27734 l 0,10.07813-5.48828,0z"/>')
+};
+const scoreBadges=f=>scoreList(f).map(x=>'<span class="scoreBy" role="img" aria-label="'+x.by+' : '+esc(x.value+x.of)+'">'+scoreLogos[x.key]+esc(x.value+(x.of===' %'?x.of:''))+'</span>').join('');
+const scoreRows=f=>scoreList(f).map(x=>[x.by==='IMDb'?'Note IMDb':x.by,x.value+x.of]);
+// Sur la page d'une série : au-dessus de son résumé.
 function scoreLine(f){
  loadScores(f).then(changed=>{if(changed&&show===f.serial&&$('.epIntro')&&scoreList(f).length)showIntro()});
- const list=scoreList(f);
- return list.length?'<p class="scoreLine">'+list.map(([by,v])=>'<span>'+by+'</span> '+esc(v)).join(' · ')+'</p>':''
+ return '<div class="scoreLine">'+scoreBadges(f)+'</div>'
 }
 
 // ——— Bande-annonce ———

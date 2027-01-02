@@ -136,7 +136,7 @@ const riche=[1,2].map(e=>episode('Ma Série',1,e,{story:'Résumé.',country:'Fra
 const actif=page=>page.evaluate(()=>document.activeElement.dataset.a);
 cas('présentation : acteurs accessibles à la télécommande, avec leur J’aime',{videos:riche},async page=>{
  await ouvrir(page);
- assert.match(await page.innerText('.epAbout'),/Résumé\.[\s\S]*De : Jean Réal[\s\S]*Pays : France[\s\S]*★ 8,2/);
+ assert.match(await page.innerText('.epAbout'),/8,2[\s\S]*Résumé\.[\s\S]*De : Jean Réal[\s\S]*Pays : France/);
  await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowRight');
  const tuile=await actif(page);
  await page.keyboard.press('Enter');
@@ -174,7 +174,7 @@ cas('fiche sans résumé ni acteurs : complétée en français, sans clé',{vide
  await ouvrir(page);
  await page.waitForFunction(()=>/Oswald/.test(document.querySelector('.epPlot').textContent));
  assert.equal(await page.innerText('.epPlot'),'Oswald Cobb monte en puissance dans le monde criminel de Gotham City, une semaine après le drame.');
- assert.match(await page.innerText('.epAbout'),/États-Unis[\s\S]*2024[\s\S]*8,6/);
+ assert.match(await page.innerText('.epAbout'),/8,6[\s\S]*États-Unis[\s\S]*2024/);
  assert.equal(await page.innerText('.epIntro .personTile strong'),'Colin Farrell');
  assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('epResume')),true);
  const ecart=await page.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect();return r('.epResume').top-r('.epIntro .filmMeta').bottom});

@@ -35,9 +35,12 @@ const wikidata=(demandes,parTitre)=>page=>page.route('https://query.wikidata.org
 const sansCle=[];
 cas('notes de la presse sans clé : le bon film par son titre et son année, gardées par la TV',{avant:wikidata(sansCle,true)},async page=>{
  await ouvrir(page);
- await page.waitForSelector('.filmMeta .scoreBy');
- // La note IMDb du catalogue n'est pas répétée. Le Tomatomètre passe avant la note moyenne de Rotten Tomatoes.
- assert.deepEqual(await page.$$eval('.filmMeta .scoreBy',list=>list.map(x=>x.textContent)),['Rotten Tomatoes 87 %','Metacritic 74']);
+ await page.waitForSelector('.filmScores [aria-label^="Metacritic"]');
+ // La note IMDb du catalogue passe avant celle de Wikidata. Le Tomatomètre passe avant la note moyenne de Rotten Tomatoes.
+ assert.deepEqual(await page.$$eval('.filmScores .scoreBy',list=>list.map(x=>x.getAttribute('aria-label'))),['IMDb : 7,5 / 10','Rotten Tomatoes : 87 %','Metacritic : 74 / 100']);
+ // Des logos à la place des noms, juste au-dessus du résumé.
+ assert.deepEqual(await page.$$eval('.filmScores .scoreBy',list=>list.map(x=>[x.textContent,x.querySelectorAll('svg').length])),[['7,5',1],['87 %',1],['74',1]]);
+ assert.equal(await page.evaluate(()=>document.querySelector('.filmScores').nextElementSibling.className),'plot');
  const lignes=await page.$$eval('.specRows p',list=>list.map(x=>x.textContent.trim()));
  assert.ok(lignes.includes('Rotten Tomatoes 87 %')&&lignes.includes('Metacritic 74 / 100')&&lignes.includes('Note IMDb 7,5 / 10'),lignes.join(' | '));
  assert.equal(await focus(page),'play','la sélection ne bouge pas');
@@ -48,8 +51,25 @@ cas('notes de la presse sans clé : le bon film par son titre et son année, gar
  assert.equal(await page.locator('[data-a="trailer"]').count(),0);
  await page.reload();await page.waitForSelector('[data-a="films"]');
  await ouvrir(page);
- assert.deepEqual(await page.$$eval('.filmMeta .scoreBy',list=>list.map(x=>x.textContent)),['Rotten Tomatoes 87 %','Metacritic 74']);
+ assert.deepEqual(await page.$$eval('.filmScores .scoreBy',list=>list.map(x=>x.getAttribute('aria-label'))),['IMDb : 7,5 / 10','Rotten Tomatoes : 87 %','Metacritic : 74 / 100']);
  assert.equal(sansCle.length,1,'les notes restent dans la TV')
+});
+
+// Un film récent reconnu chez TMDB : Wikidata n'a pas sa note IMDb, Cinemeta la donne. Une panne n'efface rien.
+const tardif=video('Le Récent',{year:2026,rating:0}),chezCinemeta=[];
+cas('note IMDb absente de Wikidata : Cinemeta la donne, la tache verte sous 60 %',{videos:[tardif,autre],cle:true,avant:async page=>{
+ await page.route('https://api.themoviedb.org/**',r=>{
+  const chemin=new URL(r.request().url()).pathname;
+  return r.fulfill({headers:ouvert,json:/\/external_ids$/.test(chemin)?{imdb_id:'tt0000055'}:/search\/movie$/.test(chemin)?{results:[{id:55,title:'Le Récent',original_title:'Le Récent',release_date:'2026-01-01'}]}:{results:[]}})
+ });
+ await page.route('https://query.wikidata.org/**',r=>r.fulfill({headers:ouvert,json:{results:{bindings:/P444/.test(new URL(r.request().url()).searchParams.get('query'))?[note('Q105584','39%','Q108403393')]:[]}}}));
+ await page.route('https://v3-cinemeta.strem.io/**',r=>{chezCinemeta.push(r.request().url());return r.fulfill({headers:ouvert,json:{meta:{imdbRating:'6.9'}}})})
+}},async page=>{
+ await ouvrir(page,tardif);
+ await page.waitForSelector('.filmScores .scoreBy');
+ assert.deepEqual(await page.$$eval('.filmScores .scoreBy',list=>list.map(x=>x.getAttribute('aria-label'))),['IMDb : 6,9 / 10','Rotten Tomatoes : 39 %']);
+ assert.match(await page.innerHTML('.filmScores .scoreBy:last-child'),/#0fc755/);
+ assert.deepEqual(chezCinemeta,['https://v3-cinemeta.strem.io/meta/movie/tt0000055.json'],'seul l’identifiant IMDb est envoyé')
 });
 
 // Fiche de la série déjà dans la TV, avec son identifiant IMDb.
@@ -64,10 +84,11 @@ const ficheSerie=page=>page.evaluate(async()=>{
  db.close()
 });
 const pourSerie=[];
-cas('série : ses notes par l’identifiant IMDb, sous sa présentation',{videos:serie,avant:async page=>{await ficheSerie(page);await wikidata(pourSerie,false)(page)}},async page=>{
+cas('série : ses notes par l’identifiant IMDb, au-dessus de son résumé',{videos:serie,avant:async page=>{await ficheSerie(page);await wikidata(pourSerie,false)(page)}},async page=>{
  await page.click('[data-a="series"]');await page.click('.grid .poster');
- await page.waitForSelector('.epAbout .scoreLine');
- assert.equal(await page.innerText('.epAbout .scoreLine'),'IMDb 8,8 / 10 · Rotten Tomatoes 87 % · Metacritic 74 / 100');
+ await page.waitForSelector('.epAbout .scoreLine .scoreBy');
+ assert.deepEqual(await page.$$eval('.epAbout .scoreLine .scoreBy',list=>list.map(x=>x.getAttribute('aria-label'))),['IMDb : 8,8 / 10','Rotten Tomatoes : 87 %','Metacritic : 74 / 100']);
+ assert.equal(await page.evaluate(()=>document.querySelector('.scoreLine').nextElementSibling.className),'epPlot');
  assert.equal(pourSerie.length,1);
  assert.match(pourSerie[0],/wdt:P345 "tt1234567"/);
  assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('epResume')),true)
