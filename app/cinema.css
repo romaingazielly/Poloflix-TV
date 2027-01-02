@@ -16,7 +16,7 @@ body.readingFilm header,body.readingFilm main{visibility:hidden}
 .filmBg:after{content:'';z-index:1;background:linear-gradient(90deg,#101115 0%,#101115 19%,#101115da 33%,#1011154a 65%,#1011150a),linear-gradient(0deg,#101115,transparent 45%)}
 .filmBg.soft:after{background:linear-gradient(90deg,#101115 35%,#10111595 54%,transparent 80%),linear-gradient(0deg,#101115,transparent 64%)}
 .filmBg img,.filmBg iframe,.hero .cover img{transition:opacity .7s}
-.filmBg iframe,.trailerLayer iframe{position:absolute;right:0;top:50%;border:0;pointer-events:none;background:#000}
+.filmBg iframe,.trailerLayer iframe,.trailerLayer video{position:absolute;right:0;top:50%;border:0;pointer-events:none;background:#000}
 .filmBg iframe{opacity:0}
 .trailerLayer{position:fixed;z-index:-1;overflow:hidden;pointer-events:none;contain:strict;overflow-anchor:none;opacity:0;transition:opacity .7s}
 .trailerLayer.visible{opacity:1}
