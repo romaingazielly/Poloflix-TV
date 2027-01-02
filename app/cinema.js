@@ -39,10 +39,31 @@ function personButton(p,i){
  return '<button class="personTile" data-a="person-'+i+'" data-who="'+esc(p.name)+'" aria-label="'+esc(p.name+' · '+p.role+(liked?' · Aimé':''))+'">'+face(p)+'<span class="who"><strong>'+esc(p.name)+(liked?' <span class="likedPerson">'+icon('heart')+'</span>':'')+'</strong><span>'+esc(p.role)+'</span></span>'+'</button>'
 }
 const synopsisOf=f=>f.story&&f.story!==f.file?f.story:sheetOf(f).story||'';
-// Le résumé de l'épisode remplace celui de la série, qui reste dans « À propos ».
-function shortStory(f){
- const text=(previewOf(f)||{}).story||synopsisOf(f);
- return !text?'Résumé indisponible.':text.length>300?text.slice(0,296).replace(/\s+\S*$/,'')+'…':text
+// Le début d'un résumé, sans couper une phrase : la première, et la suivante si elle est très courte.
+// Le point d'une initiale ou d'une abréviation (« M. », « Dr. ») ne termine pas une phrase.
+function leadOf(text){
+ const clean=String(text||'').replace(/\s+/g,' ').trim(),end=/[.!?…]+["»”)]*(?= )/g;
+ let m;
+ while(m=end.exec(clean)){
+  const stop=m.index+m[0].length;
+  if(stop>=60&&/^ [«"“(—–-]? ?[A-ZÀ-ÖØ-Þ0-9]/.test(clean.slice(stop))&&!/(?:^|[\s.(«"’'-])(?:[A-ZÀ-Þ]|MM|Mr|Mrs|Ms|Dr|Pr|St|Jr|Sr)\.$/.test(clean.slice(0,stop)))return shorten(clean.slice(0,stop),300)
+ }
+ return shorten(clean,300)
+}
+// En haut de la fiche, un texte court : l'accroche du film selon TMDB, sinon le début du résumé. Le résumé
+// complet est dans « À propos », sauf si le haut le montre déjà en entier. Pour un épisode, celui de la série le suit.
+function storyOf(f){
+ const text=(previewOf(f)||{}).story||synopsisOf(f),top=!f.serial&&teamOf(f).tagline||leadOf(text)||'Résumé indisponible.';
+ const plain=t=>String(t||'').replace(/\s+/g,' ').trim();
+ return {top,full:[...new Set([text,f.serial?synopsisOf(f):''])].filter(t=>t&&plain(t)!==top)}
+}
+const aboutBlock=full=>full.length?'<div class="about">'+full.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>':'';
+// L'accroche et les résumés en ligne arrivent après l'ouverture de la fiche.
+function showStory(f){
+ const {top,full}=storyOf(f),old=$('.specCols .about');
+ $('.filmPanel .plot').textContent=top;
+ if(old)old.remove();
+ $('.specCols').insertAdjacentHTML('beforeend',aboutBlock(full))
 }
 let loadFilmExtras;
 function details(f,sel){
@@ -53,7 +74,7 @@ function details(f,sel){
  const art=picture?'<div class="filmBg '+(wide?'':'soft')+'"><img alt="" '+posterAttr(f,picture)+'></div>':'';
  const resume=r?'Reprendre à '+resumeTime(r):'';
  const playText=available[f.id]?(resume||'Lecture'):'Lire mon fichier';
- const synopsis=synopsisOf(f);
+ const story=storyOf(f);
  const directors=team.filter(x=>x.category==='director'||x.category==='creator');
  const tags=()=>scoreBadges(f)+[f.year,timeLabel(f),...f.genres.slice(0,3)].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('')+techBadges(f);
  const rating=Number(f.rating)>0?'<span class="score">★ '+esc(String(f.rating).replace('.',','))+' / 10</span>':'';
@@ -65,21 +86,20 @@ function details(f,sel){
  const facts=()=>[['Titre original',f.original!==f.title?f.original:''],['Sortie',f.remote&&frenchDay(f.released)],['Disponible sur',offerNames(f)&&offerNames(f)+' (source : JustWatch)'],['Scénario',f.writers||(!f.relinked&&ecriture[f.id])],['Musique',!f.relinked&&composition[f.id]],['Pays',f.country],['Langue originale',f.language||(!f.relinked&&roles[f.id]&&([11,14,15,16].includes(f.id)?'français':f.id===18?'japonais':f.id===8?'coréen':'anglais'))],['Genres',f.genres.join(', ')],['Année',f.year],['Image',techOf(f).video],['Son',techOf(f).audio],...scoreRows(f),['Note '+(f.remote?'TMDB':f.ratingBy||'IMDb'),Number(f.rating)>0?String(f.rating).replace('.',',')+' / 10':'']].filter(v=>v[1]).map(([a,b])=>'<p><span>'+a+'</span> '+esc(b)+'</p>').join('');
  const heading='<div class="filmHead">'+art+'<div class="filmWords"><div class="filmType">'+esc(f.serial?episodeHeading(f):f.remote?(sagaOf(f)?'Film · Saga '+sagaOf(f).name:'Film · Nouveauté'):'Film')+'</div><h1 id="filmTitle">'+esc(f.title)+'</h1><div class="filmMeta">'+rating+tags()+'</div>'+
  (directors.length?'<p class="maker">'+label+' <b>'+esc(directors.map(p=>p.name).join(' et '))+'</b></p>':'')+
- '<p class="plot">'+esc(shortStory(f))+'</p>'+
+ '<p class="plot">'+esc(story.top)+'</p>'+
  '<div class="actions" data-row>'+controls+'</div>'+
  fullTools(f)+'</div></div>';
  const sheet='<div class="filmBody">'+'<div class="teamBlock">'+teamBlock(f)+'</div>'+
  '<div class="extra" tabindex="-1" role="region" aria-label="À propos">'+(pic?'<img class="miniPoster" '+posterAttr(f,pic)+' alt="Affiche de '+esc(f.title)+'">':'')+'<div class="specs">'+
  '<div class="specCols"><div class="specRows">'+facts()+'</div>'+
- (synopsis&&(f.serial||synopsis.length>300)?'<p class="about">'+esc(synopsis)+'</p>':'')+'</div></div></div></div>';
+ aboutBlock(story.full)+'</div></div></div></div>';
  const exit=btn('close',icon('prev')+'Retour','filmBack');
  openView('detail','<article class="filmPanel" aria-labelledby="filmTitle">'+exit+heading+sheet+'</article>',sel||(f.remote?'.actions button':'[data-a="play"]'));
  const loading=loadTeam(f);
  // La durée et le pays d'une nouveauté arrivent avec son équipe.
  if(f.remote)loading.then(()=>{
   if(mode!=='detail'||active!==f)return;
-  $('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts();showOffers(f);
-  if(!synopsis)$('.plot').textContent=shortStory(f)
+  $('.filmMeta').innerHTML=rating+tags();$('.specRows').innerHTML=facts();showOffers(f)
  });
  probeTime(f,()=>{$('.filmMeta').innerHTML=rating+tags()});
  // Relancer aussi les demandes interrompues quand la fiche reste ouverte.

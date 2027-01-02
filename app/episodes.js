@@ -195,7 +195,7 @@ function showPreviews(serial){
  }
  if(mode==='detail'&&active.serial===serial&&previewOf(active)){
   $('.filmType').textContent=episodeHeading(active);
-  $('.plot').textContent=shortStory(active)
+  showStory(active)
  }
 }
 const episodeHeading=f=>'Série · Saison '+Number(f.sn)+' · Épisode '+Number(f.en)+(episodeName(f)?' · '+episodeName(f):'');

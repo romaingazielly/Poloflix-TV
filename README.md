@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.30
+# Poloflix TV 0.9.31
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
@@ -87,7 +87,7 @@ Au premier lancement avec une clé, la TV demande à TMDB, en arrière-plan, la 
 
 Sur l’accueil, **Nouveautés** précède **Reprendre la lecture**. Avec une [clé TMDB](https://www.themoviedb.org/settings/api), le rayon présente jusqu’à 20 films sortis en France ces 45 derniers jours, en salle ou en vidéo.
 
-La bannière du haut de l’accueil montre un film de ce rayon, placé juste dessous : le premier à l’ouverture, puis celui sur lequel la sélection s’arrête. Son titre, sa note, son résumé, son image et ses commandes remplacent aussitôt ceux du film précédent : **Voir sur…** pour ses plateformes, **Voir la fiche**, et **Lecture** et **Ma liste** s’il est sur la Freebox. Sa bande-annonce se charge ensuite et remplace l’image dès qu’elle est prête, à condition que la sélection soit restée sur ce film et l’accueil à l’écran. Un passage rapide sur plusieurs affiches ne charge rien. Pendant que tu parcours le rayon, la bannière reste à l’écran. **Haut** mène à ses commandes, **Bas** ramène à l’affiche du film affiché. Revenir à l’accueil repart du premier film. Sans ce rayon (hors ligne, ni sortie ni film récent), la bannière garde les titres conseillés du catalogue, avec ses points pour passer de l’un à l’autre.
+La bannière du haut de l’accueil montre un film de ce rayon, placé juste dessous : le premier à l’ouverture, puis celui sur lequel la sélection s’arrête. Son titre, sa note, son résumé, son image et ses commandes remplacent aussitôt ceux du film précédent : **Voir sur…** pour ses plateformes, sinon la mention « Pas sur la Freebox », et **Lecture** et **Ma liste** s’il est sur la Freebox. Sa fiche s’ouvre depuis son affiche, avec **OK**. Sa bande-annonce se charge ensuite et remplace l’image dès qu’elle est prête, à condition que la sélection soit restée sur ce film et l’accueil à l’écran. Un passage rapide sur plusieurs affiches ne charge rien. Pendant que tu parcours le rayon, la bannière reste à l’écran. **Haut** mène à ses commandes, ou au menu si elle n’en a pas. **Bas** ramène à l’affiche du film affiché. Revenir à l’accueil repart du premier film. Sans ce rayon (hors ligne, ni sortie ni film récent), la bannière garde les titres conseillés du catalogue, avec ses points pour passer de l’un à l’autre.
 
 Ouvre ton profil en haut à droite, puis **Préférences de [ton prénom]**. Sous **Mes genres préférés**, coche les genres que tu aimes, même s’ils sont absents de la Freebox : ils guident les nouveautés comme les autres recommandations de ton profil. Le bouton **Nouveautés cinéma** ouvre ensuite quatre réglages propres aux nouveautés.
 
@@ -104,9 +104,9 @@ Sans clé, le rayon propose les films de l’année en cours et de l’année pr
 
 **OK** ouvre la fiche du film. Un film déjà sur la Freebox garde sa jaquette et sa lecture. La TV le reconnaît à son titre, à un an près. Les films masqués et le réglage « Masquer les films vus » sont respectés. Pour un film absent de la Freebox, la fiche indique « Pas sur la Freebox ». Sans plateforme connue, le bouton de lecture est grisé.
 
-Quand Netflix ou Canal+ propose le film en France dans son abonnement, son logo s’affiche sur la carte et la fiche propose **Voir sur Netflix** ou **Voir sur Canal+**. Pour une nouveauté déjà sur la Freebox, ces boutons suivent **Lecture**. La location et l’achat (Canal VOD, Prime Video…) et les autres plateformes ne sont pas proposés. **OK** ouvre l’appli de la plateforme installée sur la TV : Netflix à la page du film quand le modèle de TV le permet, sinon à son accueil, et Canal+ à son accueil. Sur une carte du rayon, la touche **Lecture** ouvre directement la première plateforme. Dans l’aperçu sur ordinateur, la page du film s’ouvre dans un nouvel onglet.
+Quand Netflix ou Canal+ propose le film en France dans son abonnement, son logo s’affiche sur la carte, même si le film est déjà sur la Freebox, et la fiche propose **Voir sur Netflix** ou **Voir sur Canal+**. Pour une nouveauté déjà sur la Freebox, ces boutons suivent **Lecture**. La location et l’achat (Canal VOD, Prime Video…) et les autres plateformes ne sont pas proposés. **OK** ouvre l’appli de la plateforme installée sur la TV : Netflix à la page du film quand le modèle de TV le permet, sinon à son accueil, et Canal+ à son accueil. Si la TV annonce l’ouverture sans rien afficher, Poloflix essaie une autre façon de lancer l’appli, puis le signale. Sur une carte du rayon, la touche **Lecture** ouvre directement la première plateforme. Dans l’aperçu sur ordinateur, la page du film s’ouvre dans un nouvel onglet.
 
-Les disponibilités viennent de TMDB, qui les tient de JustWatch. L’adresse du film chez la plateforme est demandée à JustWatch à l’ouverture de la fiche, seulement pour un film proposé par l’une de ces deux plateformes. Cette demande ne contient que le titre de la sortie.
+Les disponibilités viennent de TMDB, qui les tient de JustWatch. Celles qui n’ont pas pu être lues sont redemandées à l’accueil suivant. L’adresse du film chez la plateforme est demandée à JustWatch à l’ouverture de la fiche, seulement pour un film proposé par l’une de ces deux plateformes. Cette demande ne contient que le titre de la sortie.
 
 La TV conserve jusqu’à 60 sorties en mémoire et actualise cette liste commune une fois par jour. Les demandes de sorties ne transmettent ni profil, ni historique, ni catalogue. En cas de panne de TMDB, la dernière liste reste utilisable pendant 14 jours, puis la TV propose les films récents de la Freebox et le bouton « Réessayer ». Hors ligne, le rayon disparaît.
 
@@ -136,7 +136,7 @@ Tout est calculé dans la TV à partir de l’historique du profil et des fiches
 
 ## Navigation dans les fiches
 
-La fiche d’un film ou d’un épisode occupe tout l’écran. OK lance la lecture. Appuie sur la flèche haut depuis les commandes pour sélectionner « Retour », puis sur OK. La touche Retour de la télécommande te ramène directement au catalogue ou à la liste des épisodes. Les flèches bas et haut permettent aussi de parcourir la distribution et les informations détaillées.
+La fiche d’un film ou d’un épisode occupe tout l’écran. Au-dessus des commandes, elle montre un texte court : l’accroche du film quand TMDB en a une en français (avec une clé), sinon la première phrase du résumé. Le résumé complet est en bas, à côté des informations. OK lance la lecture. Appuie sur la flèche haut depuis les commandes pour sélectionner « Retour », puis sur OK. La touche Retour de la télécommande te ramène directement au catalogue ou à la liste des épisodes. Les flèches bas et haut permettent aussi de parcourir la distribution et les informations détaillées.
 
 ## Notes de la presse, bande-annonce et format
 

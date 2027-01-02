@@ -123,3 +123,16 @@ cas('affiche inaccessible : le titre s’affiche à sa place',{videos:[garni,inc
  await fini(page);await page.click('[data-a="films"]');
  await page.waitForFunction(id=>/Le Titre/.test((document.querySelector('.grid [data-a="open-'+id+'"] .caption')||{}).textContent||''),idTV(inception))
 });
+// ——— Texte court en haut de la fiche, résumé complet en bas ———
+const long='M. Jean Petit quitte la ville de J. R. Dupont pour retrouver sa sœur disparue depuis dix ans. Il découvre alors un secret de famille. '+'La suite du récit ajoute bien des détails. '.repeat(9).trim();
+const textes=page=>page.evaluate(()=>({haut:document.querySelector('.filmPanel .plot').textContent,bas:Array.from(document.querySelectorAll('.specs .about p')).map(p=>p.textContent)}));
+test('fiche : le début du résumé en haut sans phrase coupée, le résumé complet en bas, jamais deux fois le même texte',async()=>{
+ const page=await app.ouvrir(doc([video('Long',{story:long}),video('Court',{story:'Une seule phrase suffit ici.'}),video('Muet',{story:''})]),{etat:etat({})});
+ try{
+  const lire=async titre=>{await page.evaluate(t=>details(films.find(f=>f.title===t)),titre);return textes(page)};
+  assert.deepEqual(await lire('Long'),{haut:'M. Jean Petit quitte la ville de J. R. Dupont pour retrouver sa sœur disparue depuis dix ans.',bas:[long]});
+  assert.deepEqual(await lire('Court'),{haut:'Une seule phrase suffit ici.',bas:[]});
+  assert.deepEqual(await lire('Muet'),{haut:'Résumé indisponible.',bas:[]});
+  assert.deepEqual(page.erreurs,[])
+ }finally{await page.context().close()}
+});

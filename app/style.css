@@ -25,7 +25,7 @@ html{--accent:#ef3139}.avatar{background:linear-gradient(145deg,#ed4a45,#9d111b)
 .hero .copy{max-width:46vw;text-shadow:0 2px 6px #0006}
 .hero .copy h1{letter-spacing:-.04em;overflow-wrap:anywhere}
 .hero .copy p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;max-width:42vw;color:#f0f0f4}
-.hero .copy .actions{margin-top:1.22rem}
+.hero .copy .actions{margin-top:1.22rem;min-height:3.1rem}.hero .absentNote{margin-left:0}
 .hero .btn{font-size:.96rem;padding:0 1.15rem}
 .hero .cover.portrait img{width:55%;margin-left:45%;object-position:center 25%}
 .hero .cover.portrait:after{background:linear-gradient(90deg,#0b0c10 45%,transparent 73%),linear-gradient(0deg,#0b0c10,transparent 55%)}
