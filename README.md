@@ -1,4 +1,4 @@
-# Poloflix TV 0.9.36
+# Poloflix TV 0.9.37
 
 La télévision lit les vidéos sur le serveur multimédia UPnP AV de la Freebox et conserve le catalogue, les images et les préférences dans son stockage local. Aucun ordinateur ne doit rester allumé. Poloflix fonctionne comme module TizenBrew 2.0.5 ou comme application autonome « Poloflix Local ».
 
@@ -154,7 +154,7 @@ La fiche d’un film indique aussi son format : définition (4K, 1080p, 720p), H
 
 ## Corriger une fiche
 
-Si un film a reçu la fiche d’un autre, ou une affiche qui ne te plaît pas, descends sous le bouton de lecture et choisis « Corriger la fiche ». Une clé TMDB est nécessaire.
+Si un film a reçu la fiche d’un autre, ou une affiche qui ne te plaît pas, descends tout en bas de la fiche, sous « À propos », et choisis « Corriger la fiche ». Une clé TMDB est nécessaire.
 
 - La recherche part du titre lu dans le nom du fichier. Corrige-le au besoin, ajoute l’année, puis choisis le bon film : titre, résumé, genres, note, équipe et affiche sont remplacés.
 - « Changer l’affiche » propose jusqu’à 12 affiches de TMDB, les françaises d’abord.
