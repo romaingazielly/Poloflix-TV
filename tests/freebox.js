@@ -29,6 +29,11 @@ async function fausseFreebox(avant=()=>false){
    if(p==='login/session/')return f.revoque?non('invalid_token',403):oui({session_token:'s',permissions:{explorer:true}});
    if(req.headers['x-fbx-app-auth']!=='s')return non('auth_required',403);
    if(p==='login/logout/')return oui();
+   if(p==='fs/rm/'){
+    const {files}=JSON.parse(corps);
+    for(const file of files)delete f.fichiers[clair(file)];
+    return oui({state:'done'})
+   }
    if(p==='fs/mkdir/'){
     const {parent,dirname}=JSON.parse(corps),dossier=clair(parent)+'/'+dirname;
     if(!f.dossiers.has(clair(parent)))return non('path_not_found');

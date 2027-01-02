@@ -30,6 +30,7 @@ html{--accent:#ef3139}.avatar{background:linear-gradient(145deg,#ed4a45,#9d111b)
 .hero .cover.portrait img{width:55%;margin-left:45%;object-position:center 25%}
 .hero .cover.portrait:after{background:linear-gradient(90deg,#0b0c10 45%,transparent 73%),linear-gradient(0deg,#0b0c10,transparent 55%)}
 .poster img+.posterInfo{opacity:0;background:linear-gradient(transparent 25%,#09090df5 85%);transition:opacity .16s}
+.releasePoster>img:not([src])+.posterInfo{opacity:1}
 .poster:focus img+.posterInfo,body:not(.keys) .poster:hover img+.posterInfo{opacity:1}
 .poster img+.posterInfo b{-webkit-line-clamp:3}
 .grid .poster{min-width:0}

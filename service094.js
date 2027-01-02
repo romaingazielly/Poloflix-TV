@@ -1,6 +1,6 @@
 // Service Poloflix 0.9.4. Aucun serveur sur le réseau de la maison.
 // Reprend le service 0.9.3 et garde les données des profils sur le disque de la Freebox,
-// dans Poloflix/Profils. Aucun autre fichier du disque n’est créé, modifié ou supprimé.
+// dans Poloflix/Profils. Les images des sorties ont leur propre cache dans Poloflix/Cache-Nouveautes.
 'use strict';
 (function(){
 const http=require('http'), crypto=require('crypto'), urls=require('url');
@@ -58,7 +58,7 @@ async function api(path,body,max){
 }
 function close(){
  if(session)api('login/logout/',{}).catch(()=>{});
- session='';ticket=null;root='';refs.clear();
+ session='';ticket=null;root='';refs.clear();releaseCache=null;
 }
 function forget(){close();token='';box='';control=null}
 function touch(){clearTimeout(idle);idle=setTimeout(forget,180000)}
@@ -233,7 +233,7 @@ async function listing(path){
  // Un dossier vide n’a pas toujours de résultat.
  return Array.isArray(r)?r:[]
 }
-async function profilePlace(create){
+async function diskPlace(create,subfolder=profileFolder){
  if(!session)throw error('expire');
  const disks=[];
  for(const disk of await listing('/')){
@@ -246,10 +246,10 @@ async function profilePlace(create){
  }
  const disk=disks.find(d=>d.found)||disks[0];
  if(!disk)throw error('disque');
- const home=disk.dir+'/Poloflix',folder=home+'/'+profileFolder;
+ const home=disk.dir+'/Poloflix',folder=home+'/'+subfolder;
  const mkdir=(parent,dirname)=>api('fs/mkdir/',{parent:encoded(parent),dirname});
- if(!disk.found){if(!create)return {folder:'',found:false};await mkdir(disk.dir,'Poloflix')}
- if(!disk.found||!folderEntry(await listing(home),profileFolder)){if(!create)return {folder:'',found:true};await mkdir(home,profileFolder)}
+ if(!disk.found){if(!create||subfolder!==profileFolder)return {folder:'',found:false};await mkdir(disk.dir,'Poloflix')}
+ if(!disk.found||!folderEntry(await listing(home),subfolder)){if(!create)return {folder:'',found:true};await mkdir(home,subfolder)}
  return {folder,found:true}
 }
 const validProfiles=doc=>!!doc&&doc.format===1&&Number.isSafeInteger(doc.n)&&doc.n>0&&Array.isArray(doc.users);
@@ -272,7 +272,7 @@ async function readProfiles(folder){
 async function writeProfiles(body){
  let doc;try{doc=JSON.parse(body.toString('utf8'))}catch(e){throw error('profils')}
  if(!validProfiles(doc))throw error('profils');
- const {folder}=await profilePlace(true),last=await readProfiles(folder);
+ const {folder}=await diskPlace(true),last=await readProfiles(folder);
  // Une autre application a écrit entre-temps : la page doit d’abord fusionner.
  if(doc.n!==(last?last.n:0)+1)throw error('conflit');
  const name=slots[doc.n%2];
@@ -280,6 +280,49 @@ async function writeProfiles(body){
  const copy=await api('dl/'+encoded(folder+'/'+name),null,profileMax);
  if(!copy.equals(body))throw error('ecriture');
  return {ok:true}
+}
+// Une session ne peut lire et écrire que les noms TMDB annoncés, jamais un chemin libre.
+// Le nettoyage ne concerne que nos fichiers ordinaires et une liste complète et non vide.
+const releaseName=/^polo-v1-w(?:342|1280)-[\w-]{1,120}\.(?:jpg|png)$/;
+let releaseCache=null;
+async function openCache(body){
+ releaseCache=null;
+ const {names,complete}=parse(body);
+ if(!Array.isArray(names)||!names.length||names.length>120||names.some(n=>typeof n!=='string'||!releaseName.test(n)))throw error('format');
+ const {folder}=await diskPlace(true,'Cache-Nouveautes');
+ if(!folder)throw error('disque');
+ const allowed=new Set(names),present=new Set(),obsolete=[];
+ for(const item of await listing(folder)){
+  if(!item||typeof item.name!=='string'||!releaseName.test(item.name))continue;
+  if(item.link||item.type!=='file'){allowed.delete(item.name);continue}
+  if(allowed.has(item.name))present.add(item.name);
+  else obsolete.push(encoded(folder+'/'+item.name))
+ }
+ if(complete===true&&obsolete.length)await api('fs/rm/',{files:obsolete}).catch(()=>{});
+ releaseCache={folder,allowed,present};
+ return {names:Array.from(present)}
+}
+function imageType(data){
+ // Une écriture interrompue peut aussi laisser un fichier avec un en-tête valide.
+ if(data.length<24)throw error('format');
+ if(data[0]===255&&data[1]===216&&data[2]===255&&data.readUInt16BE(data.length-2)===0xffd9)return 'jpeg';
+ if(data.slice(0,8).toString('hex')==='89504e470d0a1a0a'&&data.slice(-8,-4).toString()==='IEND')return 'png';
+ if(data.slice(0,4).toString()==='RIFF'&&data.slice(8,12).toString()==='WEBP'&&data.readUInt32LE(4)===data.length-8)return 'webp';
+ throw error('format')
+}
+async function cachedPicture(name,body){
+ const cache=releaseCache;
+ if(!session||!cache||!cache.allowed.has(name))throw error('lecture');
+ if(body){
+  const data=await body;
+  if(cache!==releaseCache)throw error('expire');
+  imageType(data);
+  await upload(cache.folder,name,data);
+  cache.present.add(name);
+  return {ok:true}
+ }
+ if(!cache.present.has(name))throw error('lecture');
+ return api('dl/'+encoded(cache.folder+'/'+name),null,3000000)
 }
 // Envoi d’un fichier par le WebSocket de Freebox OS, seule méthode maintenue depuis l’API 4.
 function frame(op,data){
@@ -349,12 +392,12 @@ function upload(folder,name,data){
   req.end()
  })
 }
-function received(req){
+function received(req,max=profileMax){
  return new Promise((ok,fail)=>{
   const parts=[];let size=0;
-  req.on('data',part=>{size+=part.length;if(size<=profileMax)parts.push(part)});
+  req.on('data',part=>{size+=part.length;if(size<=max)parts.push(part)});
   req.on('aborted',()=>fail(error('reseau')));req.on('error',()=>fail(error('reseau')));
-  req.on('end',()=>size>profileMax?fail(error('volume')):ok(Buffer.concat(parts)))
+  req.on('end',()=>size>max?fail(error('volume')):ok(Buffer.concat(parts)))
  })
 }
 function xmlField(xml,tag){
@@ -408,7 +451,8 @@ async function route(path,body){
  if(addr){if(!privateIP(addr[2]))throw error('adresse');return pair(addr[1]==='manuel',addr[2])}
  const back=path.match(/^\/reprendre\/([0-9.]{7,15})$/);
  if(back){if(!privateIP(back[1]))throw error('adresse');return resume(back[1])}
- if(path==='/profils'){const p=await profilePlace(false);return {donnees:await readProfiles(p.folder),disque:p.found}}
+ if(path==='/profils'){const p=await diskPlace(false);return {donnees:await readProfiles(p.folder),disque:p.found}}
+ if(path==='/nouveautes')return openCache(await body);
  if(path==='/profils/ecrire')return writeProfiles(await body);
  if(path==='/attendre')return poll();
  if(path==='/catalogue')return catalogue();
@@ -430,21 +474,24 @@ const service=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');
  res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='POST'||req.url.length>4096){res.writeHead(405);res.end();return}
- // Seule l’écriture des profils lit le corps de la demande.
+ const cache=req.url.match(/^\/nouveautes\/(lire|ecrire)\/([^/]+)$/);
+ const writing=cache&&cache[1]==='ecrire';
  let body=null;
- if(req.url==='/profils/ecrire'){body=received(req);body.catch(()=>{})}else req.resume();
+ if(req.url==='/profils/ecrire'||req.url==='/nouveautes'||writing){
+  body=received(req,writing?3000000:req.url==='/nouveautes'?20000:profileMax);body.catch(()=>{})
+ }else req.resume();
  const name=req.url.slice(7),art=req.url.indexOf('/image/')===0&&picture.test(name);
- const exclusive=!art&&req.url!=='/etat';
+ const exclusive=!art&&!cache&&req.url!=='/etat';
  if(exclusive&&lock){res.writeHead(409);res.end('{"erreur":"occupe"}');return}
  if(exclusive)lock=true;
  touch();
  try{
-  if(art){
-   const b=await image(name);
-   res.setHeader('Content-Type','image/'+(name.endsWith('.jpg')?'jpeg':name.split('.')[1]));
+  if(art||cache&&!writing){
+   const b=art?await image(name):await cachedPicture(cache[2]);
+   res.setHeader('Content-Type','image/'+(art?(name.endsWith('.jpg')?'jpeg':name.split('.')[1]):imageType(b)));
    res.end(b);
   }else{
-   const value=await route(req.url,body);
+   const value=writing?await cachedPicture(cache[2],body):await route(req.url,body);
    res.setHeader('Content-Type','application/json; charset=utf-8');
    res.end(JSON.stringify(value));
   }

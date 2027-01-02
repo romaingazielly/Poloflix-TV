@@ -46,6 +46,9 @@ function offersOf(answer){
 // Un film de la Freebox qui figure aussi dans les sorties : ses plateformes sont celles de la sortie.
 const twins=new Map();
 const offerFilm=f=>f.remote?f:twins.get(f.id)||f;
+// Conserver la jaquette et le fond du catalogue quand ils existent.
+const releaseArt=f=>f.art||offerFilm(f).art||'';
+const releaseBackdrop=f=>f.backdrop||offerFilm(f).backdrop||'';
 const filmOffers=f=>{const list=offerFilm(f).offers;return Array.isArray(list)?list:[]};
 const offerNames=f=>filmOffers(f).map(o=>o.name).join(', ');
 // Même forme qu'une vidéo du catalogue, avec un identifiant négatif : aucune lecture, liste ou reprise ne peut s'y rattacher.
@@ -89,6 +92,10 @@ async function askReleases(){
   f.offers=null;list.push(f)
  }
  if(!list.length)throw Error('Aucune sortie disponible');
+ // Le cache est commun aux profils, y compris les pages 2 et 3. Ne rien purger si une
+ // page manque. Les images se chargent en parallèle des disponibilités des plateformes.
+ const complete=Number.isInteger(first.total_pages)&&first.total_pages>0&&[first,...others].every(p=>p&&Array.isArray(p.results)&&p.results.length>0);
+ if(internet.online&&tmdbKey())window.PoloReleasePictures(list,complete);
  // Les offres de la première page sont disponibles dès le premier affichage.
  await releaseOffers(list.slice(0,20));
  return list
@@ -102,6 +109,7 @@ function releaseOffers(list){
 async function moreReleaseOffers(){
  const list=releaseList,missing=list.filter(f=>!f.checked);
  if(offersBusy||!missing.length||Date.now()-offersTry<6e5)return;
+ const previous=new Map(missing.map(f=>[f,JSON.stringify(f.offers||[])]));
  offersBusy=true;
  try{
   for(let i=0;i<missing.length;i+=5){
@@ -114,28 +122,34 @@ async function moreReleaseOffers(){
    if(!part.some(f=>f.checked))break
   }
  }finally{offersBusy=false}
- refreshHome()
+ // Un contrôle des plateformes sans changement ne doit pas reconstruire le rayon
+ // et réinitialiser ses images en pleine lecture de la bande-annonce.
+ if(missing.some(f=>previous.get(f)!==JSON.stringify(f.offers||[])))refreshHome()
 }
 // Relue une fois par jour. Après un échec, pas de nouvel essai avant dix minutes.
 function loadReleases(){
  const now=Date.now(),age=now-releaseStamp;
  if(!internet.online||releaseLoad||!tmdbKey())return;
- if(releaseList.length&&age>=0&&age<dayMs){moreReleaseOffers();return}
+ if(releaseList.length&&age>=0&&age<dayMs){window.PoloReleasePictures(releaseList);moreReleaseOffers();return}
  if(now-releaseTry<6e5)return;
  releaseTry=now;releaseError=0;
  releaseLoad=askReleases().then(list=>{
   if(!internet.online)return;
   // Une fiche déjà ouverte garde sa durée et son pays.
-  releaseList=list.map(f=>{
+  for(const f of list){
    const old=releases.get(f.tmdb)||{};
-   return Object.assign(f,{offers:f.offers||old.offers||[]},releases.has(f.tmdb)&&{min:old.min,country:old.country,language:old.language,links:old.links})
-  });
+   Object.assign(f,{offers:f.offers||old.offers||[]},releases.has(f.tmdb)&&{min:old.min,country:old.country,language:old.language,links:old.links})
+  }
+  releaseList=list;
   releases.clear();
   for(const f of releaseList)releases.set(f.tmdb,f);
   releaseStamp=Date.now();
   window.PoloRecord('nouveautes',{stamp:releaseStamp,films:releaseList}).catch(()=>{});
   offersTry=0;moreReleaseOffers()
- }).catch(e=>{releaseError=e.status||-1}).then(()=>{
+ }).catch(e=>{
+  releaseError=e.status||-1;
+  if(tmdbKey()&&age<14*dayMs)window.PoloReleasePictures(releaseList)
+ }).then(()=>{
   releaseLoad=null;
   if(internet.online)refreshHome()
  })
@@ -161,11 +175,11 @@ function offerBadges(f){
 // Une sortie déjà sur la Freebox garde sa jaquette, avec les logos de ses plateformes.
 function ownedCard(f){
  const names=offerNames(f);
- return filmCard(f,offerBadges(f),f.title+(names?' · Sur '+names:''))
+ return filmCard(f.art?f:{...f,art:releaseArt(f)},offerBadges(f),f.title+(names?' · Sur '+names:''))
 }
 function releaseCard(f){
  const names=offerNames(f),where=names?'Sur '+names:absentLabel,facts=[f.year,where].filter(Boolean).join(' · ');
- return btn('new-'+f.tmdb,'<img loading="lazy" src="'+esc(f.art)+'" alt="">'+
+ return btn('new-'+f.tmdb,'<img '+posterAttr(f)+' alt="">'+
   '<span class="caption posterInfo" style="--hue:'+f.tmdb%360+'"><small>'+esc(facts)+'</small><b>'+esc(f.title)+'</b></span>'+
   offerBadges(f),'poster releasePoster',f.title+' · '+where)
 }

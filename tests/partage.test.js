@@ -1,7 +1,7 @@
 'use strict';
 // Profils gardés sur la Freebox : le vrai service 0.9.4 face à une fausse Freebox, puis la fusion dans l'app.
 const test=require('node:test'),assert=require('node:assert/strict'),http=require('http'),crypto=require('crypto'),path=require('path');
-const {demarrer,video,doc,etat,profil,idTV,box}=require('./outils');
+const {demarrer,video,doc,etat,profil,idTV,box,attendreImagesWeb}=require('./outils');
 const {fausseFreebox}=require('./freebox');
 const reel=http.request;
 let app,fbx,service;
@@ -141,4 +141,110 @@ test('profil par défaut d’une installation sans import : remplacé par ceux d
  assert.deepEqual(await b.evaluate(()=>state.users.map(u=>u.name)),['Ana','Bob','Chloé','Dan']);
  assert.equal(await b.isVisible('.chooseUser'),true);
  await fin(a,b)
+});
+
+const cacheDir='/Disque/Poloflix/Cache-Nouveautes/';
+const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
+test('cache des sorties : accès limité aux images annoncées, nettoyage sur liste complète seulement',async()=>{
+ const ancien='polo-v1-w1280-ancien.jpg',nom='polo-v1-w342-affiche.jpg';
+ fbx.vider({[cacheDir+ancien]:pixel,[cacheDir+'souvenir.jpg']:'privé',[A]:'intact'});
+ const ouvrirCache=(names,complete)=>appel('nouveautes',JSON.stringify({names,complete}));
+ await appel('quitter');
+ assert.equal((await ouvrirCache([nom],true)).erreur,'expire');
+ await ouvrir();
+ for(const noms of [[],['../Profils/profils-a.json'],['polo-v1-w342-a.jpg/../b.jpg'],['souvenir.jpg'],Array(121).fill(nom)])
+  assert.equal((await ouvrirCache(noms,true)).erreur,'format');
+ assert.deepEqual(await ouvrirCache([nom],false),{names:[]});
+ assert.ok(fbx.fichiers[cacheDir+ancien]);
+ assert.equal((await appel('nouveautes/lire/'+ancien)).erreur,'lecture');
+ assert.equal((await appel('nouveautes/ecrire/'+ancien,pixel)).erreur,'lecture');
+ assert.equal((await appel('nouveautes/ecrire/'+nom,'ceci est du texte')).erreur,'format');
+ assert.equal((await appel('nouveautes/ecrire/'+nom,pixel.subarray(0,-12))).erreur,'format');
+ assert.equal((await appel('nouveautes/ecrire/'+nom,Buffer.alloc(3000001))).erreur,'volume');
+ assert.deepEqual(await appel('nouveautes/ecrire/'+nom,pixel),{ok:true});
+ assert.deepEqual(fbx.fichiers[cacheDir+nom],pixel);
+ assert.deepEqual(await ouvrirCache([nom],true),{names:[nom]});
+ assert.equal(fbx.fichiers[cacheDir+ancien],undefined);
+ assert.equal(fbx.fichiers[cacheDir+'souvenir.jpg'],'privé');
+ assert.equal(fbx.fichiers[A],'intact');
+ await appel('quitter');
+ assert.equal((await appel('nouveautes/lire/'+nom)).erreur,'lecture')
+});
+
+test('app et service : toutes les images sur le disque, la seconde TV ne contacte pas le serveur d’images',async t=>{
+ fbx.vider({'/Disque/Poloflix/catalogue.json':'intact'});
+ const reseau=[],transferts=[];
+ const images=()=>Object.keys(fbx.fichiers).filter(k=>k.startsWith(cacheDir));
+ async function teleAvecCache(){
+  const p=await app.ouvrir(doc(films),{etat:etat(),avant:async p=>{
+   await p.evaluate(()=>new Promise(ok=>{
+    localStorage.setItem('poloflix.tmdb','a'.repeat(32));
+    const q=indexedDB.open('poloflix-collection-4',1);
+    q.onsuccess=()=>{
+     const tx=q.result.transaction('local','readwrite');
+     tx.objectStore('local').put('jeton','acces');
+     tx.oncomplete=()=>{q.result.close();ok()}
+    }
+   }));
+   // Le service réel n'accepte que l'origine de TizenBrew. Simuler son adresse de module.
+   await p.addInitScript(()=>{
+    const old=location.href;
+    if(old.endsWith('/app/run.html'))history.replaceState(null,'','/module/gh%2Fromaingazielly%2FPoloflix-TV%40'+'b'.repeat(40)+'/app/run.html')
+   });
+   await p.route('**/module/**/app/*',r=>r.continue({url:app.base+r.request().url().split('/').pop()}));
+   await p.route('http://127.0.0.1:18556/**',async r=>{
+    const route=new URL(r.request().url()).pathname;
+    if(route.startsWith('/serveur'))return r.fulfill({status:400,headers:{'access-control-allow-origin':'*'},json:{erreur:'upnp'}});
+    if(route.startsWith('/nouveautes/'))transferts.push(route);
+    const response=await r.fetch({headers:{...r.request().headers(),origin:'http://127.0.0.1:8081'}});
+    await r.fulfill({response,headers:{...response.headers(),'access-control-allow-origin':'*'}})
+   });
+   await p.route('https://api.themoviedb.org/**',r=>{
+    const u=new URL(r.request().url()),id=Number(u.searchParams.get('page')||1),headers={'access-control-allow-origin':'*'};
+    if(u.pathname.endsWith('/discover/movie'))return r.fulfill({headers,json:{total_pages:3,results:[{id,title:'Sortie '+id,original_language:'fr',poster_path:'/p'+id+'.jpg',backdrop_path:'/b'+id+'.jpg'}]}});
+    return r.fulfill({headers,status:404,json:{}})
+   });
+   await p.route('https://image.tmdb.org/**',r=>{
+    reseau.push(new URL(r.request().url()).pathname);
+    return r.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'image/png',body:pixel})
+   })
+  }});
+  t.after(()=>p.context().close());
+  await p.waitForFunction(()=>document.querySelector('.hero .cover img[src^="blob:"]')&&document.querySelectorAll('.releasePoster img[src^="blob:"]').length===3);
+  // Laisser finir la session en cours, y compris la déconnexion du service.
+  await p.evaluate(()=>PoloBox(()=>{}));
+  return p
+ }
+ const a=await teleAvecCache();
+ assert.equal(images().length,6);
+ for(const k of images())assert.deepEqual(fbx.fichiers[k],pixel);
+ assert.equal(new Set(reseau).size,6);
+ assert.equal(reseau.length,6);
+ assert.equal(transferts.filter(k=>k.includes('/ecrire/')).length,6);
+ await a.context().close();
+ const b=await teleAvecCache();
+ await attendreImagesWeb(b,6);
+ assert.equal(reseau.length,6);
+ assert.equal(transferts.filter(k=>k.includes('/lire/')).length,6);
+ assert.equal(transferts.filter(k=>k.includes('/ecrire/')).length,6);
+ // La copie locale de la bannière disparaît après la fermeture de la session de préchargement.
+ await b.evaluate(()=>{
+  document.querySelector('.hero .cover img').dispatchEvent(new Event('error'));
+  navigate('home')
+ });
+ await b.waitForSelector('.hero .cover img[src^="blob:"]');
+ assert.equal(transferts.filter(k=>k.includes('/lire/')).length,7);
+ assert.equal(reseau.length,6);
+ assert.equal(images().length,6,'la relecture d’une seule image ne purge pas les autres');
+ // Une interruption sur le disque doit faire recharger uniquement le fichier endommagé.
+ await b.context().close();
+ const cassee=cacheDir+'polo-v1-w1280-b3.jpg';
+ fbx.fichiers[cassee]=pixel.subarray(0,-12);
+ const c=await teleAvecCache();
+ await attendreImagesWeb(c,6);
+ assert.deepEqual(fbx.fichiers[cassee],pixel);
+ assert.deepEqual(reseau.slice(6),['/t/p/w1280/b3.jpg']);
+ assert.equal(fbx.demandes,0);
+ assert.equal(fbx.fichiers['/Disque/Poloflix/catalogue.json'],'intact');
+ assert.deepEqual(a.erreurs.concat(b.erreurs,c.erreurs),[])
 });

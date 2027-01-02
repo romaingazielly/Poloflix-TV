@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {demarrer,video,doc,etat,idTV}=require('./outils');
+const {demarrer,video,doc,etat,idTV,attendreImagesWeb}=require('./outils');
 
 let app;
 test.before(async()=>{app=await demarrer()});
@@ -744,4 +744,154 @@ cas('à la une : la bande-annonce du film sélectionné se lance quand elle est 
  assert.equal(await page.locator('.hero .cover.playing').count(),0);
  // Une seule demande de vidéos par film.
  assert.deepEqual(bandesDemandees,['501','502'])
+});
+
+const lecteursCharges=[],imagesChargees=[];
+const deuxBandes=async page=>{
+ await tmdb([],unes)(page);
+ await page.route('https://image.tmdb.org/**',r=>{
+  imagesChargees.push(r.request().url());
+  return r.fulfill({headers:ouvert,contentType:'image/png',body:pixel})
+ });
+ await page.route(/^https:\/\/api\.themoviedb\.org\/3\/movie\/\d+\/videos/,r=>{
+  const id=new URL(r.request().url()).pathname.split('/')[3];
+  return r.fulfill({headers:ouvert,json:{results:[{site:'YouTube',type:'Trailer',key:('F'+id).padEnd(11,'x'),iso_639_1:'fr'}]}})
+ });
+ await page.route('https://www.youtube-nocookie.com/**',r=>{
+  lecteursCharges.push(new URL(r.request().url()).pathname);
+  return r.fulfill({contentType:'text/html',body:lecteurYoutube})
+ })
+};
+cas('nouveautés : même image et même lecteur sur l’accueil, la fiche et au retour, même après un détour',{avant:deuxBandes},async page=>{
+ await page.waitForSelector('.rail [data-a="new-501"]');
+ await page.focus('#top .active');await page.keyboard.press('ArrowDown');
+ await page.waitForSelector('.hero .cover.playing');
+ const fond=await page.getAttribute('.hero .cover img','src'),affiche=await page.getAttribute('.releasePoster img','src');
+ assert.match(fond,/^blob:/);assert.match(affiche,/^blob:/);
+ await page.evaluate(()=>{window.initial=heroFrame().contentWindow});
+ assert.deepEqual(lecteursCharges,['/embed/F501xxxxxxx']);
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('.filmBg.playing');
+ assert.equal(await page.evaluate(()=>backFrame().contentWindow===initial),true);
+ assert.equal(await page.getAttribute('.filmBg img','src'),fond);
+ await page.waitForSelector('.miniPoster[src]',{state:'attached'});
+ assert.equal(await page.getAttribute('.miniPoster','src'),affiche);
+ assert.equal(await page.locator('#heroTrailer iframe').count(),0);
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('.hero .cover.playing');
+ assert.equal(await page.evaluate(()=>heroFrame().contentWindow===initial),true);
+ assert.equal(await surCarte(page),'new-501');
+ await page.keyboard.press('ArrowRight');
+ await page.waitForFunction(()=>heroFrame()&&heroFrame().src.includes('F502')&&heroFrame().dataset.state==='play');
+ await page.keyboard.press('ArrowLeft');
+ await page.waitForFunction(()=>heroFrame()&&heroFrame().src.includes('F501')&&heroFrame().dataset.state==='play');
+ assert.equal(await page.evaluate(()=>heroFrame().contentWindow===initial),true);
+ // Une vidéo terminée peut aussi repartir du début sur la fiche, sans recréer le lecteur.
+ await page.frames().find(f=>/F501/.test(f.url())).evaluate(()=>dire(0));
+ await page.waitForFunction(()=>!heroFrame());
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>backFrame()&&backFrame().dataset.state==='play');
+ assert.equal(await page.evaluate(()=>backFrame().contentWindow===initial),true);
+ assert.deepEqual(lecteursCharges,['/embed/F501xxxxxxx','/embed/F502xxxxxxx']);
+ const sorties=imagesChargees.filter(u=>/\/(fond|affiche)/.test(u));
+ assert.equal(sorties.length,6);
+ assert.equal(new Set(sorties).size,6);
+ await page.evaluate(()=>dispatchEvent(new Event('offline')));
+ await page.waitForFunction(()=>!document.querySelector('.trailerLayer'))
+});
+
+cas('nouveautés : chargement irrégulier, mise en mémoire tampon et erreur sans déplacement du rayon',{avant:async page=>{
+ await tmdb([],favoris)(page);
+ await page.route(/^https:\/\/api\.themoviedb\.org\/3\/movie\/\d+\/videos/,r=>r.fulfill({headers:ouvert,json:{results:[{site:'YouTube',type:'Trailer',key:'AAAAAAAAAAA',iso_639_1:'fr'}]}}));
+ await page.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({contentType:'text/html',body:lecteurYoutube}))
+}},async page=>{
+ await page.waitForSelector('.rail [data-a="new-300"]');
+ await page.focus('#top .active');await page.keyboard.press('ArrowDown');
+ for(let i=0;i<9;i++)await page.keyboard.press('ArrowRight');
+ await titreUne(page,'Rire 9');
+ await page.waitForFunction(()=>heroFrame()&&heroFrame().release===309&&heroFrame().dataset.state==='play');
+ const position=()=>page.evaluate(()=>{
+  const r=heroRail();
+  return [r.scrollLeft,r.getBoundingClientRect().top,scrollY,document.activeElement.dataset.a]
+ });
+ const avant=await position();
+ assert.ok(avant[0]>0);assert.equal(avant[3],'new-309');
+ const lecteur=page.frames().find(f=>/youtube/.test(f.url()));
+ await lecteur.evaluate(()=>dire(3));
+ await page.waitForFunction(()=>heroFrame().dataset.state==='buffer');
+ await page.waitForTimeout(4300);
+ assert.equal(await page.locator('.hero .cover.playing').count(),0,'pas de fondu sur une vidéo bloquée');
+ assert.deepEqual(await position(),avant);
+ await lecteur.evaluate(()=>dire(1));
+ await page.waitForSelector('.hero .cover.playing');
+ await lecteur.evaluate(()=>{
+  // Un bouton du lecteur tente de prendre la sélection pendant la mise en mémoire tampon.
+  dire(3);
+  const b=document.createElement('button');document.body.appendChild(b);b.focus();
+  document.body.scrollIntoView({block:'end'});
+  dire(1)
+ });
+ await page.waitForTimeout(200);
+ assert.equal(await page.locator('.hero .cover.playing').count(),1);
+ assert.deepEqual(await position(),avant);
+ await lecteur.evaluate(()=>parent.postMessage({event:'onError'},'*'));
+ await page.waitForFunction(()=>!heroFrame());
+ assert.equal(await page.locator('.hero .cover.playing').count(),0);
+ assert.deepEqual(await position(),avant)
+});
+
+const prechargees=[];
+cas('les 60 sorties sont préchargées une fois, même hors écran et après un changement de profil',{avant:async page=>{
+ await tmdb()(page);
+ await page.route('https://api.themoviedb.org/3/discover/movie**',r=>{
+  const n=Number(new URL(r.request().url()).searchParams.get('page')||1);
+  const results=Array.from({length:20},(_,i)=>sortie(20*n+i,'Film de la page '+n+' '+i,{original_language:'fr'}));
+  return r.fulfill({headers:ouvert,json:{total_pages:8,results}})
+ });
+ await page.route('https://image.tmdb.org/**',r=>{
+  prechargees.push(new URL(r.request().url()).pathname);
+  return r.fulfill({headers:ouvert,contentType:'image/png',body:pixel})
+ })
+}},async page=>{
+ await attendreImagesWeb(page,120);
+ assert.equal(await rayon(page).locator('button').count(),20);
+ assert.equal(new Set(prechargees).size,120);
+ assert.ok(prechargees.includes('/t/p/w1280/fond79.jpg'));
+ await page.evaluate(()=>{state.who=1;user=state.users[1];navigate('home')});
+ await page.waitForSelector('.releasePoster img[src^="blob:"]');
+ await page.reload();
+ await page.waitForSelector('.hero .cover img[src^="blob:"]');
+ await page.waitForSelector('.releasePoster img[src^="blob:"]');
+ assert.equal(prechargees.length,120)
+});
+
+const vimeo=[];
+cas('nouveauté déjà sur la Freebox : fond TMDB et lecteur Vimeo partagés même pendant le chargement',{avant:async page=>{
+ await tmdb([],[unes[2]])(page);
+ await page.route('https://image.tmdb.org/**',r=>r.fulfill({headers:ouvert,contentType:'image/png',body:pixel}));
+ await page.route(/^https:\/\/api\.themoviedb\.org\/3\/movie\/102\/videos/,r=>r.fulfill({headers:ouvert,json:{results:[{site:'Vimeo',type:'Trailer',key:'123456789',iso_639_1:'fr'}]}}));
+ await page.route('https://player.vimeo.com/**',r=>{
+  vimeo.push(r.request().url());
+  return r.fulfill({contentType:'text/html',body:'<body></body>'})
+ })
+}},async page=>{
+ await page.waitForSelector('#heroTrailer iframe',{state:'attached'});
+ const src=await page.getAttribute('.hero .cover img','src');
+ assert.match(src,/^blob:/);
+ await page.focus('.hero .primary');await page.keyboard.press('ArrowDown');
+ assert.equal(await surCarte(page),'open-'+idTV(local));
+ await page.keyboard.press('Enter');
+ await page.waitForSelector('#detailTrailer iframe',{state:'attached'});
+ await page.waitForSelector('.filmBg img[src]');
+ assert.equal(await page.getAttribute('.filmBg img','src'),src);
+ const lecteur=page.frames().find(f=>/player.vimeo.com/.test(f.url()));
+ await lecteur.evaluate(()=>parent.postMessage({event:'playing'},'*'));
+ await page.waitForFunction(()=>backFrame().dataset.state==='play');
+ await page.keyboard.press('Escape');
+ await page.waitForSelector('#heroTrailer iframe',{state:'attached'});
+ assert.equal(vimeo.length,1);
+ assert.equal(lecteur.isDetached(),false);
+ await lecteur.evaluate(()=>parent.postMessage({event:'error'},'*'));
+ await page.waitForFunction(()=>!heroFrame());
+ assert.equal(await surCarte(page),'open-'+idTV(local))
 });
