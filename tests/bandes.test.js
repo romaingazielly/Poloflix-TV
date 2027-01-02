@@ -117,3 +117,55 @@ test('ne répond qu’à Poloflix, et ne lit que les vidéos de son cache',async
  assert.deepEqual(await film(100,['autre']),{erreur:'format'});
  assert.deepEqual(vus,[])
 });
+
+// La vraie page à l'adresse de TizenBrew : elle démarre le service, lit la vidéo, et la relit sur la Freebox.
+test('dans TizenBrew : la fiche joue le fichier, gardé ensuite sur la Freebox',async()=>{
+ const {demarrer,video,doc,etat}=require('./outils'),app=await demarrer({port:8081}),recus=[],ouvert={'Access-Control-Allow-Origin':'*'};
+ fbx.vider({'/Disque/Poloflix/catalogue.json':'x'});
+ try{
+  const page=await app.ouvrir(doc([video('Le Titre',{year:2010})]),{etat:etat(),avant:async page=>{
+   await page.evaluate(()=>new Promise((ok,ko)=>{
+    localStorage.setItem('poloflix.tmdb','a'.repeat(32));
+    const q=indexedDB.open('poloflix-collection-4',1);q.onerror=ko;
+    q.onsuccess=()=>{const tx=q.result.transaction('local','readwrite');tx.objectStore('local').put('jeton','acces');tx.oncomplete=()=>{q.result.close();ok()}}
+   }));
+   await page.routeWebSocket('ws://127.0.0.1:8081/',ws=>ws.onMessage(brut=>{
+    const {type,payload}=JSON.parse(brut);
+    if(type===4)ws.send(JSON.stringify({type,payload:[{fullName:'gh/romaingazielly/Poloflix-TV',appName:'Poloflix',packageType:'app',moduleType:'gh'}]}));
+    if(type===6)recus.push(payload);
+    if(type===7)ws.send(JSON.stringify({type,payload:recus.map(m=>({name:m.fullName,hasCrashed:false}))}))
+   }));
+   // Le service n'existe pas tant que Poloflix ne l'a pas demandé à TizenBrew.
+   await page.route('http://127.0.0.1:18562/**',r=>recus.some(m=>m.serviceFile==='bandes01.js')?r.continue():r.abort());
+   await page.route('https://api.themoviedb.org/**',r=>r.fulfill({headers:ouvert,json:/search\/movie/.test(r.request().url())?{results:[{id:55,title:'Le Titre',original_title:'Le Titre',release_date:'2010-03-03'}]}:/movie\/55\?/.test(r.request().url())?{id:55,runtime:100,belongs_to_collection:null,credits:{cast:[],crew:[]}}:{results:[]}}));
+   await page.route('https://query.wikidata.org/**',r=>r.fulfill({headers:ouvert,json:{results:{bindings:/P4947 "55"; wdt:P1265/.test(new URL(r.request().url()).searchParams.get('query'))?[{a:{type:'literal',value:'400'}}]:[]}}}))
+  }});
+  // Chromium ne lit pas le H.264 : AlloCiné donne ici une vidéo WebM enregistrée dans la page.
+  videos[41]=Buffer.from(await page.evaluate(async()=>{
+   const c=document.createElement('canvas');c.width=320;c.height=180;
+   const x=c.getContext('2d'),e=new MediaRecorder(c.captureStream(25),{mimeType:'video/webm'}),t=[];
+   e.ondataavailable=d=>t.push(d.data);e.start(100);
+   const fin=new Promise(ok=>e.onstop=ok),b=setInterval(()=>{x.fillStyle='hsl('+Date.now()%360+',80%,50%)';x.fillRect(0,0,320,180)},40);
+   await new Promise(ok=>setTimeout(ok,1500));clearInterval(b);e.stop();await fin;
+   return [...new Uint8Array(await new Blob(t).arrayBuffer())]
+  }));
+  listes[400]=lien(400,41,'Le Titre Bande-annonce VF');
+  const nom='polo-v1-400-vf-41-'+videos[41].length+'.mp4',jouer=()=>page.evaluate(()=>details(films[0]));
+  await jouer();
+  await page.waitForSelector('#detailTrailer.visible video',{timeout:15000});
+  assert.equal(await page.getAttribute('#detailTrailer video','src'),'http://127.0.0.1:18562/lire/'+nom);
+  const demande=recus.find(m=>m.serviceFile==='bandes01.js');
+  assert.match(demande.fullName,/^gh\/romaingazielly\/Poloflix-TV@[a-f0-9]{40}$/);
+  await attendre(()=>(fbx.fichiers[dossier+nom]||'').length===videos[41].length);
+  assert.equal(fichiersVideo(),1);
+  // Un autre film occupe la mémoire du service, puis celui-ci revient : AlloCiné n'est plus sollicité.
+  await page.evaluate(()=>closeBox());
+  await film(200);vus=[];
+  await jouer();
+  await page.waitForSelector('#detailTrailer.visible video');
+  assert.deepEqual(vus,[]);
+  await page.evaluate(()=>closeBox());
+  assert.equal(await page.locator('video,iframe').count(),0);
+  assert.deepEqual(page.erreurs,[])
+ }finally{await app.fermer()}
+});
