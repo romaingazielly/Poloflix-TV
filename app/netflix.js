@@ -139,10 +139,26 @@ function applyNetflix(){
  if(changed)save()
 }
 applyNetflix();
-function netflixNote(){
- const h=netflixHistory(),lost=netflixFiles.filter(f=>!f.owner&&/\.csv$/i.test(f.nom)).map(f=>f.nom),out=[];
- if(h.total)out.push('Historique Netflix : '+countLabel(h.total,'titre')+'. '+h.matched+' dans ta collection, '+h.described+' avec une fiche, '+(h.unclear?h.unclear+' ambigu'+(h.unclear>1?'s':'')+', ':'')+(h.total-h.matched-h.described-h.unclear)+' sans information.');
- else if(netflixFiles.some(f=>f.owner===user.name))out.push('Historique Netflix : fichier vide ou illisible.');
- if(lost.length)out.push('Fichier Netflix sans profil : '+lost.join(', ')+'. Donne-lui le nom du profil.');
- return out.map(t=>'<p class="muted netflixNote">'+esc(t)+'</p>').join('')
+// Date du fichier sur le disque de la Freebox : la même pour toutes les TV. Le service 0.9.3 ne la donne pas,
+// la TV garde alors le jour de son import.
+const netflixDate=()=>Math.max(0,...netflixFiles.filter(f=>f.owner===user.name).map(f=>Number(f.date)||0));
+const longDay=stamp=>new Date(stamp).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}).replace(/^1 /,'1er ');
+function netflixStatus(){
+ if(!netflixHistory().total)return 'Non importées';
+ const date=netflixDate();
+ return date?'Importées le '+longDay(date):'Importées, date inconnue'
+}
+// Un témoin, pas un réglage : ni bouton ni sélection. Il suit les fichiers importés depuis la Freebox.
+function netflixPanel(){
+ const h=netflixHistory(),on=h.total>0,own=netflixFiles.some(f=>f.owner===user.name),out=[];
+ const lost=netflixFiles.filter(f=>!f.owner&&/\.csv$/i.test(f.nom)).map(f=>f.nom);
+ if(on){
+  const rest=h.total-h.matched-h.described-h.unclear;
+  out.push(countLabel(h.total,'titre')+'. '+h.matched+' dans ta collection, '+h.described+' avec une fiche, '+(h.unclear?h.unclear+' ambigu'+(h.unclear>1?'s':'')+', ':'')+rest+' sans information.');
+  if(!netflixDate())out.push('Pour noter la date, choisis « Ma Freebox » puis « Importer depuis la Freebox ».')
+ }else out.push(own?'Le fichier de ce profil est vide ou illisible.':
+  'Place l’historique de '+user.name+', nommé « '+user.name+'.csv », dans le dossier Poloflix/Netflix de la Freebox, puis choisis « Ma Freebox » et « Importer depuis la Freebox ».');
+ if(lost.length)out.push('Fichier sans profil : '+lost.join(', ')+'. Donne-lui le nom du profil.');
+ return '<div class="netflixCheck" role="checkbox" aria-checked="'+on+'" aria-disabled="true">'+checkMark(on)+'<span>Préférences Netflix<small>'+netflixStatus()+'</small></span></div>'+
+  out.map(t=>'<p class="netflixNote">'+esc(t)+'</p>').join('')
 }

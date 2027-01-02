@@ -82,7 +82,7 @@ cas('masquer les films vus',{etat:etat({seen:{[idTV(films[0])]:true}})},async pa
  await page.click('[data-a="films"]');
  assert.equal(await page.locator(vu).count(),1);
  await page.click('[data-a="profiles"]');await page.click('[data-a="prefs"]');
- await page.click('[data-a="hideSeen"]');await page.click('[data-a="save"]');
+ await page.click('.prefTab:has-text("Affichage et lecture")');await page.click('.prefChoice:has-text("Masquer les films vus")');await page.click('[data-a="save"]');
  await page.click('[data-a="films"]');
  assert.equal(await page.locator(vu).count(),0)
 });

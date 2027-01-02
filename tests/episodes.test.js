@@ -217,5 +217,5 @@ cas('Réglages PoloFlix à la télécommande ; plus de bouton Sources',{},async 
  await page.keyboard.press('Enter');await page.keyboard.press('Escape');await page.keyboard.press('Escape');
  assert.equal(await actif(page),'settings');
  await page.click('#overlay [data-a="prefs"]');
- assert.equal(await page.locator('[data-a="sources"],.tastePanel [data-a="tmdb"]').count(),0)
+ assert.equal(await page.locator('[data-a="sources"],.prefPanel [data-a="tmdb"]').count(),0)
 });

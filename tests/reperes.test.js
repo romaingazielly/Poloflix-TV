@@ -256,18 +256,12 @@ cas('TheIntroDB : intro à passer et générique de fin d’un épisode, avec le
 
 cas('préférences : la case des sous-titres de rattrapage se décoche et reste décochée',{},async p=>{
  await p.click('[data-a="profiles"]');await p.click('#overlay [data-a="prefs"]');
- assert.equal(await p.getAttribute('[data-a="replaySubs"]','aria-checked'),'true');
- // Depuis « Audio par défaut » : bas, bas mène à la troisième case, sous « Masquer les films vus ».
- await p.keyboard.press('ArrowDown');
- assert.equal(await p.evaluate(()=>document.activeElement.dataset.a),'hideSeen');
- await p.keyboard.press('ArrowDown');
- assert.equal(await p.evaluate(()=>document.activeElement.dataset.a),'replaySubs');
- await p.keyboard.press('ArrowUp');await p.keyboard.press('ArrowRight');await p.keyboard.press('ArrowDown');
- assert.equal(await p.evaluate(()=>document.activeElement.dataset.a),'replaySubs');
- await p.keyboard.press('Enter');
- assert.equal(await p.getAttribute('[data-a="replaySubs"]','aria-checked'),'false');
- await p.keyboard.press('ArrowDown');
- assert.ok(await p.evaluate(()=>document.activeElement.classList.contains('chip')));
+ await p.click('.prefTab:has-text("Affichage et lecture")');
+ const rattrapage='.prefChoice:has-text("retour en arrière")';
+ assert.equal(await p.getAttribute(rattrapage,'aria-pressed'),'true');
+ // Le premier choix coché est « Épisode suivant » ; celui des sous-titres est juste en dessous.
+ await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');
+ assert.equal(await p.getAttribute(rattrapage,'aria-pressed'),'false');
  await p.click('[data-a="save"]');await p.reload();await p.waitForSelector('header .nav');
  assert.equal(await p.evaluate(()=>user.replaySubs),false)
 });

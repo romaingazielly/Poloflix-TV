@@ -184,7 +184,7 @@ for(const [motif,signal] of [['un film aimé',{like:[idTV(reference)]}],['un fil
 cas('un genre absent de la Freebox peut être choisi dans les préférences',{etat:etat(),avant:tmdb([],[action,comedie])},async page=>{
  await page.waitForSelector('[data-a="new-110"]');
  await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');
- await page.click('.tastePanel .chip:has-text("Comédie")');
+ await page.click('.prefChoice:has-text("Comédie")');
  await page.click('[data-a="save"]');
  assert.deepEqual(await cartes(page),['new-110','new-111'])
 });
@@ -505,18 +505,20 @@ for(const [discovery,count] of [['first',20],['only',20],['more',15]]){
  })
 }
 const cine=etat({genres:['Comédie'],cinema:{languages:['Français'],excluded:['Horreur'],minimum:7,discovery:'only'}});
+// Un seuil gardé par une version précédente (« minimum ») ne filtre plus rien.
+const {minimum:ancienSeuil,...choixCine}=cine.users[0].cinema;
 const scenarios=[action,...[
  [201,'Anglais','en',7.9,[35]],[202,'Français','fr',7,[35]],[203,'Trop bas','fr',6.9,[35]],
  [204,'Sans avis','fr',0,[35]],[205,'Comédie horrifique','fr',9,[35,27]]
 ].map(([id,title,original_language,vote_average,genre_ids])=>sortie(id,title,{original_language,vote_average,genre_ids}))];
 const appelsCinema=[];
-cas('exclusions et note minimale strictes, langue originale prioritaire, profil et cache indépendants',{
+cas('ancienne note minimale ignorée, genre à éviter en recul, langue originale prioritaire, profil et cache indépendants',{
  etat:cine,avant:tmdb(appelsCinema,scenarios)
 },async page=>{
  await page.waitForSelector('[data-a="new-202"]');
- assert.deepEqual(await cartes(page),['new-202','new-201']);
+ assert.deepEqual(await cartes(page),['new-202','new-203','new-204','new-201','new-205']);
  await page.reload();await page.waitForSelector('[data-a="new-202"]');
- assert.deepEqual(await cartes(page),['new-202','new-201']);
+ assert.deepEqual(await cartes(page),['new-202','new-203','new-204','new-201','new-205']);
  await page.click('[data-a="profiles"]');await page.click('[data-a="user-1"]');
  assert.deepEqual(await cartes(page),scenarios.map(x=>'new-'+x.id));
  assert.equal(await page.innerText('.railNote'),'Sorties populaires en France');
@@ -529,60 +531,95 @@ cas('sans clé, le film local le mieux classé respecte le profil et précède l
  etat:etat({...cine.users[0],resume:{[idTV(aime)]:{d:4000,t:200,stamp:Date.now()}}}),avant:sansTmdb
 },async page=>{
  await page.waitForSelector('[data-a="releasetmdb"]');
- assert.deepEqual(await cartes(page),['open-'+idTV(video('Français')),'open-'+idTV(video('Anglais'))]);
+ assert.deepEqual(await cartes(page),['Français','Trop bas','Sans avis','Anglais','Comédie horrifique'].map(t=>'open-'+idTV(video(t))));
  assert.deepEqual(await page.locator('.rail').evaluateAll(l=>l.slice(0,2).map(e=>e.getAttribute('aria-label'))),['Nouveautés','Reprendre la lecture'])
 });
 cas('une sélection vide explique les critères et permet de les assouplir sans effacer les genres',{
- etat:etat({genres:['Comédie'],cinema:{excluded:['Comédie','Action']}}),avant:tmdb([],[action,comedie])
+ etat:etat({genres:['Western'],cinema:{discovery:'only'}}),avant:tmdb([],[action,comedie])
 },async page=>{
- await page.waitForSelector('[data-a="cinemaprefs"]');
+ await page.waitForSelector('[data-a="criteria"]');
  assert.match(await page.innerText('.releaseStatus'),/Aucun film/);
- await page.click('[data-a="cinemaprefs"]');
- await page.click('[data-a="cinemareset"]');await page.click('[data-a="cinemasave"]');
- assert.deepEqual(await cartes(page),['new-110','new-111']);
- assert.deepEqual(await page.evaluate(()=>user.genres),['Comédie'])
+ await page.click('[data-a="criteria"]');
+ assert.equal(await page.innerText('#prefTitle'),'Découvertes');
+ await page.click('[data-a="prefreset"]');await page.click('[data-a="save"]');
+ assert.deepEqual(await cartes(page),['new-111','new-110']);
+ assert.deepEqual(await page.evaluate(()=>user.genres),['Western'])
 });
-const optionsCinema=async page=>{
+const ouvrirPrefs=async page=>{
  await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');
- await touchesCinema(page,'ArrowUp','Enter');
- assert.equal(await focus(page),'cinematab-0')
+ assert.equal(await focus(page),'preftab-0')
 };
-cas('télécommande : régler les quatre critères, sauvegarder et retrouver les choix au redémarrage',{
- etat:etat({genres:['Comédie']}),avant:tmdb([],scenarios)
-},async page=>{
- await page.waitForSelector('[data-a="new-202"]');
- await optionsCinema(page);
- await touchesCinema(page,'ArrowRight','ArrowDown','Enter','ArrowLeft');
- assert.equal(await focus(page),'cinematab-0');
- await touchesCinema(page,'ArrowDown','ArrowRight');
- const index=await page.locator('.cinemaChoice').evaluateAll(l=>l.findIndex(el=>el.textContent==='Horreur'));
+const genreVise=async(page,nom)=>{
+ const index=await page.locator('.prefChoice').evaluateAll((l,nom)=>l.findIndex(el=>el.textContent===nom),nom);
  for(let i=0;i<Math.floor(index/3);i++)await page.keyboard.press('ArrowDown');
  for(let i=0;i<index%3;i++)await page.keyboard.press('ArrowRight');
- assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Horreur');
+ assert.equal(await page.evaluate(()=>document.activeElement.textContent),nom);
  await page.keyboard.press('Enter');
- for(let i=0;i<=index%3;i++)await page.keyboard.press('ArrowLeft');
- await touchesCinema(page,'ArrowDown','ArrowRight','Enter','ArrowLeft','ArrowDown','ArrowRight','ArrowDown','ArrowRight','Enter','ArrowDown','ArrowDown');
- assert.equal(await focus(page),'cinemasave');
+ for(let i=0;i<=index%3;i++)await page.keyboard.press('ArrowLeft')
+};
+cas('télécommande : tous les réglages du profil dans un seul panneau à onglets, gardés au redémarrage',{
+ etat:etat(),avant:tmdb([],scenarios)
+},async page=>{
+ await page.waitForSelector('[data-a="new-202"]');
+ await ouvrirPrefs(page);
+ assert.deepEqual(await page.locator('.prefTab > span').evaluateAll(l=>l.map(el=>el.firstChild.textContent)),
+  ['Genres préférés','Genres à éviter','Découvertes','Langues originales','Audio par défaut','Sous-titres par défaut','Affichage et lecture','Préférences Netflix']);
+ await touchesCinema(page,'ArrowRight');await genreVise(page,'Comédie');
+ assert.equal(await focus(page),'preftab-0');
+ await touchesCinema(page,'ArrowDown','ArrowRight');await genreVise(page,'Horreur');
+ await touchesCinema(page,'ArrowDown');
+ // Le genre choisi deux onglets plus haut, pas encore enregistré, active déjà « Découvertes ».
+ assert.doesNotMatch(await page.innerText('#prefHint'),/Choisis/);
+ await touchesCinema(page,'ArrowRight','ArrowDown','Enter','ArrowLeft','ArrowDown','ArrowRight','Enter','ArrowLeft','ArrowDown','ArrowDown','ArrowRight','ArrowRight','Enter','ArrowLeft','ArrowLeft','ArrowDown','ArrowDown');
+ assert.equal(await focus(page),'preftab-7');
+ await touchesCinema(page,'ArrowDown');
+ assert.equal(await focus(page),'save');
  await page.keyboard.press('Enter');
- assert.deepEqual(await cartes(page),['new-202','new-201']);
+ assert.deepEqual(await cartes(page),['new-202','new-203','new-204','new-201','new-205']);
  await page.reload();await page.waitForSelector('[data-a="new-202"]');
- assert.deepEqual(await page.evaluate(()=>user.cinema),cine.users[0].cinema);
- assert.deepEqual(await page.evaluate(()=>user.languages),['Automatique','Désactivés']);
- assert.deepEqual(await cartes(page),['new-202','new-201'])
+ assert.deepEqual(await page.evaluate(()=>user.cinema),choixCine);
+ assert.deepEqual(await page.evaluate(()=>[user.genres,user.languages]),[['Comédie'],['Automatique','Français']]);
+ assert.deepEqual(await cartes(page),['new-202','new-203','new-204','new-201','new-205'])
 });
-cas('Retour annule les réglages cinéma et préserve le brouillon de préférences du profil',{etat:cine},async page=>{
- await optionsCinema(page);
- await page.click('[data-a="cinemareset"]');await page.keyboard.press('Escape');
- assert.equal(await focus(page),'cinemaprefs');
+cas('Retour annule tous les onglets ; les films masqués gardent le brouillon',{etat:cine},async page=>{
+ await ouvrirPrefs(page);
+ await page.click('[data-a="prefreset"]');await page.keyboard.press('Escape');
+ assert.deepEqual(await page.evaluate(()=>[mode,user.cinema]),['',choixCine]);
+ await ouvrirPrefs(page);
+ await page.click('.prefTab:has-text("Affichage et lecture")');
+ await page.click('.prefChoice:has-text("Masquer les films vus")');
+ await page.click('.prefPanel [data-a="hidden"]');await page.keyboard.press('Escape');
+ assert.equal(await focus(page),'hidden');
+ assert.equal(await page.getAttribute('.prefChoice:has-text("Masquer les films vus")','aria-pressed'),'true');
  await page.click('[data-a="save"]');
- assert.deepEqual(await page.evaluate(()=>user.cinema),cine.users[0].cinema)
+ assert.equal(await page.evaluate(()=>user.hideSeen),true)
+});
+cas('un genre est préféré ou à éviter, pas les deux',{etat:etat({genres:['Comédie','Drame']})},async page=>{
+ await ouvrirPrefs(page);
+ await page.click('.prefTab:has-text("Genres à éviter")');await page.click('.prefChoice:has-text("Comédie")');
+ assert.deepEqual(await page.evaluate(()=>[prefDraft.genres,prefDraft.excluded]),[['Drame'],['Comédie']]);
+ await page.click('.prefTab:has-text("Genres préférés")');await page.click('.prefChoice:has-text("Comédie")');
+ assert.deepEqual(await page.evaluate(()=>[prefDraft.genres,prefDraft.excluded]),[['Drame','Comédie'],[]])
+});
+// Vingt-quatre sorties pour vingt places : la plus populaire est un film d’horreur, une autre ferme la liste.
+const foule=Array.from({length:24},(_,i)=>sortie(600+i,'Sortie '+i,{genre_ids:i===0?[27,53]:i===23?[27]:[[28],[18],[35],[12]][i%4]}));
+cas('genre à éviter : il recule sans être écarté, sauf si vingt films passent devant',{
+ etat:etat({cinema:{excluded:['Horreur']}}),avant:tmdb([],foule)
+},async page=>{
+ await page.waitForSelector('[data-a="new-601"]');
+ const ids=await cartes(page),rang=ids.indexOf('new-600');
+ assert.equal(ids.length,20);
+ assert.ok(rang>0,'affiché, plus en tête : '+rang);
+ assert.equal(ids.includes('new-623'),false);
+ // Une personne aimée compense largement.
+ assert.ok(await page.evaluate(()=>{user.genres=['Thriller'];advice=null;const f=releaseRanking(releaseList.map(f=>({f,source:f}))).films;return f[0].tmdb===600}))
 });
 
 cas('sans clé, les sorties cinéma restent activables même si les critères écartent tous les films locaux',{
- films:[local],etat:cine,avant:sansTmdb
+ films:[local],etat:etat({genres:['Western'],cinema:{discovery:'only'}}),avant:sansTmdb
 },async page=>{
- await page.waitForSelector('.releaseStatus [data-a="cinemaprefs"]');
- await page.focus('.releaseStatus [data-a="cinemaprefs"]');
+ await page.waitForSelector('.releaseStatus [data-a="criteria"]');
+ await page.focus('.releaseStatus [data-a="criteria"]');
  await page.keyboard.press('ArrowRight');
  assert.equal(await focus(page),'releasetmdb');
  await page.keyboard.press('Enter');
@@ -607,12 +644,12 @@ cas('une ancienne liste acquiert les langues originales sans attendre le lendema
  await page.waitForSelector('.rail[aria-label="Nouveautés"] > [data-a="new-202"]:first-child');
  assert.deepEqual(await cartes(page),['new-202','new-201'])
 });
-cas('une fiche locale et la sortie associée contribuent toutes les deux aux exclusions',{
+cas('une fiche locale et la sortie associée contribuent toutes les deux aux genres à éviter',{
  films:[video('Gag',{year:annee,genres:['Policier']}),video('Course',{year:annee,genres:['Drame']})],
  etat:etat({cinema:{excluded:['Crime','Action']}}),avant:tmdb([],[comedie,action,sorties[0]])
 },async page=>{
  await page.waitForSelector('[data-a="new-101"]');
- assert.deepEqual(await cartes(page),['new-101'])
+ assert.equal((await cartes(page))[0],'new-101');assert.equal((await cartes(page)).length,3)
 });
 cas('sans genres cochés, une personnalité préférée départage les sorties même en mode strict',{
  films:[video('Gag',{year:annee,cast:'Anne Un',genres:['Comédie']})],
@@ -621,24 +658,16 @@ cas('sans genres cochés, une personnalité préférée départage les sorties m
  await page.waitForSelector('[data-a="new-111"]');
  assert.deepEqual(await cartes(page),['open-'+idTV(video('Gag')),'new-111'])
 });
-cas('les genres préférés se règlent dans les préférences du profil, plus dans le panneau cinéma',{
+cas('réglages abîmés : remis aux valeurs de départ, panneau utilisable',{
  etat:etat({cinema:{excluded:42,minimum:'invalide',languages:[null,'Klingon'],discovery:'ancienne'}}),
  avant:tmdb([],[action,comedie])
 },async page=>{
  await page.waitForSelector('[data-a="new-111"]');
- assert.deepEqual(await page.evaluate(()=>user.cinema),{excluded:[],minimum:0,languages:[],discovery:'first'});
- await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');
- await page.click('.tastePanel .chip:has-text("Comédie")');
- await page.click('[data-a="cinemaprefs"]');
- assert.deepEqual(await page.locator('.cinemaTab > span').evaluateAll(l=>l.map(el=>el.firstChild.textContent)),
-  ['Découvertes','Genres à exclure','Langues originales','Note minimale']);
- // Le genre coché juste avant, pas encore enregistré, active déjà « Découvertes ».
- assert.doesNotMatch(await page.innerText('#cinemaHint'),/Choisis tes genres/);
- await page.click('[data-a="cinemasave"]');
+ assert.deepEqual(await page.evaluate(()=>user.cinema),{excluded:[],languages:[],discovery:'first'});
+ await ouvrirPrefs(page);await page.click('.prefChoice:has-text("Comédie")');await page.click('[data-a="save"]');
  assert.deepEqual(await cartes(page),['new-110','new-111']);
- assert.deepEqual(await page.evaluate(()=>user.genres),['Comédie']);
- await page.click('[data-a="profiles"]');await page.click('#overlay [data-a="prefs"]');
- assert.deepEqual(await page.locator('.tastePanel .chip.on').allTextContents(),['Comédie'])
+ await ouvrirPrefs(page);
+ assert.deepEqual(await page.locator('.prefChoice[aria-pressed="true"]').allTextContents(),['Comédie'])
 });
 
 // ——— La une de l'accueil suit le rayon « Nouveautés » ———

@@ -299,11 +299,12 @@ cas('lecture automatique par profil : choix enregistré, compte à rebours facul
 },async p=>{
  const terminer=()=>p.evaluate(()=>webapis.avplay.listener.onstreamcompleted());
  await p.click('[data-a="profiles"]');await p.click('[data-a="prefs"]');
- await touches(p,'ArrowRight','ArrowDown');
- assert.equal(await focus(p),'autoNext');
- assert.equal(await p.getAttribute('[data-a="autoNext"]','aria-checked'),'true');
+ await p.click('.prefTab:has-text("Affichage et lecture")');
+ const suite='.prefChoice:has-text("épisode suivant")';
+ assert.equal(await p.getAttribute(suite,'aria-pressed'),'true');
+ assert.equal(await p.evaluate(s=>document.activeElement.textContent.includes(s),'épisode suivant'),true);
  await touches(p,'Enter');
- assert.equal(await p.getAttribute('[data-a="autoNext"]','aria-checked'),'false');
+ assert.equal(await p.getAttribute(suite,'aria-pressed'),'false');
  await p.click('[data-a="save"]');await p.reload();await p.waitForSelector('header .nav');
  await p.click('header [data-a="series"]');await touches(p,'Enter','Enter');await terminer();
  assert.equal(await p.evaluate(()=>countdown),null);

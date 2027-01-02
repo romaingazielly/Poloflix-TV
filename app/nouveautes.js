@@ -189,16 +189,14 @@ function cinemaGenre(name){
  return family?family[0]:key
 }
 function releaseRanking(items){
- const {excluded,languages,minimum,discovery}=user.cinema;
- const preferred=new Set(user.genres.map(cinemaGenre)),avoid=new Set(excluded.map(cinemaGenre));
+ const {languages,discovery}=user.cinema;
+ const preferred=new Set(user.genres.map(cinemaGenre)),avoided=avoidedGenres();
  const liking=recommendations().taste.genre;
  const people=new Set(user.people.map(personKey)),rows=[],today=Date.now();
  for(const [i,{f,source}] of items.entries()){
   // La carte locale garde sa lecture, mais sa fiche peut être moins complète que celle de la sortie.
   const genres=f===source?f.genres:source.genres.concat(f.genres);
   const keys=[...new Set(genres.map(cinemaGenre))];
-  const rating=Number(source.rating||f.rating)||0;
-  if(keys.some(k=>avoid.has(k))||rating<minimum)continue;
   const matches=keys.filter(k=>preferred.has(k)).length;
   if(discovery==='only'&&preferred.size&&!matches)continue;
   const language=languages.length>0&&languages.includes(firstLanguage(source.originalLanguage||source.language||f.language));
@@ -206,15 +204,16 @@ function releaseRanking(items){
   const taste=keys.reduce((sum,k)=>sum+liking(k),0)/(keys.length||1);
   const age=(today-Date.parse(source.released||''))/dayMs;
   const fresh=age>=0&&age<45?1-age/45:0;
-  rows.push({f,matches,language,person,taste,fresh,i})
+  rows.push({f,matches,avoid:avoidWeight(genres,avoided),language,person,taste,fresh,i})
  }
  const top=rows.reduce((max,x)=>Math.max(max,Math.abs(x.taste)),0);
- const personal=!!(top||preferred.size||avoid.size||languages.length||minimum||rows.some(x=>x.person));
+ const personal=!!(top||preferred.size||avoided.size||languages.length||rows.some(x=>x.person));
  if(!personal)return {films:rows.slice(0,20).map(x=>x.f),personal};
  // L'historique, la variété et la popularité ne départagent que les films d'un même groupe.
- for(const x of rows)x.n=4*x.matches+6*Number(x.language)+5*Number(x.person)+3*x.taste/(top||1)+x.fresh-x.i/items.length;
+ for(const x of rows)x.n=4*x.matches+6*Number(x.language)+5*Number(x.person)+3*x.taste/(top||1)+x.fresh-x.i/items.length-x.avoid;
  rows.sort((a,b)=>b.n-a.n);
- const chosen=rows.filter(x=>x.matches),other=rows.filter(x=>!x.matches);
+ // Un genre à éviter retire la priorité d'un genre préféré, pas la place du film.
+ const first=x=>x.matches&&!x.avoid,chosen=rows.filter(first),other=rows.filter(x=>!first(x));
  // « Plus de découvertes » réserve jusqu'à cinq places en fin de rayon.
  const reserved=discovery==='more'?Math.min(5,other.length):0;
  const films=varied(chosen,20-reserved);
@@ -224,7 +223,7 @@ function releaseStatus(text,action){
  return '<section class="releaseStatus"><div class="line"><h2>Nouveautés cinéma</h2><span class="railNote" role="status">'+esc(text)+'</span>'+action+'</div></section>'
 }
 function noReleases(action=''){
- return releaseStatus('Aucun film ne correspond à tes critères',btn('cinemaprefs','Modifier mes critères','btn releaseAction')+action)
+ return releaseStatus('Aucun film ne correspond à tes critères',btn('criteria','Modifier mes critères','btn releaseAction')+action)
 }
 function releaseSetup(){
  return releaseStatus('Clé TMDB gratuite requise',btn('releasetmdb','Activer les sorties cinéma','btn releaseAction'))

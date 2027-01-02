@@ -130,6 +130,6 @@ cas('sans western dans le catalogue : proposé en préférence, pas en filtre',{
  await page.click('[data-a="films"]');
  assert.equal(await page.locator('.chip:has-text("Western")').count(),0);
  await page.click('[data-a="profiles"]');await page.click('[data-a="prefs"]');
- assert.equal(await page.locator('.tastePanel .chip:has-text("Western")').count(),1);
- assert.equal(await page.locator('.tastePanel .chip:has-text("Français")').count(),1)
+ assert.equal(await page.locator('.prefChoice:has-text("Western")').count(),1);
+ assert.equal(await page.locator('.prefChoice:has-text("Français")').count(),1)
 });
