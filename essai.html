@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=1920, initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Essai liens</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;padding:2.6vw 4vw;background:#0b0c10;color:#fff;font:1.35vw Arial,sans-serif;overflow:hidden}
+h1{font-size:2.3vw;margin:0 0 .6vw}p{margin:0;color:#c7c7cf;line-height:1.4}
+main{display:grid;grid-template-columns:1fr 1fr;gap:0 3vw;margin-top:1.6vw}
+h2{font-size:1.6vw;margin:0 0 .6vw}
+button{display:flex;justify-content:space-between;width:100%;margin:0 0 .55vw;padding:.72vw 1.2vw;border:.16vw solid transparent;border-radius:.5vw;background:#22252e;color:#fff;font:inherit;text-align:left}
+button:focus{outline:0;background:#fff;color:#0b0c10}
+.oui{font-weight:bold}footer{margin-top:1vw}#code{color:#fff;font-weight:bold;font-size:1.6vw}
+#question{position:fixed;inset:0;display:none;background:rgba(11,12,16,.94);justify-content:center;align-items:center}
+#question.on{display:flex}#question div{width:46vw}#question p{margin-bottom:1.4vw}
+</style></head><body>
+<h1>Quel film s’ouvre ?</h1>
+<p>OK lance un essai. L’appli se ferme puis s’ouvre : choisis ton profil si elle le demande et regarde si le film du bouton apparaît. Reviens ensuite ici.</p>
+<main><section id="netflix"><h2>Netflix</h2></section><section id="canal"><h2>Canal+</h2></section></main>
+<footer><p id="info" role="status">Démarrage du service…</p><p>Résultats à me donner : <span id="code">aucun</span></p></footer>
+<div id="question" role="dialog" aria-modal="true" aria-labelledby="q"><div><h1 id="q"></h1><p id="detail"></p>
+<button data-r="O"><span>Oui, ce film s’est ouvert</span></button><button data-r="N"><span>Non, l’accueil de l’appli</span></button><button data-r="R"><span>L’appli ne s’est pas ouverte</span></button><button data-r="A"><span>Autre chose</span></button></div></div>
+<script src="page.js"></script>
+</body></html>

@@ -1,0 +1,11 @@
+{
+  "name": "poloflix-essai-liens",
+  "version": "0.1.0",
+  "description": "Essai : quels liens ouvrent un film dans Netflix et Canal+ sur cette TV",
+  "packageType": "app",
+  "appName": "Essai liens",
+  "appPath": "essai.html",
+  "keys": [],
+  "private": true,
+  "serviceFile": "essai01.js"
+}
