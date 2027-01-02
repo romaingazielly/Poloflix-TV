@@ -63,10 +63,12 @@ async function askCollection(id){
   .sort((a,b)=>(a.released||'9999').localeCompare(b.released||'9999'));
  return {stamp:Date.now(),id:Number(id),name:sagaName(x.name),story:String(x.overview||'').trim(),art:tmdbImage('w342',x.poster_path),backdrop:tmdbImage('w1280',x.backdrop_path),parts}
 }
-// Relue chaque mois : un nouveau film a pu s'y ajouter. Vrai si la saga vient d'être lue.
+// Relue chaque semaine : TMDB a pu la compléter. Dès le lendemain si un film du catalogue rangé dans cette saga
+// manque à sa liste. Vrai si la saga vient d'être lue.
 function ensureCollection(id){
  const saved=sagas.get(id),age=saved?Date.now()-saved.stamp:-1;
- if(age>=0&&age<30*dayMs)return Promise.resolve(false);
+ const short=saved&&Array.from(sagaFilms.values()).some(e=>e.c===id&&!saved.parts.some(p=>p.tmdb===e.m));
+ if(age>=0&&age<(short?1:7)*dayMs)return Promise.resolve(false);
  if(!sagaLoads.has(id))sagaLoads.set(id,askCollection(id).then(saga=>{sagas.set(id,saga);sagaVersion++;sagaLoads.delete(id);return true},
   e=>{sagaLoads.delete(id);throw e}));
  return sagaLoads.get(id)
@@ -119,35 +121,35 @@ function sagaOf(f){
  const id=f.remote?f.saga:(sagaFilms.get(sagaKey(f))||{}).c,saga=id&&sagas.get(id);
  return saga&&saga.parts.length>1?saga:null
 }
-// Films du catalogue par identifiant TMDB. Un film masqué pour le profil n'apparaît nulle part dans sa saga.
+// Films du catalogue par identifiant TMDB. « aside » : ceux que le profil a masqués, ou vus avec « Masquer les films vus ».
 let sagaIndex=null,sagaIndexFor=null,sagaIndexAt=-1;
 function sagaLocals(){
  const base=visible();
  if(sagaIndexFor!==base||sagaIndexAt!==sagaVersion){
-  const shownNow=new Set(base),mine=new Map(),hidden=new Set();
+  const shownNow=new Set(base),mine=new Map(),aside=new Map();
   for(const f of films){
    const e=sagaFilms.get(sagaKey(f));
    if(!e||!e.m)continue;
-   if(!shownNow.has(f))hidden.add(e.m);
-   else if(!mine.has(e.m))mine.set(e.m,f)
+   const into=shownNow.has(f)?mine:aside;
+   if(!into.has(e.m))into.set(e.m,f)
   }
-  for(const id of mine.keys())hidden.delete(id);
-  sagaIndex={mine,hidden};sagaIndexFor=base;sagaIndexAt=sagaVersion
+  sagaIndex={mine,aside};sagaIndexFor=base;sagaIndexAt=sagaVersion
  }
  return sagaIndex
 }
-// Une ligne par film de la saga : f est le film de la Freebox, ou null s'il n'y est pas.
+// Une ligne par film de la saga : f est le film de la Freebox, ou null s'il n'y est pas. Une saga se lit en entier :
+// un film masqué ailleurs dans le catalogue y garde sa place (off), sans être proposé à la lecture.
 function sagaParts(saga){
- const {mine,hidden}=sagaLocals(),rows=[];
+ const {mine,aside}=sagaLocals(),rows=[];
  for(const part of saga.parts){
-  const f=mine.get(part.tmdb)||null;
-  if(f||internet.online&&!hidden.has(part.tmdb))rows.push({part,f})
+  const f=mine.get(part.tmdb)||aside.get(part.tmdb)||null;
+  if(f||internet.online)rows.push({part,f,off:!!f&&!mine.has(part.tmdb)})
  }
  return rows
 }
 // Le film à lancer : celui en cours, sinon le premier jamais vu, sinon le premier.
 function sagaNext(rows){
- const own=rows.filter(x=>x.f).map(x=>x.f);
+ const own=rows.filter(x=>x.f&&!x.off).map(x=>x.f);
  return own.find(f=>user.resume[f.id])||own.find(f=>!user.seen[f.id])||own[0]||null
 }
 const sagaCount=(own,total)=>own<total?own+' films sur '+total:countLabel(own,'film');
@@ -164,7 +166,7 @@ function sagasRail(){
  for(const saga of sagas.values()){
   if(saga.parts.length<2)continue;
   const parts=sagaParts(saga),own=parts.filter(x=>x.f).map(x=>x.f);
-  if(own.length<2)continue;
+  if(parts.filter(x=>x.f&&!x.off).length<2)continue;
   const stamp=f=>Math.max(Number(user.seen[f.id])||0,Number((user.resume[f.id]||{}).stamp)||0);
   const started=own.some(f=>user.seen[f.id]||user.resume[f.id]),open=own.some(f=>!user.seen[f.id]);
   rows.push({saga,parts,own,order:started&&open?Math.max(1,...own.map(stamp)):0})
@@ -204,9 +206,9 @@ function sagaView(id,sel){
  sagaShown=id;
  const rows=sagaParts(saga),own=rows.filter(x=>x.f).length,next=sagaNext(rows),today=isoDay(Date.now());
  const verb=next?(user.resume[next.id]?'Reprendre':user.seen[next.id]?'Revoir':'Lecture')+' · '+next.title:'';
- const card=({part,f})=>{
+ const card=({part,f,off})=>{
   const shown=f||part,r=f&&user.resume[f.id];
-  const state=f?(r?remaining(r)||'En cours':user.seen[f.id]?'Vu':''):!part.released||part.released>today?'À venir':absentLabel;
+  const state=f?(r?remaining(r)||'En cours':user.seen[f.id]?'Vu':off?'Masqué':''):!part.released||part.released>today?'À venir':absentLabel;
   const facts=[shown.year,state].filter(Boolean).join(' · ');
   return btn(sagaCardKey(shown),(shown.art?'<img alt="" loading="lazy" '+posterAttr(shown)+'>':'')+'<span class="workBlank"></span><strong>'+esc(shown.title)+'</strong><span>'+esc(facts)+'</span>',
    'work'+(f?'':' absent'),shown.title+(facts?' · '+facts:''))

@@ -135,13 +135,65 @@ cas('saga commencée : le film suivant est proposé, la touche Lecture le lance'
  await page.keyboard.press('Escape');
  assert.equal(await focus(page),'saga-10')
 });
-cas('film masqué pour le profil : il ne compte pas dans la saga',{avant:tmdb(),profil:{hide:[idTV(d3)]}},async page=>{
+cas('film masqué avec l’œil : il garde sa place dans la saga, sans être proposé',{avant:tmdb(),profil:{hide:[idTV(d1)]}},async page=>{
  await page.waitForFunction(()=>sagas.size===2&&!sagaScan);
+ // Un seul film reste au catalogue du profil : pas de carte sur l'accueil.
  assert.equal(await rayon(page).count(),0);
  await page.click('[data-a="films"]');
- await page.click('.grid [data-a="open-'+idTV(d1)+'"]');
+ assert.equal(await page.locator('.grid [data-a="open-'+idTV(d1)+'"]').count(),0);
+ await page.click('.grid [data-a="open-'+idTV(d3)+'"]');
  await page.click('.filmPanel [data-a="filmsaga"]');
- assert.deepEqual(await cartes(page),['sagafilm-'+idTV(d1),'sagapart-2 absent','sagapart-4 absent'])
+ assert.deepEqual(await cartes(page),['sagafilm-'+idTV(d1),'sagapart-2 absent','sagafilm-'+idTV(d3),'sagapart-4 absent']);
+ assert.match(await page.innerText('[data-a="sagafilm-'+idTV(d1)+'"]'),/2001 · Masqué/);
+ assert.match(await page.innerText('.sagaPanel .primary'),/Lecture · Dunes 3/);
+ // Sa fiche s'ouvre et Retour ramène sur sa carte.
+ await page.click('[data-a="sagafilm-'+idTV(d1)+'"]');
+ assert.equal(await page.innerText('#filmTitle'),'Dunes 1');
+ await page.keyboard.press('Escape');
+ assert.equal(await focus(page),'sagafilm-'+idTV(d1))
+});
+const dollars=[partie(1,'Dollars 1',1964),partie(2,'Dollars 2',1965),partie(3,'Dollars 3',1966)];
+const trilogie=dollars.map(x=>video(x.title,{year:Number(x.release_date.slice(0,4))}));
+// La trilogie entière est sur la Freebox. « liste » : les films que TMDB range dans la saga.
+const ouvrirTrilogie=async(profil,liste)=>app.ouvrir(doc([...trilogie,...films.slice(-4)]),{etat:etat(profil),avant:async page=>{
+ await tmdb()(page);
+ await page.route('https://api.themoviedb.org/**',r=>{
+  const url=new URL(r.request().url()),json=x=>r.fulfill({headers:ouvert,json:x});
+  if(url.pathname==='/3/search/movie')return json({results:dollars.filter(x=>x.title===url.searchParams.get('query'))});
+  if(/^\/3\/movie\/[123]$/.test(url.pathname))return json({belongs_to_collection:{id:30,name:'Trilogie'},credits:{cast:[],crew:[]}});
+  if(url.pathname==='/3/collection/30')return json({id:30,name:'Trilogie',overview:'',poster_path:null,backdrop_path:null,parts:liste()});
+  return r.fulfill({status:404,headers:ouvert,json:{}})
+ })
+}});
+test('« Masquer les films vus » : la trilogie reste entière, le film vu est marqué',async()=>{
+ const page=await ouvrirTrilogie({hideSeen:true,seen:{[idTV(trilogie[0])]:Date.now()}},()=>dollars);
+ try{
+  await page.waitForSelector('[data-a="saga-30"]');
+  assert.equal(await page.locator('[data-a="saga-30"]').first().getAttribute('aria-label'),'Saga Trilogie · 3 films');
+  await page.focus('[data-a="saga-30"]');await page.keyboard.press('Enter');
+  assert.deepEqual(await cartes(page),trilogie.map(f=>'sagafilm-'+idTV(f)));
+  assert.match(await page.innerText('[data-a="sagafilm-'+idTV(trilogie[0])+'"]'),/1964 · Vu/);
+  assert.match(await page.innerText('.sagaPanel .primary'),/Lecture · Dollars 2/);
+  assert.deepEqual(page.erreurs,[])
+ }finally{await page.context().close()}
+});
+test('saga incomplète gardée en mémoire : relue dès le lendemain quand un film de la Freebox y manque',async()=>{
+ let liste=dollars.slice(0,2);
+ const page=await ouvrirTrilogie({},()=>liste);
+ try{
+  await page.waitForFunction(()=>sagas.size===1&&!sagaScan);
+  const taille=()=>page.evaluate(()=>sagas.get(30).parts.length);
+  const relire=jours=>page.evaluate(async j=>{sagas.get(30).stamp=Date.now()-j*dayMs;return ensureCollection(30)},jours);
+  assert.equal(await taille(),2);
+  liste=dollars;
+  assert.equal(await relire(.5),false,'pas de demande répétée le jour même');
+  assert.equal(await relire(1.1),true);
+  assert.equal(await taille(),3);
+  // Complète, elle n'est plus relue qu'une fois par semaine.
+  assert.equal(await relire(6),false);
+  assert.equal(await relire(7.1),true);
+  assert.deepEqual(page.erreurs,[])
+ }finally{await page.context().close()}
 });
 const sansCle=[];
 cas('sans clé TMDB : ni rayon ni demande',{avant:async page=>{await tmdb(sansCle)(page);await page.evaluate(()=>localStorage.removeItem('poloflix.tmdb'))}},async page=>{
